@@ -18,9 +18,16 @@ type consultaFlujo struct {
 }
 
 var consultasFlujo = map[string]consultaFlujo{
-	"usuarios":          {nil, "SELECT id,nombre,correo,activo FROM usuarios", "", "", ""},
-	"roles":             {nil, "SELECT codigo,nombre FROM roles", "", "", ""},
-	"clientes":          {[]string{"cliente", "atencion_municipal", "tesoreria"}, "SELECT s.id,s.nombre FROM solicitantes s WHERE s.activo=1", "s.id", "", ""},
+	"usuarios": {nil, "SELECT id,nombre,correo,activo FROM usuarios", "", "", ""},
+	"roles":    {nil, "SELECT codigo,nombre FROM roles", "", "", ""},
+	"clientes": {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, `SELECT s.id,s.nombre,s.tipo,s.activo,
+		EXISTS(SELECT 1 FROM usuarios_solicitantes us JOIN usuarios u ON u.id=us.usuario_id
+			JOIN usuarios_roles ur ON ur.usuario_id=u.id AND ur.rol_codigo='cliente'
+			WHERE us.solicitante_id=s.id AND u.activo=1) AS acceso_portal
+		FROM solicitantes s WHERE (s.activo=1 OR ?=1)`, "s.id", "", ""},
+	"historico-cliente": {[]string{"cliente"}, `SELECT r.codigo_referencia AS numero_referencia,r.tipo_referencia,r.nombre_solicitante,r.fecha_compra,
+		r.cantidad_total_comprada AS total_comprado,r.cantidad_total_entregada AS total_entregado,r.cantidad_total_pendiente AS total_pendiente,r.estado_cumplimiento
+		FROM vista_resumen_solicitudes r WHERE NOT EXISTS(SELECT 1 FROM ordenes_pago_aridos o WHERE o.solicitud_id=r.solicitud_id)`, "r.solicitante_id", "", "r.fecha_compra"},
 	"materiales":        {[]string{"cliente", "atencion_municipal", "operador_chancadora", "tesoreria", "mop"}, "SELECT id,nombre,precio_unitario_actual_clp AS precio FROM materiales WHERE activo=1 AND unidad_medida='m3'", "", "", ""},
 	"plantas":           {[]string{"operador_chancadora", "atencion_municipal", "tesoreria", "mop"}, "SELECT p.id,p.nombre,p.codigo,p.ubicacion FROM plantas p WHERE p.activa=1", "", "p.id", ""},
 	"cuentas":           {[]string{"atencion_municipal", "tesoreria"}, "SELECT id,titular,banco,activa,admite_flow FROM cuentas_recaudadoras", "", "", ""},
@@ -55,6 +62,9 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 	}
 	q := c.sql
 	args := []any{}
+	if recurso == "clientes" {
+		args = append(args, p.permite("mop") && r.URL.Query().Get("incluir_inactivos") == "1")
+	}
 	if strings.HasSuffix(recurso, "-lineas") || recurso == "orden-materiales" {
 		id, ok := idRuta(w, r)
 		if !ok {

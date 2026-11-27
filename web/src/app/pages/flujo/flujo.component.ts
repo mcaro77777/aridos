@@ -2,10 +2,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { finalize } from 'rxjs';
+import { debounceTime, finalize, Subject, Subscription, switchMap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
-import { Accion, Campo, secciones } from './flujo-menus';
+import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
 
 type Valor = string | number | boolean | null;
 type Fila = Record<string, Valor>;
@@ -31,36 +32,85 @@ type Linea = { material: number; cantidad: number; precio: number };
     @if (actual(); as pantalla) {
       <div class="acciones barra">
         @for (accion of pantalla.acciones; track accion.clave) {
-          @if (puede(accion.roles)) {
-            <button class="boton" type="button" (click)="preparar(accion)">{{ accion.titulo }}</button>
+          @if (puede(accion.roles) && !accionesClienteFila.includes(accion.clave)) {
+            <button class="boton" type="button" (click)="preparar(accion)" [disabled]="guardando()">{{ accion.titulo }}</button>
           }
         }
       </div>
       @if (accionActual(); as accion) {
         <form class="tarjeta formulario-flujo" (ngSubmit)="guardar()">
           <h2>{{ accion.titulo }}</h2>
+          @if (clienteGestion; as ficha) {
+            @if (accion.clave !== 'editar-cliente') { <p>{{ ficha['nombre'] }}</p> }
+            @if (accion.clave === 'vincular-historial') {
+              <label class="verificacion">
+                <input type="checkbox" name="identidadVerificada" [(ngModel)]="identidadVerificada">
+                Verifiqué la identidad de la persona y que esta ficha le corresponde.
+              </label>
+            }
+          }
+          @if (accion.clave === 'pedido' && !esVentanilla()) {
+            @if (opciones()['clientes']?.length === 0) {
+              <p class="alerta alerta--error" role="alert">No encontramos la ficha de tu cuenta. Pide ayuda a Atención municipal.</p>
+            }
+          }
           <div class="rejilla-formulario">
             @for (campo of accion.campos; track campo[0]) {
+              @if (campoVisible(campo, accion)) {
+              @if (campo[2] === 'clientes' && esVentanilla() && !altaCliente()) {
+                <label class="campo">
+                  <span class="campo__etiqueta">Buscar cliente existente</span>
+                  <input name="busquedaCliente" placeholder="Escribe un nombre" [ngModel]="busquedaCliente" (ngModelChange)="buscarClientePedido($event)">
+                </label>
+              }
               <label class="campo">
                 <span class="campo__etiqueta">{{ campo[1] }}</span>
-                @if (esOpcion(campo[2])) {
-                  @if (campo[2] === 'clientes' && puede(['atencion_municipal'])) {
-                    <input name="busquedaCliente" aria-label="Buscar solicitante por nombre" placeholder="Buscar por nombre" [(ngModel)]="busquedaCliente" (change)="cargarOpciones('clientes')">
-                  }
-                  <select [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]" [multiple]="campo[2].startsWith('multi:')" (ngModelChange)="cambioCampo(campo, $event)">
-                    @if (!campo[2].startsWith('multi:')) { <option [ngValue]="null">Selecciona</option> }
-                    @for (opcion of opcionesCampo(campo, accion); track $index) {
+                @if (campo[2].startsWith('multi:')) {
+                  <select multiple [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]">
+                    @for (opcion of opcionesCampo(campo, accion); track opcion.id) {
+                      <option [ngValue]="opcion.id">{{ opcion.nombre }}</option>
+                    }
+                  </select>
+                } @else if (esOpcion(campo[2])) {
+                  <select [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]" (ngModelChange)="cambioCampo(campo, $event)">
+                    <option [ngValue]="null">Selecciona</option>
+                    @for (opcion of opcionesCampo(campo, accion); track opcion.id) {
                       <option [ngValue]="opcion.id">{{ opcion.nombre }}</option>
                     }
                   </select>
                 } @else if (campo[2] === 'boolean') {
                   <input type="checkbox" [name]="campo[0]" [(ngModel)]="valores[campo[0]]">
                 } @else {
-                  <input [type]="campo[2]" [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]" [attr.min]="campo[2] === 'number' ? 0 : null">
+                  <input [type]="campo[2]" [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]" [attr.min]="campo[2] === 'number' ? 0 : null"
+                    [attr.minlength]="campo[2] === 'password' ? 12 : null" [attr.autocomplete]="campo[2] === 'password' ? 'new-password' : null"
+                    [attr.maxlength]="campo[0] === 'nombre' && (accion.clave === 'cliente' || accion.clave === 'editar-cliente') ? 150 : null">
                 }
               </label>
+              }
             }
           </div>
+          @if (accion.clave === 'pedido' && esVentanilla()) {
+            @if (altaCliente()) {
+              <fieldset class="alta-cliente">
+                <legend>Registrar cliente</legend>
+                <div class="rejilla-formulario">
+                  <label class="campo"><span class="campo__etiqueta">Nombre o razón social</span>
+                    <input name="clienteNuevoNombre" [(ngModel)]="clienteNuevoNombre" maxlength="150" required>
+                  </label>
+                  <label class="campo"><span class="campo__etiqueta">Tipo de cliente</span>
+                    <select name="clienteNuevoTipo" [(ngModel)]="clienteNuevoTipo">
+                      @for (tipo of tiposCliente; track tipo) {
+                        <option [value]="tipo">{{ etiqueta(tipo) }}</option>
+                      }
+                    </select>
+                  </label>
+                </div>
+                <button class="boton boton--texto" type="button" (click)="altaCliente.set(false)" [disabled]="guardando()">Elegir cliente existente</button>
+              </fieldset>
+            } @else {
+              <button class="boton boton--texto" type="button" (click)="altaCliente.set(true)" [disabled]="guardando()">Registrar cliente nuevo</button>
+            }
+          }
           @if (accion.lineas; as modo) {
             <h3>{{ modo === 'comision' ? 'Pagos de la liquidación' : 'Materiales' }}</h3>
             @for (linea of lineas; track $index; let i = $index) {
@@ -75,7 +125,7 @@ type Linea = { material: number; cantidad: number; precio: number };
                 </label>
                 @if (modo !== 'comision') {
                   <label class="campo"><span class="campo__etiqueta">Cantidad en m³</span>
-                    <input type="number" step="0.001" [name]="'cantidad'+i" [(ngModel)]="linea.cantidad" required>
+                    <input type="number" [min]="modo === 'stock' ? null : 0.001" step="0.001" [name]="'cantidad'+i" [(ngModel)]="linea.cantidad" required>
                   </label>
                 }
                 @if (modo === 'precio' || modo === 'comision') {
@@ -89,11 +139,11 @@ type Linea = { material: number; cantidad: number; precio: number };
               </div>
             }
             @if (modo !== 'stock') {
-              <button class="boton boton--texto" type="button" (click)="agregarLinea()">Agregar otro</button>
+              <button class="boton boton--texto" type="button" (click)="agregarLinea()">{{ modo === 'comision' ? 'Agregar otro pago' : 'Agregar otro material' }}</button>
             }
           }
           <div class="acciones barra">
-            <button class="boton" type="submit" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Continuar' }}</button>
+            <button class="boton" type="submit" [disabled]="!puedeGuardar(accion)">{{ guardando() ? 'Guardando…' : textoGuardar(accion) }}</button>
             <button class="boton boton--secundario" type="button" (click)="accionActual.set(null)" [disabled]="guardando()">Cancelar</button>
           </div>
         </form>
@@ -106,25 +156,46 @@ type Linea = { material: number; cantidad: number; precio: number };
               <label>Desde <input type="date" [(ngModel)]="desde"></label>
               <label>Hasta <input type="date" [(ngModel)]="hasta"></label>
             }
+            @if (pantalla.clave === 'clientes') {
+              <label>Buscar cliente <input type="search" placeholder="Nombre del cliente" [ngModel]="filtroClientes" (ngModelChange)="buscarClientes($event)"></label>
+              @if (puede(['mop'])) {
+                <label><input type="checkbox" [ngModel]="mostrarInactivos" (ngModelChange)="cambiarFiltroInactivos($event)"> Mostrar inactivos</label>
+              }
+            }
             <button class="boton boton--secundario" type="button" (click)="cargar()">Actualizar</button>
-            @if (pantalla.clave !== 'panel') {
+            @if (pantalla.clave !== 'panel' && pantalla.clave !== 'clientes') {
               <a class="boton boton--secundario" [href]="enlaceCsv()">Exportar CSV</a>
             }
           </div>
         </div>
         @if (cargando()) { <p class="tarjeta__contenido" role="status">Cargando…</p> }
-        @else if (!datos().filas.length) { <p class="tarjeta__contenido">Aún no hay registros para mostrar.</p> }
+        @else if (!datos().filas.length) {
+          <p class="tarjeta__contenido">{{ pantalla.clave === 'clientes' && filtroClientes ? 'No encontramos clientes con ese nombre.' : 'Aún no hay registros para mostrar.' }}</p>
+        }
         @else {
           <div class="tabla-contenedor">
             <table class="tabla">
               <thead><tr>@for (col of datos().columnas; track col) { <th scope="col">{{ etiqueta(col) }}</th> }
                 @if (tieneDetalle(pantalla.clave)) { <th scope="col">Detalle</th> }
+                @if (pantalla.clave === 'clientes' && puede([])) { <th scope="col">Acciones</th> }
               </tr></thead>
               <tbody>
                 @for (fila of datos().filas; track $index) {
                   <tr>
                     @for (col of datos().columnas; track col) { <td>{{ mostrar(fila[col],col) }}</td> }
                     @if (tieneDetalle(pantalla.clave)) { <td><button class="boton boton--texto" type="button" (click)="verDetalle(fila)">Ver detalle</button></td> }
+                    @if (pantalla.clave === 'clientes' && puede([])) {
+                      <td>
+                        <div class="acciones acciones-cliente">
+                          <button class="boton boton--texto" type="button" [disabled]="guardando()" (click)="gestionarCliente('editar-cliente', fila)">Editar</button>
+                          @if (fila['activo'] && !fila['acceso_portal']) {
+                            <button class="boton boton--texto" type="button" [disabled]="guardando()" (click)="gestionarCliente('habilitar-portal', fila)">Habilitar portal</button>
+                            <button class="boton boton--texto" type="button" [disabled]="guardando()" (click)="gestionarCliente('vincular-historial', fila)">Vincular historial</button>
+                          }
+                          <button class="boton boton--texto" type="button" [disabled]="guardando()" (click)="cambiarEstadoCliente(fila)">{{ fila['activo'] ? 'Desactivar' : 'Activar' }}</button>
+                        </div>
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>
@@ -178,8 +249,14 @@ export class FlujoComponent {
   private readonly http = inject(HttpClient);
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly filtrarClientes = new Subject<void>();
+  private readonly filtrarClientePedido = new Subject<void>();
+  private peticionClientes?: Subscription;
+  private peticionDatos?: Subscription;
   readonly seccion = signal('');
-  readonly disponibles = computed(() => secciones.filter((s) => this.puede(s.roles)));
+  readonly disponibles = computed(() => secciones.filter((s) => s.clave === 'historico-cliente'
+    ? this.auth.sesion()?.roles.includes('cliente')
+    : this.puede(s.roles)));
   readonly actual = computed(() => this.disponibles().find((s) => s.clave === this.seccion()));
   readonly datos = signal<Datos>({ columnas: [], filas: [] });
   readonly detalle = signal<{ id: number; titulo: string; cliente: string; instrucciones: string; monto: Valor; datos: Datos; pagoPendiente: boolean; memo: string } | null>(null);
@@ -189,13 +266,28 @@ export class FlujoComponent {
   readonly guardando = signal(false);
   readonly cargando = signal(false);
   readonly opciones = signal<Record<string, Fila[]>>({});
+  readonly altaCliente = signal(false);
+  readonly tiposCliente = tiposCliente;
+  readonly accionesClienteFila = ['editar-cliente', 'habilitar-portal', 'vincular-historial'];
   valores: Record<string, unknown> = {};
   lineas: Linea[] = [];
   desde = '';
   hasta = '';
   busquedaCliente = '';
+  filtroClientes = '';
+  mostrarInactivos = false;
+  clienteNuevoNombre = '';
+  clienteNuevoTipo = 'persona';
+  clienteGestion: Fila | null = null;
+  identidadVerificada = false;
 
   constructor() {
+    this.filtrarClientes.pipe(debounceTime(250), takeUntilDestroyed()).subscribe(() => {
+      if (this.seccion() === 'clientes') this.cargar();
+    });
+    this.filtrarClientePedido.pipe(debounceTime(250), takeUntilDestroyed()).subscribe(() => {
+      if (this.accionActual()?.clave === 'pedido' && this.esVentanilla()) this.cargarOpciones('clientes');
+    });
     effect(() => {
       const permitidas = this.disponibles();
       const pedida = this.ruta.snapshot.queryParamMap.get('seccion');
@@ -210,6 +302,25 @@ export class FlujoComponent {
     return propios.includes('administrador') || roles.some((rol) => propios.includes(rol));
   }
 
+  esVentanilla(): boolean {
+    return this.puede(['atencion_municipal']);
+  }
+
+  buscarClientes(valor: string): void {
+    this.filtroClientes = valor;
+    this.filtrarClientes.next();
+  }
+
+  cambiarFiltroInactivos(valor: boolean): void {
+    this.mostrarInactivos = valor;
+    this.cargar();
+  }
+
+  buscarClientePedido(valor: string): void {
+    this.busquedaCliente = valor;
+    this.filtrarClientePedido.next();
+  }
+
   abrir(id: string): void {
     if (this.guardando()) return;
     this.seccion.set(id);
@@ -218,6 +329,8 @@ export class FlujoComponent {
     this.aviso.set('');
     this.desde = '';
     this.hasta = '';
+    this.filtroClientes = '';
+    this.mostrarInactivos = false;
     void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id }, replaceUrl: true });
     this.cargar();
   }
@@ -227,7 +340,8 @@ export class FlujoComponent {
     if (!seccion) return;
     this.error.set('');
     this.cargando.set(true);
-    this.http.get<Datos>('/api/flujo/' + seccion, { params: this.filtros() }).subscribe({
+    this.peticionDatos?.unsubscribe();
+    this.peticionDatos = this.http.get<Datos>('/api/flujo/' + seccion, { params: this.filtros() }).subscribe({
       next: (d) => { if (seccion === this.seccion()) { this.datos.set(d); this.cargando.set(false); } },
       error: (err) => {
         if (seccion !== this.seccion()) return;
@@ -239,7 +353,9 @@ export class FlujoComponent {
   }
 
   filtros(): HttpParams {
-    return new HttpParams().set('desde', this.desde).set('hasta', this.hasta);
+    const params = new HttpParams().set('desde', this.desde).set('hasta', this.hasta);
+    if (this.seccion() !== 'clientes') return params;
+    return params.set('buscar', this.filtroClientes.trim()).set('incluir_inactivos', this.mostrarInactivos ? '1' : '0');
   }
 
   conPeriodo(clave: string): boolean {
@@ -297,17 +413,84 @@ export class FlujoComponent {
   }
 
   preparar(accion: Accion): void {
+    if (this.guardando()) return;
+    this.peticionClientes?.unsubscribe();
+    this.opciones.update(({ clientes, ...resto }) => resto);
     this.accionActual.set(accion);
     this.valores = {};
+    this.clienteGestion = null;
+    this.identidadVerificada = false;
+    this.altaCliente.set(false);
+    this.clienteNuevoNombre = '';
+    this.clienteNuevoTipo = 'persona';
+    this.busquedaCliente = '';
     this.lineas = [];
     this.agregarLinea();
     this.error.set('');
     this.aviso.set('');
     for (const [clave, , tipo] of accion.campos) {
       this.valores[clave] = tipo.startsWith('multi:') ? [] : null;
-      if (this.esOpcion(tipo) && !tipo.includes('|')) this.cargarOpciones(tipo.replace('multi:',''));
+      if (this.esOpcion(tipo) && !tipo.includes('|') && !(tipo === 'clientes' && accion.clave !== 'pedido')) {
+        this.cargarOpciones(tipo.replace('multi:',''));
+      }
     }
+    if (accion.clave === 'cliente') this.valores['tipo'] = 'persona';
     if (accion.lineas) this.cargarOpciones(accion.lineas === 'comision' ? 'pagos' : 'materiales');
+  }
+
+  gestionarCliente(clave: string, ficha: Fila): void {
+    const accion = this.actual()?.acciones.find((a) => a.clave === clave);
+    if (!accion || this.guardando()) return;
+    this.preparar(accion);
+    this.clienteGestion = ficha;
+    this.valores['id'] = Number(ficha['id']);
+    if (clave === 'editar-cliente') {
+      this.valores['nombre'] = ficha['nombre'];
+      this.valores['tipo'] = ficha['tipo'];
+    }
+  }
+
+  cambiarEstadoCliente(fila: Fila): void {
+    if (this.guardando()) return;
+    const activo = !fila['activo'];
+    this.error.set('');
+    this.aviso.set('');
+    this.guardando.set(true);
+    this.http.patch('/api/solicitantes/' + Number(fila['id']), { activo }).pipe(
+      finalize(() => this.guardando.set(false)),
+    ).subscribe({
+      next: () => {
+        if (this.clienteGestion?.['id'] === fila['id']) this.accionActual.set(null);
+        this.aviso.set(activo ? 'Ficha del cliente activada.' : 'Ficha del cliente desactivada.');
+        this.cargar();
+      },
+      error: (err) => this.error.set(mensajeError(err, 'No se pudo cambiar el estado del cliente.')),
+    });
+  }
+
+  campoVisible(campo: Campo, accion: Accion): boolean {
+    if (this.clienteGestion && campo[0] === 'id') return false;
+    if (campo[0] === 'planta' && (accion.clave === 'usuario' || accion.clave === 'rol')) {
+      return this.valores['rol'] === 'operador_chancadora';
+    }
+    if (accion.clave !== 'pedido') return true;
+    if (this.esVentanilla()) return campo[0] !== 'cliente' || !this.altaCliente();
+    return campo[0] === 'nota' || (campo[0] === 'cliente' && (this.opciones()['clientes']?.length ?? 0) > 1);
+  }
+
+  puedeGuardar(accion: Accion): boolean {
+    if (this.guardando()) return false;
+    if (accion.clave === 'vincular-historial') return this.identidadVerificada;
+    if (accion.clave !== 'pedido' || this.esVentanilla()) return true;
+    return !!this.opciones()['clientes']?.length;
+  }
+
+  textoGuardar(accion: Accion): string {
+    const etiquetas: Record<string, string> = {
+      pedido: 'Enviar solicitud', cliente: 'Guardar cliente', 'editar-cliente': 'Guardar cambios',
+      'habilitar-portal': 'Habilitar acceso', 'vincular-historial': 'Vincular historial',
+    };
+    return etiquetas[accion.clave] ?? 'Continuar';
   }
 
   cambioCampo(campo: Campo, id: unknown): void {
@@ -332,11 +515,19 @@ export class FlujoComponent {
   }
 
   cargarOpciones(recurso: string): void {
-    const params = recurso === 'clientes' ? new HttpParams().set('buscar', this.busquedaCliente) : new HttpParams();
-    this.http.get<Datos>('/api/flujo/' + recurso, { params }).subscribe({
-      next: (d) => this.opciones.update((x) => ({ ...x, [recurso]: d.filas })),
+    const esCliente = recurso === 'clientes';
+    const params = esCliente ? new HttpParams().set('buscar', this.busquedaCliente.trim()) : new HttpParams();
+    if (esCliente) this.peticionClientes?.unsubscribe();
+    const peticion = this.http.get<Datos>('/api/flujo/' + recurso, { params }).subscribe({
+      next: (d) => this.opciones.update((actuales) => {
+        const seleccionado = esCliente ? actuales[recurso]?.find((f) => Number(f['id']) === this.valores['cliente']) : undefined;
+        const filas = seleccionado && !d.filas.some((f) => Number(f['id']) === Number(seleccionado['id']))
+          ? [seleccionado, ...d.filas] : d.filas;
+        return { ...actuales, [recurso]: filas };
+      }),
       error: (err) => this.error.set(mensajeError(err, 'No se pudo cargar la lista de opciones.')),
     });
+    if (esCliente) this.peticionClientes = peticion;
   }
 
   esOpcion(tipo: string): boolean {
@@ -356,6 +547,7 @@ export class FlujoComponent {
     const unicos = new Map<string | number, string>();
     for (const f of filas) {
       const id = tipo === 'roles' ? String(f['codigo']) : Number(f['id']);
+      if (tipo === 'roles' && id === 'cliente') continue;
       unicos.set(id, String(f['nombre'] ?? f['folio'] ?? f['patente'] ?? f['titular'] ?? f['referencia_bancaria'] ?? ('Registro ' + id)));
     }
     return [...unicos].map(([id,nombre]) => ({ id,nombre }));
@@ -372,11 +564,14 @@ export class FlujoComponent {
 
   guardar(): void {
     const accion = this.accionActual();
-    if (!accion || this.guardando()) return;
+    if (!accion || !this.puedeGuardar(accion)) return;
     this.error.set('');
     this.aviso.set('');
     const payload: Record<string, unknown> = {};
-    for (const [clave, titulo, tipo, requerido] of accion.campos) {
+    if (this.clienteGestion) payload['id'] = Number(this.clienteGestion['id']);
+    for (const campo of accion.campos) {
+      if (!this.campoVisible(campo, accion)) continue;
+      const [clave, titulo, tipo, requerido] = campo;
       const val = this.valores[clave];
       if (requerido && (val == null || val === '' || (Array.isArray(val) && val.length === 0))) {
         this.error.set('Completa ' + titulo.toLowerCase() + '.');
@@ -384,17 +579,52 @@ export class FlujoComponent {
       }
       if (val != null && val !== '') payload[clave] = tipo === 'boolean' ? (val ? 1 : 0) : val;
     }
+    if (accion.clave === 'pedido' && this.lineas.some((l) => !l.material || !(l.cantidad > 0))) {
+      this.error.set('Elige el material y escribe una cantidad mayor que cero en cada línea.');
+      return;
+    }
+    const crearCliente = accion.clave === 'pedido' && this.esVentanilla() && this.altaCliente();
+    const nombre = this.clienteNuevoNombre.trim();
+    if (crearCliente && !nombre) {
+      this.error.set('Escribe el nombre del cliente.');
+      return;
+    }
     if (accion.lineas) payload['lineas'] = this.lineas;
     if (accion.lineas === 'comision') payload['ids'] = this.lineas.map((l) => l.material);
     const flow = accion.clave === 'flow';
     const ruta = '/api/flujo/' + accion.clave + (flow ? '/' + Number(payload['id']) : '');
+    const enviar = () => accion.clave === 'editar-cliente'
+      ? this.http.patch<{ url?: string }>('/api/solicitantes/' + payload['id'], { nombre: String(payload['nombre']).trim(), tipo: payload['tipo'] })
+      : this.http.post<{ url?: string }>(ruta, flow ? {} : payload);
     this.guardando.set(true);
-    this.http.post<{ url?: string }>(ruta, flow ? {} : payload).pipe(finalize(() => this.guardando.set(false))).subscribe({
+    const peticion = crearCliente
+      ? this.http.post<{ resultado: number }>('/api/flujo/cliente', { nombre, tipo: this.clienteNuevoTipo }).pipe(switchMap(({ resultado }) => {
+          const id = Number(resultado);
+          this.valores['cliente'] = id;
+          payload['cliente'] = id;
+          this.opciones.update((opciones) => ({
+            ...opciones,
+            clientes: [{ id, nombre }, ...(opciones['clientes'] ?? [])],
+          }));
+          this.altaCliente.set(false);
+          this.aviso.set('Cliente registrado.');
+          return enviar();
+        }))
+      : enviar();
+    peticion.pipe(finalize(() => this.guardando.set(false))).subscribe({
       next: (r) => {
         if (flow && r.url) { window.location.assign(r.url); return; }
         this.accionActual.set(null);
         this.valores = {};
-        this.aviso.set('Operación guardada.');
+        const mensajes: Record<string, string> = {
+          pedido: 'Solicitud enviada.',
+          cliente: 'Cliente registrado.',
+          'editar-cliente': 'Ficha del cliente actualizada.',
+          'habilitar-portal': 'Acceso al portal habilitado.',
+          'vincular-historial': 'Historial vinculado a la cuenta del cliente.',
+        };
+        this.aviso.set(mensajes[accion.clave] ?? 'Operación guardada.');
+        if (accion.clave === 'cliente' || accion.clave === 'editar-cliente') this.filtroClientes = String(payload['nombre']).trim();
         this.cargar();
       },
       error: (err) => this.error.set(mensajeError(err, 'La operación no se pudo guardar.')),
@@ -402,7 +632,12 @@ export class FlujoComponent {
   }
 
   etiqueta(codigo: string): string {
-    const nombres: Record<string, string> = { id:'N.º', m3:'m³', clp:'($)', produccion:'Producción', 'en_revision':'En revisión' };
+    const nombres: Record<string, string> = {
+      id: 'N.º', m3: 'm³', clp: '($)', produccion: 'Producción', en_revision: 'En revisión',
+      institucion: 'Institución', acceso_portal: 'Acceso al portal', numero_referencia: 'Referencia', activo: 'Estado de la ficha',
+      nombre_solicitante: 'Cliente', estado_cumplimiento: 'Estado de entrega',
+      total_comprado: 'Comprado (m³)', total_entregado: 'Entregado (m³)', total_pendiente: 'Pendiente (m³)',
+    };
     if (nombres[codigo]) return nombres[codigo];
     return codigo.replaceAll('_', ' ').replace(/m3$/,'m³').replace(/clp$/,'($)').replace(/^./, (c) => c.toUpperCase());
   }
@@ -410,10 +645,16 @@ export class FlujoComponent {
   mostrar(valor: Valor, campo: string): string {
     if (valor == null || valor === '') return '—';
     if (campo.endsWith('_clp')) return new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(Number(valor));
-    if (campo.endsWith('_m3')) return new Intl.NumberFormat('es-CL',{maximumFractionDigits:3}).format(Number(valor));
+    if (campo.endsWith('_m3') || ['total_comprado', 'total_entregado', 'total_pendiente'].includes(campo)) {
+      return new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 }).format(Number(valor));
+    }
+    if (campo === 'acceso_portal') return Number(valor) ? 'Habilitado' : 'Sin acceso';
+    if (campo === 'activo' && this.seccion() === 'clientes') return Number(valor) ? 'Activa' : 'Inactiva';
+    if (campo === 'tipo_referencia' && valor === 'cim') return 'CIM';
     if (campo === 'activo' || campo === 'activa' || campo === 'admite_flow') return Number(valor) ? 'Sí' : 'No';
     if (campo.endsWith('_en') && typeof valor === 'string') return valor.slice(0,10);
-    if (campo === 'estado') return this.etiqueta(String(valor));
+    if (campo === 'fecha_compra' && typeof valor === 'string') return valor.slice(0, 10).split('-').reverse().join('/');
+    if (['estado', 'estado_cumplimiento', 'tipo', 'tipo_referencia'].includes(campo)) return this.etiqueta(String(valor));
     return String(valor);
   }
 }

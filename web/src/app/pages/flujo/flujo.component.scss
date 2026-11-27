@@ -4,6 +4,13 @@
 .barra { margin-block: 1rem; }
 .formulario-flujo { padding: 1rem; margin-bottom: 1rem; }
 .formulario-flujo h3 { margin: 1rem 0 .5rem; }
+.formulario-flujo > p { margin: .5rem 0; }
+.alta-cliente { margin: .75rem 0; padding: .75rem 1rem; border: 1px solid var(--borde); border-radius: .6rem; }
+.alta-cliente legend { padding-inline: .25rem; font-weight: 700; }
+.verificacion { display: flex; align-items: flex-start; gap: .5rem; margin-block: .75rem; }
+.verificacion input { flex: none; margin-top: .2rem; }
+.acciones-cliente { gap: .25rem .5rem; }
+.acciones-cliente button { white-space: nowrap; }
 .linea-flujo { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-block: .5rem; }
 .linea-flujo > label { flex: 1 1 10rem; }
 .alerta { margin-bottom: .75rem; }

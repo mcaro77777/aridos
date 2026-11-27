@@ -7,6 +7,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/acceso/acceso.component').then((m) => m.AccesoComponent),
   },
   {
+    path: 'registro',
+    loadComponent: () => import('./pages/acceso/registro.component').then((m) => m.RegistroComponent),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./layout/app-shell.component').then((m) => m.AppShellComponent),

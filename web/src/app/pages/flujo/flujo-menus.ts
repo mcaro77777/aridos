@@ -19,17 +19,33 @@ const atencion = 'atencion_municipal';
 const tesoreria = 'tesoreria';
 const operador = 'operador_chancadora';
 const mop = 'mop';
+export const tiposCliente = ['persona', 'empresa', 'institucion'] as const;
 
 export const secciones: Seccion[] = [
   { clave: 'panel', titulo: 'Panel ejecutivo', ayuda: 'Compara órdenes, pagos, abonos y despachos con el período inmediatamente anterior.', roles: [mop, tesoreria], acciones: [] },
   { clave: 'pedidos', titulo: 'Solicitudes', ayuda: 'Solicita áridos o revisa los pedidos pendientes de cotizar.', roles: [cliente, atencion], acciones: [
     { clave: 'pedido', titulo: 'Nueva solicitud', roles: [cliente, atencion], lineas: 'pedido', campos: [
-      ['cliente', 'Solicitante', 'clientes', true], ['referencia', 'Datos de contacto', 'text'], ['nota', 'Observaciones', 'text'],
+      ['cliente', 'Cliente', 'clientes', true], ['referencia', 'Datos de contacto', 'text'], ['nota', 'Observaciones', 'text'],
     ] },
     { clave: 'cotizar', titulo: 'Emitir cotización', roles: [atencion], lineas: 'precio', campos: [
       ['id', 'Solicitud', 'pedidos', true], ['hasta', 'Fecha de vigencia', 'date', true], ['nota', 'Observaciones', 'text'],
     ] },
   ] },
+  { clave: 'clientes', titulo: 'Clientes', ayuda: 'Consulta las fichas que se usan para las solicitudes y el acceso al portal.', roles: [atencion, mop], acciones: [
+    { clave: 'cliente', titulo: 'Registrar cliente', roles: [atencion], campos: [
+      ['nombre', 'Nombre o razón social', 'text', true], ['tipo', 'Tipo de cliente', tiposCliente.join('|'), true],
+    ] },
+    { clave: 'editar-cliente', titulo: 'Editar cliente', roles: [], campos: [
+      ['nombre', 'Nombre o razón social', 'text', true], ['tipo', 'Tipo de cliente', [...tiposCliente, 'sin_clasificar'].join('|'), true],
+    ] },
+    { clave: 'habilitar-portal', titulo: 'Habilitar portal', roles: [], campos: [
+      ['id', 'Cliente', 'clientes', true], ['correo', 'Correo del cliente', 'email', true], ['clave', 'Contraseña inicial (mínimo 12 caracteres)', 'password', true],
+    ] },
+    { clave: 'vincular-historial', titulo: 'Vincular historial', roles: [], campos: [
+      ['id', 'Ficha histórica', 'clientes', true], ['correo', 'Correo de la cuenta del portal', 'email', true],
+    ] },
+  ] },
+  { clave: 'historico-cliente', titulo: 'Compras anteriores', ayuda: 'Consulta las compras históricas vinculadas a tu cuenta y el avance de sus entregas.', roles: [cliente], acciones: [] },
   { clave: 'cotizaciones', titulo: 'Cotizaciones', ayuda: 'Revisa el detalle por material y registra la decisión del cliente.', roles: [cliente, atencion], acciones: [
     { clave: 'aceptar', titulo: 'Aceptar cotización', roles: [cliente, atencion], campos: [['id', 'Cotización emitida', 'cotizaciones', true]] },
     { clave: 'rechazar', titulo: 'Rechazar cotización', roles: [cliente, atencion], campos: [['id', 'Cotización emitida', 'cotizaciones', true]] },
@@ -87,13 +103,13 @@ export const secciones: Seccion[] = [
       ['id', 'Rendición', 'rendiciones', true], ['tipo', 'Resultado', 'revisada|observada', true], ['nota', 'Observación', 'text'],
     ] },
   ] },
-  { clave: 'usuarios', titulo: 'Usuarios y roles', ayuda: 'Crea cuentas individuales. Para clientes, selecciona el solicitante verificado. Para operadores, asigna la planta.', roles: [], acciones: [
+  { clave: 'usuarios', titulo: 'Usuarios y roles', ayuda: 'Crea cuentas para el personal. Asigna una planta cuando el perfil sea Operador de chancadora.', roles: [], acciones: [
     { clave: 'usuario', titulo: 'Crear cuenta', roles: [], campos: [
       ['nombre', 'Nombre', 'text', true], ['correo', 'Correo', 'email', true], ['clave', 'Contraseña inicial de 12 caracteres o más', 'password', true],
-      ['rol', 'Perfil', 'roles', true], ['cliente', 'Solicitante vinculado', 'clientes'], ['planta', 'Planta asignada', 'plantas'],
+      ['rol', 'Perfil', 'roles', true], ['planta', 'Planta asignada', 'plantas', true],
     ] },
     { clave: 'rol', titulo: 'Asignar otro perfil', roles: [], campos: [
-      ['id', 'Usuario', 'usuarios', true], ['rol', 'Perfil', 'roles', true], ['cliente', 'Solicitante vinculado', 'clientes'], ['planta', 'Planta asignada', 'plantas'],
+      ['id', 'Usuario', 'usuarios', true], ['rol', 'Perfil', 'roles', true], ['planta', 'Planta asignada', 'plantas', true],
     ] },
     { clave: 'desactivar', titulo: 'Desactivar cuenta', roles: [], campos: [['id', 'Usuario', 'usuarios', true]] },
   ] },

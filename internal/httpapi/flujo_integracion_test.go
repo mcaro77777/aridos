@@ -76,8 +76,9 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		}
 		return id
 	}
-	solicitante := semilla("INSERT INTO solicitantes(nombre) VALUES('Cliente aislado de pruebas')")
 	otro := semilla("INSERT INTO solicitantes(nombre) VALUES('Otro cliente de pruebas')")
+	semilla("INSERT INTO solicitantes(nombre,activo) VALUES('Ficha inactiva QA',0)")
+	semilla(fmt.Sprintf("INSERT INTO solicitudes(tipo_referencia,codigo_referencia,anio,solicitante_id,fecha_compra,observaciones) VALUES('cim','CIM-ANTERIOR-QA',2026,%d,'2026-01-01','Observación interna QA')", otro))
 	chofer := semilla("INSERT INTO choferes(nombre) VALUES('Chofer QA')")
 	vehiculo := semilla("INSERT INTO vehiculos(patente) VALUES('QA1234')")
 	var material int64
@@ -96,15 +97,41 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		accion(admin, "usuario", fmt.Sprintf("{\"nombre\":%q,\"correo\":%q,\"clave\":%q,\"rol\":%q,\"cliente\":%d,\"planta\":%d}", nombre, correo, clave, rol, cliente, planta))
 		return iniciar(correo, clave)
 	}
-	cliente := crear("cliente", "cliente", solicitante, 0)
-	tercero := crear("tercero", "cliente", otro, 0)
 	muni := crear("muni", "atencion_municipal", 0, 0)
+	solicitante := accion(muni, "cliente", `{"nombre":"Cliente aislado de pruebas"}`)
+	habilitar := fmt.Sprintf(`{"id":%d,"correo":"cliente@example.test","clave":%q}`, solicitante, clave)
+	llamada("POST", "/api/flujo/habilitar-portal", habilitar, muni, 403)
+	accion(admin, "habilitar-portal", habilitar)
+	cliente := iniciar("cliente@example.test", clave)
+	tercero := crear("tercero", "cliente", otro, 0)
 	teso := crear("teso", "tesoreria", 0, 0)
 	operador := crear("planta", "operador_chancadora", 0, planta)
 	mop := crear("mop", "mop", 0, 0)
+	for _, prueba := range []struct {
+		cookie *http.Cookie
+		ver    bool
+	}{{muni, false}, {mop, true}, {admin, true}} {
+		respuesta := llamada("GET", "/api/flujo/clientes?incluir_inactivos=1", "", prueba.cookie, 200)
+		if strings.Contains(respuesta.Body.String(), "Ficha inactiva QA") != prueba.ver {
+			t.Fatalf("Visibilidad incorrecta de fichas inactivas: %s", respuesta.Body.String())
+		}
+	}
 
 	accion(operador, "stock", fmt.Sprintf("{\"planta\":%d,\"tipo\":\"inicial\",\"nota\":\"Conteo QA\",\"lineas\":[{\"material\":%d,\"cantidad\":30}]}", planta, material))
-	pedido := accion(cliente, "pedido", fmt.Sprintf("{\"cliente\":%d,\"lineas\":[{\"material\":%d,\"cantidad\":12}]}", solicitante, material))
+	llamada("POST", "/api/flujo/cliente", `{"nombre":"No autorizado"}`, cliente, 403)
+	clientes := llamada("GET", "/api/flujo/clientes", "", cliente, 200)
+	if strings.Contains(clientes.Body.String(), "Otro cliente") || !strings.Contains(clientes.Body.String(), `"acceso_portal":1`) {
+		t.Fatalf("Fichas del cliente inválidas: %s", clientes.Body.String())
+	}
+	llamada("POST", "/api/flujo/pedido", fmt.Sprintf(`{"cliente":%d,"lineas":[{"material":%d,"cantidad":12}]}`, otro, material), cliente, 403)
+	pedidoSinFicha := fmt.Sprintf(`{"lineas":[{"material":%d,"cantidad":12}]}`, material)
+	pedido := accion(cliente, "pedido", pedidoSinFicha)
+	if pedidos := llamada("GET", "/api/flujo/pedidos", "", muni, 200); !strings.Contains(pedidos.Body.String(), `"contacto":"cliente@example.test"`) {
+		t.Fatalf("El pedido no conserva el correo de contacto: %s", pedidos.Body.String())
+	}
+	if anterior := llamada("GET", "/api/flujo/historico-cliente", "", cliente, 200); !strings.Contains(anterior.Body.String(), `"filas":[]`) {
+		t.Fatalf("Se filtró el historial de una ficha ajena: %s", anterior.Body.String())
+	}
 	consultaOtro := llamada("GET", fmt.Sprintf("/api/flujo/pedido-lineas/%d", pedido), "", tercero, 200)
 	if !strings.Contains(consultaOtro.Body.String(), "\"filas\":[]") {
 		t.Fatal("Se filtró un pedido de otro cliente")
@@ -154,4 +181,12 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	accion(mop, "revisar-rendicion", fmt.Sprintf("{\"id\":%d,\"tipo\":\"revisada\"}", rendicion))
 	llamada("GET", "/api/flujo/rendiciones?desde=2026-11-01&formato=csv", "", mop, 200)
 	llamada("GET", "/api/flujo/panel?desde=2026-11-01&hasta=2026-11-30", "", mop, 200)
+	vinculo := fmt.Sprintf(`{"id":%d,"correo":"cliente@example.test"}`, otro)
+	llamada("POST", "/api/flujo/vincular-historial", vinculo, muni, 403)
+	accion(admin, "vincular-historial", vinculo)
+	anterior := llamada("GET", "/api/flujo/historico-cliente", "", cliente, 200)
+	if !strings.Contains(anterior.Body.String(), "CIM-ANTERIOR-QA") || strings.Contains(anterior.Body.String(), "Observación interna QA") || strings.Contains(anterior.Body.String(), "QA-2026") {
+		t.Fatalf("El historial vinculado expone datos incorrectos: %s", anterior.Body.String())
+	}
+	llamada("POST", "/api/flujo/pedido", pedidoSinFicha, cliente, 409)
 }

@@ -1,13 +1,15 @@
+import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 
 @Component({
   selector: 'app-acceso',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   template: `
     <main class="acceso">
       <section class="presentacion" aria-labelledby="titulo-presentacion">
@@ -24,9 +26,9 @@ import { mensajeError } from '../../core/errores';
           <div class="formulario__titulo"><small>Bienvenido</small><h2 id="titulo-acceso">Inicia sesión</h2><p>Ingresa tus credenciales para continuar.</p></div>
           @if (error()) { <div class="alerta alerta--error" role="alert">{{ error() }}</div> }
           <div class="campo">
-            <label for="usuario">Usuario</label>
-            <input id="usuario" type="text" formControlName="usuario" autocomplete="username" placeholder="Tu usuario" [class.invalido]="enviado() && formulario.controls.usuario.invalid" />
-            @if (enviado() && formulario.controls.usuario.invalid) { <small class="error-campo">Ingresa tu usuario.</small> }
+            <label for="usuario">Usuario o correo electrónico</label>
+            <input id="usuario" type="text" formControlName="usuario" autocomplete="username" [class.invalido]="enviado() && formulario.controls.usuario.invalid" />
+            @if (enviado() && formulario.controls.usuario.invalid) { <small class="error-campo">Ingresa tu usuario o correo electrónico.</small> }
           </div>
           <div class="campo">
             <label for="contrasena">Contraseña</label>
@@ -34,7 +36,11 @@ import { mensajeError } from '../../core/errores';
             @if (enviado() && formulario.controls.contrasena.invalid) { <small class="error-campo">Ingresa tu contraseña.</small> }
           </div>
           <button class="boton boton--acceso" type="submit" [disabled]="guardando()">{{ guardando() ? 'Ingresando…' : 'Ingresar al sistema' }}</button>
-          <p class="ayuda">Si no puedes ingresar, solicita acceso al administrador del sistema.</p>
+          @if (registroHabilitado()) {
+            <p class="ayuda">¿Primera vez en el portal? <a class="enlace-registro" routerLink="/registro">Crea una cuenta</a></p>
+          } @else {
+            <p class="ayuda">Si necesitas acceso, contacta al administrador del sistema.</p>
+          }
         </form>
       </section>
     </main>
@@ -45,12 +51,21 @@ import { mensajeError } from '../../core/errores';
 export class AccesoComponent {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly guardando = signal(false);
   readonly enviado = signal(false);
   readonly error = signal('');
+  readonly registroHabilitado = signal(false);
   readonly formulario = this.fb.nonNullable.group({ usuario: ['', Validators.required], contrasena: ['', Validators.required] });
+
+  constructor() {
+    this.http.get<{ habilitado: boolean }>('/api/auth/registro').pipe(takeUntilDestroyed()).subscribe({
+      next: ({ habilitado }) => this.registroHabilitado.set(habilitado === true),
+      error: () => this.registroHabilitado.set(false),
+    });
+  }
 
   ingresar(): void {
     this.enviado.set(true); this.error.set('');

@@ -24,8 +24,29 @@ func validarLineasFlujo(lineas []lineaFlujo, cotizacion bool) error {
 func m3(v float64) string { return fmt.Sprintf("%.3f", v) }
 
 func crearPedidoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
+	ventanilla := p.permite("atencion_municipal")
+	if e.Cliente == 0 && !ventanilla {
+		var id sql.NullInt64
+		var cantidad int
+		err := tx.QueryRowContext(ctx, `SELECT MIN(s.id), COUNT(*) FROM usuarios_solicitantes us
+			JOIN solicitantes s ON s.id=us.solicitante_id
+			WHERE us.usuario_id=? AND s.activo=1`, p.ID).Scan(&id, &cantidad)
+		if err != nil {
+			return nil, err
+		}
+		if cantidad == 0 {
+			return nil, conflicto("Tu cuenta necesita una ficha de cliente activa")
+		}
+		if cantidad > 1 {
+			return nil, conflicto("Selecciona la ficha a la que pertenece este pedido")
+		}
+		e.Cliente = id.Int64
+	}
 	if err := accesoCliente(ctx, tx, p, e.Cliente, "atencion_municipal"); err != nil {
 		return nil, err
+	}
+	if e.Cliente <= 0 {
+		return nil, conflicto("Selecciona o crea un cliente para este pedido")
 	}
 	if err := validarLineasFlujo(e.Lineas, false); err != nil {
 		return nil, err
@@ -34,8 +55,12 @@ func crearPedidoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo)
 		return nil, conflicto("Revisa los datos de contacto y observaciones")
 	}
 	origen := "portal"
-	if p.permite("atencion_municipal") {
+	if ventanilla {
 		origen = "ventanilla"
+	} else if strings.TrimSpace(e.Referencia) == "" {
+		if err := tx.QueryRowContext(ctx, "SELECT correo FROM usuarios WHERE id=?", p.ID).Scan(&e.Referencia); err != nil {
+			return nil, err
+		}
 	}
 	id, err := insertarID(ctx, tx, "INSERT INTO pedidos_aridos(solicitante_id,origen,contacto,observaciones,creado_por) SELECT id,?,?,?,? FROM solicitantes WHERE id=? AND activo=1", origen, e.Referencia, e.Nota, p.ID, e.Cliente)
 	if err != nil {

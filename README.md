@@ -69,11 +69,18 @@ python scripts/generar_importacion_excel.py
 Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base antes de arrancar la versión que incluye el flujo comercial.
 
 1. Entra con el administrador de `APP_ADMIN_USER` y crea una cuenta de perfil **Administrador** en **Gestión de ventas → Usuarios y roles**.
-2. Entra con esa cuenta individual. Registra las plantas y las cuentas recaudadoras autorizadas. Crea las cuentas del personal en **Usuarios y roles**. Vincula cada operador con su planta y cada cuenta de cliente con el solicitante verificado.
+2. Entra con esa cuenta individual. Registra las plantas y las cuentas recaudadoras autorizadas. Crea las cuentas del personal en **Usuarios y roles** y asigna a cada operador su planta. En **Clientes**, busca la ficha para crearla, editarla o habilitar el acceso al portal. Atención municipal también puede registrar una ficha desde **Nueva solicitud** para atender en ventanilla.
 3. El operador ingresa el stock inicial y los movimientos por planta y material. Atención municipal emite las cotizaciones y las órdenes. Tesorería coteja el pago con la cartola antes de autorizar el retiro. El despacho se hace desde **Viajes y despachos**. En la autorización se registra la referencia CIM o de centro de costo para enlazar con el historial.
 4. El MOP puede revisar las rendiciones, comparar períodos de igual duración y exportar los registros. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
 
 Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, monta almacenamiento persistente de escritura para el usuario del contenedor, por ejemplo en `/app/documentos-privados`, y usa esa ruta en la variable. Mantén ese directorio fuera de `ClientApp`. Los comprobantes se adjuntan desde el detalle de un pago bancario en revisión.
+
+### Registro de clientes por correo
+
+1. Aplica `documentacion/migracion_registro_publico.sql` después de la migración del flujo comercial.
+2. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. Configura el SMTP institucional con `ARIDOS_SMTP_HOST`, `ARIDOS_SMTP_USUARIO`, `ARIDOS_SMTP_CLAVE` y `ARIDOS_SMTP_REMITENTE`. Usa `ARIDOS_SMTP_PUERTO=587` con `ARIDOS_SMTP_TLS=starttls`, o `465` con `implicito`, según el proveedor.
+3. En la pantalla de acceso, el cliente elige crear una cuenta y escribe su nombre y correo. Puede usar Gmail u otro proveedor. Abre el enlace dentro de 30 minutos y crea su contraseña. La ficha y la cuenta se guardan al confirmar.
+4. Para habilitar **Compras anteriores** de una ficha histórica, un administrador verifica a quién pertenece. Luego abre **Clientes**, busca esa ficha y vincula el historial al correo de la cuenta activa. La vinculación concede acceso a los registros de la ficha.
 
 ### Puesta en marcha de Flow
 
@@ -81,7 +88,7 @@ Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, mo
 - La cuenta recaudadora debe estar habilitada para Flow. Flow usa `POST /api/flow/confirmacion` para notificar y `POST /api/flow/retorno` para devolver al cliente al portal.
 - Antes de usar `FLOW_AMBIENTE=produccion`, valida la cuenta recaudadora, los medios contratados y la conciliación. Prueba aprobación, rechazo, pago pendiente, retorno antes de la confirmación, aviso repetido, diferencias, doble canal y abono con comisión. Usa credenciales institucionales diferentes por ambiente.
 
-Las pruebas de integración crean datos ficticios. Ejecuta `go test ./...` con `ARIDOS_TEST_DSN` sólo contra un MySQL desechable que tenga aplicados los dos scripts de esquema.
+Las pruebas de integración crean datos ficticios. Ejecuta `go test ./...` con `ARIDOS_TEST_DSN` sólo contra un MySQL desechable que tenga aplicados `base_de_datos.sql`, `migracion_flujo_aridos_rapa_nui.sql` y `migracion_registro_publico.sql`.
 
 Copia `.env.example` como `.env` y reemplaza todos los valores que comienzan con `CAMBIAR_`. El archivo `.env` está excluido de Git y nunca debe subirse.
 

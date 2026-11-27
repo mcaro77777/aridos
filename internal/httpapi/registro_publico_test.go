@@ -56,6 +56,27 @@ func TestCupoRegistroPublico(t *testing.T) {
 	}
 }
 
+func TestEstadoRegistroPublicoSinSMTP(t *testing.T) {
+	t.Setenv("ARIDOS_REGISTRO_PUBLICO", "1")
+	t.Setenv("ARIDOS_SMTP_HOST", "")
+	s := &Servidor{}
+	for _, caso := range []struct {
+		modo, respuesta string
+	}{
+		{"", `{"habilitado":true,"modo":"directo"}`},
+		{"directo", `{"habilitado":true,"modo":"directo"}`},
+		{"correo", `{"habilitado":false,"modo":"correo"}`},
+		{"no-admitido", `{"habilitado":false}`},
+	} {
+		t.Setenv("ARIDOS_REGISTRO_MODO", caso.modo)
+		w := httptest.NewRecorder()
+		s.estadoRegistroPublico(w, httptest.NewRequest(http.MethodGet, "/api/auth/registro", nil))
+		if recibido := strings.TrimSpace(w.Body.String()); w.Code != http.StatusOK || recibido != caso.respuesta {
+			t.Fatalf("modo %q: estado %d, respuesta %s", caso.modo, w.Code, recibido)
+		}
+	}
+}
+
 func TestRegistroPublicoMySQL(t *testing.T) {
 	dsn := os.Getenv("ARIDOS_TEST_DSN")
 	if dsn == "" {

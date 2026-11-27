@@ -26,7 +26,13 @@ import { mensajeError } from '../../core/errores';
           <div class="formulario__titulo">
             <h2 id="titulo-registro">{{ esConfirmacion ? 'Activa tu cuenta' : 'Crea tu cuenta' }}</h2>
             @if (resultado() === 'pendiente' && habilitado()) {
-              <p>{{ esConfirmacion ? 'Elige la contraseña que usarás para entrar.' : 'Te enviaremos un enlace para verificar tu correo.' }}</p>
+              @if (esConfirmacion) {
+                <p>Elige la contraseña que usarás para entrar.</p>
+              } @else if (modo() === 'directo') {
+                <p>Ingresa tu nombre, correo y la contraseña que usarás para entrar.</p>
+              } @else {
+                <p>Te enviaremos un enlace para verificar tu correo.</p>
+              }
             }
           </div>
           @if (error()) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
@@ -37,8 +43,18 @@ import { mensajeError } from '../../core/errores';
           } @else if (resultado() === 'activado') {
             <p class="alerta alerta--exito" role="status">Tu cuenta está activa. Ingresa con tu correo y la contraseña que elegiste.</p>
           } @else if (habilitado()) {
-            @if (esConfirmacion) {
-              <form class="formulario-registro" [formGroup]="confirmacion" (ngSubmit)="activar()">
+            <form class="formulario-registro" [formGroup]="formulario" (ngSubmit)="esConfirmacion ? activar() : enviar()">
+              @if (!esConfirmacion) {
+                <label class="campo">
+                  <span class="campo__etiqueta">Nombre completo</span>
+                  <input type="text" formControlName="nombre" autocomplete="name" minlength="2" maxlength="255" required>
+                </label>
+                <label class="campo">
+                  <span class="campo__etiqueta">Correo electrónico</span>
+                  <input type="email" formControlName="correo" autocomplete="email" maxlength="254" required>
+                </label>
+              }
+              @if (esConfirmacion || modo() === 'directo') {
                 <label class="campo">
                   <span class="campo__etiqueta">Contraseña</span>
                   <input type="password" formControlName="contrasena" autocomplete="new-password" aria-describedby="requisito-clave"
@@ -49,21 +65,11 @@ import { mensajeError } from '../../core/errores';
                   <span class="campo__etiqueta">Repite la contraseña</span>
                   <input type="password" formControlName="repetida" autocomplete="new-password" maxlength="256" required>
                 </label>
-                <button class="boton boton--acceso" type="submit" [disabled]="guardando()">{{ guardando() ? 'Activando…' : 'Activar mi cuenta' }}</button>
-              </form>
-              <p class="ayuda"><button class="boton boton--texto" type="button" (click)="nuevoEnlace()" [disabled]="guardando()">Solicitar otro enlace</button></p>
-            } @else {
-              <form class="formulario-registro" [formGroup]="solicitud" (ngSubmit)="enviar()">
-                <label class="campo">
-                  <span class="campo__etiqueta">Nombre completo</span>
-                  <input type="text" formControlName="nombre" autocomplete="name" minlength="2" maxlength="255" required>
-                </label>
-                <label class="campo">
-                  <span class="campo__etiqueta">Correo electrónico</span>
-                  <input type="email" formControlName="correo" autocomplete="email" maxlength="254" required>
-                </label>
-                <button class="boton boton--acceso" type="submit" [disabled]="guardando()">{{ guardando() ? 'Enviando…' : 'Enviar enlace de activación' }}</button>
-              </form>
+              }
+              <button class="boton boton--acceso" type="submit" [disabled]="guardando()">{{ textoBoton() }}</button>
+            </form>
+            @if (esConfirmacion) {
+              <p class="ayuda"><button class="boton boton--texto" type="button" (click)="volverAlRegistro()" [disabled]="guardando()">Volver al registro</button></p>
             }
           } @else if (habilitado() === null) {
             <p role="status">Cargando registro…</p>
@@ -85,14 +91,13 @@ export class RegistroComponent {
   private token = this.route.snapshot.queryParamMap.get('token') ?? '';
   esConfirmacion = this.route.snapshot.queryParamMap.has('token');
   readonly habilitado = signal<boolean | null>(null);
+  readonly modo = signal<'directo' | 'correo'>('correo');
   readonly guardando = signal(false);
   readonly error = signal('');
   readonly resultado = signal<'pendiente' | 'enviado' | 'activado'>('pendiente');
-  readonly solicitud = this.fb.nonNullable.group({
+  readonly formulario = this.fb.nonNullable.group({
     nombre: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(255)]],
     correo: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
-  });
-  readonly confirmacion = this.fb.nonNullable.group({
     contrasena: ['', [Validators.required, Validators.minLength(12), Validators.maxLength(256)]],
     repetida: ['', Validators.required],
   });
@@ -109,36 +114,35 @@ export class RegistroComponent {
   enviar(): void {
     if (this.guardando() || !this.habilitado()) return;
     this.error.set('');
-    const { nombre, correo } = this.solicitud.getRawValue();
-    if (this.solicitud.invalid || nombre.trim().length < 2) {
+    const { nombre, correo, contrasena } = this.formulario.getRawValue();
+    const { nombre: controlNombre, correo: controlCorreo } = this.formulario.controls;
+    if (controlNombre.invalid || controlCorreo.invalid || nombre.trim().length < 2) {
       this.error.set('Escribe tu nombre y un correo electrónico válido.');
       return;
     }
+    const directo = this.modo() === 'directo';
+    if (directo && !this.validarContrasena()) return;
+    const datos = { nombre: nombre.trim(), correo: correo.trim() };
     this.guardando.set(true);
-    this.http.post('/api/auth/registro', { nombre: nombre.trim(), correo: correo.trim() }).pipe(
+    this.http.post('/api/auth/registro', directo ? { ...datos, contrasena } : datos).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.guardando.set(false)),
     ).subscribe({
       next: () => {
-        this.solicitud.reset();
-        this.resultado.set('enviado');
+        this.formulario.reset();
+        this.resultado.set(directo ? 'activado' : 'enviado');
       },
-      error: (err) => this.error.set(mensajeError(err, 'No se pudo solicitar el enlace. Inténtalo nuevamente.')),
+      error: (err) => this.error.set(mensajeError(err, directo
+        ? 'No se pudo crear la cuenta. Inténtalo nuevamente.'
+        : 'No se pudo solicitar el enlace. Inténtalo nuevamente.')),
     });
   }
 
   activar(): void {
     if (this.guardando()) return;
     this.error.set('');
-    const { contrasena, repetida } = this.confirmacion.getRawValue();
-    if (this.confirmacion.controls.contrasena.invalid || !contrasena.trim()) {
-      this.error.set('Elige una contraseña de al menos 12 caracteres.');
-      return;
-    }
-    if (contrasena !== repetida) {
-      this.error.set('Las contraseñas deben coincidir.');
-      return;
-    }
+    if (!this.validarContrasena()) return;
+    const contrasena = this.formulario.controls.contrasena.value;
     this.guardando.set(true);
     this.http.post('/api/auth/registro/confirmar', { token: this.token, contrasena }).pipe(
       takeUntilDestroyed(this.destroyRef),
@@ -146,26 +150,48 @@ export class RegistroComponent {
     ).subscribe({
       next: () => {
         this.token = '';
-        this.confirmacion.reset();
+        this.formulario.reset();
         this.resultado.set('activado');
       },
-      error: (err) => this.error.set(mensajeError(err, 'No se pudo activar la cuenta. Solicita un nuevo enlace.')),
+      error: (err) => this.error.set(mensajeError(err, 'No se pudo activar la cuenta. Vuelve al registro para continuar.')),
     });
   }
 
-  nuevoEnlace(): void {
+  textoBoton(): string {
+    if (this.esConfirmacion) return this.guardando() ? 'Activando…' : 'Activar mi cuenta';
+    if (this.modo() === 'directo') return this.guardando() ? 'Creando…' : 'Crear mi cuenta';
+    return this.guardando() ? 'Enviando…' : 'Enviar enlace de activación';
+  }
+
+  volverAlRegistro(): void {
     if (this.guardando()) return;
     this.token = '';
     this.esConfirmacion = false;
     this.error.set('');
-    this.confirmacion.reset();
+    this.formulario.reset();
     this.comprobarHabilitacion();
+  }
+
+  private validarContrasena(): boolean {
+    const { contrasena, repetida } = this.formulario.controls;
+    if (contrasena.invalid || !contrasena.value.trim()) {
+      this.error.set('Elige una contraseña de al menos 12 caracteres.');
+      return false;
+    }
+    if (contrasena.value !== repetida.value) {
+      this.error.set('Las contraseñas deben coincidir.');
+      return false;
+    }
+    return true;
   }
 
   private comprobarHabilitacion(): void {
     this.habilitado.set(null);
-    this.http.get<{ habilitado: boolean }>('/api/auth/registro').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ habilitado }) => this.habilitado.set(habilitado === true),
+    this.http.get<{ habilitado: boolean; modo?: 'directo' | 'correo' }>('/api/auth/registro').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ habilitado, modo }) => {
+        this.modo.set(modo === 'directo' ? 'directo' : 'correo');
+        this.habilitado.set(habilitado === true);
+      },
       error: () => this.habilitado.set(false),
     });
   }

@@ -45,13 +45,21 @@ func vincularHistorialFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entrada
 		return nil, err
 	}
 	var usuario int64
-	err := tx.QueryRowContext(ctx, `SELECT u.id FROM usuarios u JOIN usuarios_roles ur ON ur.usuario_id=u.id
-		WHERE u.correo=? AND u.activo=1 AND ur.rol_codigo='cliente' FOR SHARE`, correo).Scan(&usuario)
+	var verificado bool
+	// El historial se vincula a cuentas habilitadas por personal o que confirmaron su correo.
+	err := tx.QueryRowContext(ctx, `SELECT u.id,
+		EXISTS(SELECT 1 FROM usuarios_solicitantes v WHERE v.usuario_id=u.id AND v.vinculado_por<>u.id)
+		OR EXISTS(SELECT 1 FROM auditoria_aridos a WHERE a.usuario_id=u.id AND a.entidad='cliente' AND a.accion='registro_publico')
+		FROM usuarios u JOIN usuarios_roles ur ON ur.usuario_id=u.id
+		WHERE u.correo=? AND u.activo=1 AND ur.rol_codigo='cliente' FOR SHARE`, correo).Scan(&usuario, &verificado)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, conflicto("El correo debe pertenecer a una cuenta activa de cliente en el portal")
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !verificado {
+		return nil, conflicto("Esta cuenta se creó sin verificar el correo. La vinculación del historial requiere una cuenta verificada.")
 	}
 	if _, err = asignarRolFlujo(ctx, tx, p, entradaFlujo{ID: usuario, Cliente: e.ID, Rol: "cliente"}); err != nil {
 		return nil, err

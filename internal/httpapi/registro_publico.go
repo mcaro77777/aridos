@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,10 +21,13 @@ import (
 
 const duracionRegistroPublico = 30 * time.Minute
 const esperaReenvioRegistroPublico = 5 * time.Minute
+const altaDirecta = "directo"
+const altaPorCorreo = "correo"
 
 type solicitudRegistroPublico struct {
-	Nombre string `json:"nombre"`
-	Correo string `json:"correo"`
+	Nombre     string `json:"nombre"`
+	Correo     string `json:"correo"`
+	Contrasena string `json:"contrasena,omitempty"`
 }
 
 type confirmacionRegistroPublico struct {
@@ -79,15 +83,42 @@ func (s *Servidor) configRegistroPublico() (configRegistroSMTP, string, bool) {
 	return config, base.String(), true
 }
 
+func modoRegistroPublico() string {
+	if os.Getenv("ARIDOS_REGISTRO_PUBLICO") != "1" {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ARIDOS_REGISTRO_MODO"))) {
+	case "", altaDirecta:
+		return altaDirecta
+	case altaPorCorreo:
+		return altaPorCorreo
+	default:
+		return ""
+	}
+}
+
 func (s *Servidor) estadoRegistroPublico(w http.ResponseWriter, _ *http.Request) {
-	_, _, habilitado := s.configRegistroPublico()
+	modo := modoRegistroPublico()
+	habilitado := modo != ""
+	if modo == altaPorCorreo {
+		_, _, habilitado = s.configRegistroPublico()
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	escribirJSON(w, http.StatusOK, map[string]bool{"habilitado": habilitado})
+	escribirJSON(w, http.StatusOK, struct {
+		Habilitado bool   `json:"habilitado"`
+		Modo       string `json:"modo,omitempty"`
+	}{Habilitado: habilitado, Modo: modo})
 }
 
 func (s *Servidor) solicitarRegistroPublico(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	config, origen, habilitado := s.configRegistroPublico()
+	modo := modoRegistroPublico()
+	var config configRegistroSMTP
+	var origen string
+	habilitado := modo != ""
+	if modo == altaPorCorreo {
+		config, origen, habilitado = s.configRegistroPublico()
+	}
 	if !habilitado {
 		escribirError(w, http.StatusServiceUnavailable, "registro_no_disponible", "El registro en línea no está disponible. Puedes solicitar áridos en ventanilla.", nil)
 		return
@@ -106,7 +137,11 @@ func (s *Servidor) solicitarRegistroPublico(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if !cupoSolicitudesRegistro.tomar(r.RemoteAddr, time.Now(), 120, 600) {
-		escribirError(w, http.StatusTooManyRequests, "registro_limitado", "Espera un momento antes de volver a solicitar un enlace.", nil)
+		escribirError(w, http.StatusTooManyRequests, "registro_limitado", "Espera un momento antes de volver a intentar el registro.", nil)
+		return
+	}
+	if modo == altaDirecta {
+		s.registrarClienteDirecto(w, r, entrada)
 		return
 	}
 	select {
@@ -225,7 +260,7 @@ func (s *Servidor) prepararRegistroPublico(ctx context.Context, entrada solicitu
 
 func (s *Servidor) confirmarRegistroPublico(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if _, _, habilitado := s.configRegistroPublico(); !habilitado {
+	if modoRegistroPublico() == "" {
 		escribirError(w, http.StatusServiceUnavailable, "registro_no_disponible", "El registro en línea no está disponible.", nil)
 		return
 	}
@@ -234,7 +269,7 @@ func (s *Servidor) confirmarRegistroPublico(w http.ResponseWriter, r *http.Reque
 	if !leerJSON(w, r, &entrada) {
 		return
 	}
-	if len(entrada.Contrasena) < 12 || len(entrada.Contrasena) > 256 || strings.TrimSpace(entrada.Contrasena) == "" {
+	if !contrasenaRegistroValida(entrada.Contrasena) {
 		escribirError(w, http.StatusBadRequest, "clave_invalida", "Elige una contraseña de al menos 12 caracteres.", nil)
 		return
 	}
@@ -280,7 +315,7 @@ func (s *Servidor) confirmarRegistroPublico(w http.ResponseWriter, r *http.Reque
 }
 
 func responderEnlaceRegistroInvalido(w http.ResponseWriter) {
-	escribirError(w, http.StatusBadRequest, "enlace_invalido", "El enlace venció o ya se usó. Solicita uno nuevo o inicia sesión si ya activaste tu cuenta.", nil)
+	escribirError(w, http.StatusBadRequest, "enlace_invalido", "El enlace venció o ya se usó. Vuelve al registro o inicia sesión si ya activaste tu cuenta.", nil)
 }
 
 func (s *Servidor) activarRegistroPublico(ctx context.Context, tokenHash []byte, claveHash string) error {
@@ -301,13 +336,23 @@ func (s *Servidor) activarRegistroPublico(ctx context.Context, tokenHash []byte,
 		return sql.ErrNoRows
 	}
 
-	usuario, err := insertarID(ctx, tx, "INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", correo, nombre, claveHash)
-	var duplicado *mysql.MySQLError
-	if errors.As(err, &duplicado) && duplicado.Number == 1062 {
+	err = crearCuentaClientePublica(ctx, tx, correo, nombre, claveHash, "registro_publico")
+	if duplicadoRegistro(err) {
 		// Si el correo fue dado de alta antes de la confirmación, este enlace
 		// no le otorga ningún derecho sobre la cuenta preexistente.
 		return sql.ErrNoRows
 	}
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM registros_clientes_pendientes WHERE token_hash=?", tokenHash); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func crearCuentaClientePublica(ctx context.Context, tx *sql.Tx, correo, nombre, claveHash, accion string) error {
+	usuario, err := insertarID(ctx, tx, "INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", correo, nombre, claveHash)
 	if err != nil {
 		return err
 	}
@@ -323,13 +368,17 @@ func (s *Servidor) activarRegistroPublico(ctx context.Context, tokenHash []byte,
 		usuario, solicitante, usuario); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion)
-		VALUES(?,'usuario','cliente',?,'registro_publico')`, usuario, solicitante); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM registros_clientes_pendientes WHERE token_hash=?", tokenHash); err != nil {
-		return err
-	}
-	return tx.Commit()
+		VALUES(?,'usuario','cliente',?,?)`, usuario, solicitante, accion)
+	return err
+}
+
+func duplicadoRegistro(err error) bool {
+	var duplicado *mysql.MySQLError
+	return errors.As(err, &duplicado) && duplicado.Number == 1062
+}
+
+func contrasenaRegistroValida(clave string) bool {
+	return len(clave) >= 12 && len(clave) <= 256 && strings.TrimSpace(clave) != ""
 }

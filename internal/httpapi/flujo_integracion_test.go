@@ -201,4 +201,26 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("El historial vinculado expone datos incorrectos: %s", anterior.Body.String())
 	}
 	llamada("POST", "/api/flujo/pedido", pedidoSinFicha, cliente, 409)
+
+	t.Setenv("ARIDOS_REGISTRO_PUBLICO", "1")
+	t.Setenv("ARIDOS_REGISTRO_MODO", "")
+	t.Setenv("ARIDOS_SMTP_HOST", "")
+	const nuevoCorreo = "vecino-directo@example.test"
+	altaDirecta := func(correo, contrasena string, esperado int) {
+		t.Helper()
+		cuerpo := fmt.Sprintf(`{"nombre":"Otro cliente de pruebas","correo":%q,"contrasena":%q}`, correo, contrasena)
+		llamada("POST", "/api/auth/registro", cuerpo, nil, esperado)
+	}
+	altaDirecta(nuevoCorreo, "corta", 400)
+	altaDirecta(nuevoCorreo, clave, 201)
+	altaDirecta(nuevoCorreo, "Otra clave válida QA", 409)
+	altaDirecta("admin@example.test", "Otra clave válida QA", 409)
+	vecino := iniciar(nuevoCorreo, clave)
+	llamada("GET", "/api/flujo/usuarios", "", vecino, 403)
+	vinculoDirecto := fmt.Sprintf(`{"id":%d,"correo":%q}`, otro, nuevoCorreo)
+	llamada("POST", "/api/flujo/vincular-historial", vinculoDirecto, admin, 409)
+	if historico := llamada("GET", "/api/flujo/historico-cliente", "", vecino, 200); !strings.Contains(historico.Body.String(), `"filas":[]`) {
+		t.Fatalf("El alta directa recibió historial ajeno: %s", historico.Body.String())
+	}
+	accion(vecino, "pedido", pedidoSinFicha)
 }

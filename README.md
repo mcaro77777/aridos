@@ -86,14 +86,15 @@ El personal también puede entrar por `/acceso`. Una cuenta con un perfil de per
 
 Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, monta almacenamiento persistente de escritura para el usuario del contenedor, por ejemplo en `/app/documentos-privados`, y usa esa ruta en la variable. Mantén ese directorio fuera de `ClientApp`. Los comprobantes se adjuntan desde el detalle de un pago bancario en revisión.
 
-### Registro de clientes por correo
+### Registro de clientes
 
 Los clientes empiezan en `/portal` y revisan sus solicitudes, pagos y retiros en `/portal/cuenta` tras iniciar sesión.
 
-1. Aplica `documentacion/migracion_registro_publico.sql` después de la migración del flujo comercial.
-2. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. Configura el SMTP institucional con `ARIDOS_SMTP_HOST`, `ARIDOS_SMTP_USUARIO`, `ARIDOS_SMTP_CLAVE` y `ARIDOS_SMTP_REMITENTE`. Usa `ARIDOS_SMTP_PUERTO=587` con `ARIDOS_SMTP_TLS=starttls`, o `465` con `implicito`, según el proveedor.
-3. En `/portal`, el cliente elige crear una cuenta y escribe su nombre y correo. Puede usar Gmail u otro proveedor. Abre el enlace dentro de 30 minutos y crea su contraseña. La ficha y la cuenta se guardan al confirmar.
-4. Para habilitar **Compras anteriores** de una ficha histórica, un administrador verifica a quién pertenece. Luego abre **Clientes**, busca esa ficha y vincula el historial al correo de la cuenta activa. La vinculación concede acceso a los registros de la ficha.
+1. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. El modo `directo` es el predeterminado y utiliza las tablas del flujo comercial.
+2. En `/portal`, el cliente elige crear una cuenta y escribe su nombre, correo y contraseña. La cuenta y su ficha se guardan al enviar el formulario y puede iniciar sesión de inmediato.
+3. Para vincular **Compras anteriores**, un administrador verifica a quién pertenece la ficha desde **Atención municipal → Clientes**. La vinculación queda disponible para cuentas habilitadas por el personal o confirmadas mediante enlace.
+
+Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_REGISTRO_MODO` a `correo`. Aplica `documentacion/migracion_registro_publico.sql` y configura `ARIDOS_SMTP_HOST`, `ARIDOS_SMTP_USUARIO`, `ARIDOS_SMTP_CLAVE` y `ARIDOS_SMTP_REMITENTE`. Usa `ARIDOS_SMTP_PUERTO=587` con `ARIDOS_SMTP_TLS=starttls`, o `465` con `implicito`, según el proveedor. El enlace vence a los 30 minutos.
 
 ### Puesta en marcha de Flow
 

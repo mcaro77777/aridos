@@ -58,7 +58,11 @@ export class AccesoComponent {
     this.guardando.set(true);
     const { usuario, contrasena } = this.formulario.getRawValue();
     this.auth.ingresar(usuario.trim(), contrasena).pipe(finalize(() => this.guardando.set(false))).subscribe({
-      next: () => void this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('retorno') || '/resumen'),
+      next: (sesion) => {
+        const retorno = this.route.snapshot.queryParamMap.get('retorno');
+        const portal = sesion.roles.includes('cliente') && sesion.roles.length === 1 ? '/portal' : '/gestion';
+        void this.router.navigateByUrl(retorno?.startsWith('/') && !retorno.startsWith('//') ? retorno : portal);
+      },
       error: (error) => this.error.set(mensajeError(error, 'Usuario o contraseña incorrectos.')),
     });
   }

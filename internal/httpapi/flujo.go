@@ -1,0 +1,256 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+type lineaFlujo struct {
+	Material int64   `json:"material"`
+	Cantidad float64 `json:"cantidad"`
+	Precio   int64   `json:"precio"`
+}
+
+type entradaFlujo struct {
+	ID         int64        `json:"id"`
+	Cliente    int64        `json:"cliente"`
+	Planta     int64        `json:"planta"`
+	Cuenta     int64        `json:"cuenta"`
+	Chofer     int64        `json:"chofer"`
+	Vehiculo   int64        `json:"vehiculo"`
+	Monto      int64        `json:"monto"`
+	Neto       int64        `json:"neto"`
+	Comision   int64        `json:"comision"`
+	Nombre     string       `json:"nombre"`
+	Correo     string       `json:"correo"`
+	Clave      string       `json:"clave"`
+	Rol        string       `json:"rol"`
+	Codigo     string       `json:"codigo"`
+	Tipo       string       `json:"tipo"`
+	Referencia string       `json:"referencia"`
+	Fecha      string       `json:"fecha"`
+	Hasta      string       `json:"hasta"`
+	Nota       string       `json:"nota"`
+	Lineas     []lineaFlujo `json:"lineas"`
+	IDs        []int64      `json:"ids"`
+}
+
+type operacionFlujo func(context.Context, *sql.Tx, perfil, entradaFlujo) (any, error)
+type accionFlujo struct {
+	roles    []string
+	ejecutar operacionFlujo
+}
+
+func conflicto(mensaje string) error { return &conflictoError{mensaje: mensaje} }
+
+func (s *Servidor) errorFlujo(w http.ResponseWriter, err error) {
+	var regla *conflictoError
+	switch {
+	case errors.Is(err, errSinPermiso):
+		escribirError(w, 403, "sin_permiso", "Sin acceso a este registro u operación", nil)
+	case errors.As(err, &regla):
+		escribirError(w, 409, "regla_flujo", regla.Error(), nil)
+	default:
+		errorBaseDatos(w, s.logger, err)
+	}
+}
+
+func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
+	acciones := map[string]accionFlujo{
+		"usuario":           {nil, crearUsuarioFlujo},
+		"rol":               {nil, asignarRolFlujo},
+		"desactivar":        {nil, desactivarUsuarioFlujo},
+		"planta":            {nil, crearPlantaFlujo},
+		"cuenta":            {nil, crearCuentaFlujo},
+		"pedido":            {[]string{"cliente", "atencion_municipal"}, crearPedidoFlujo},
+		"cotizar":           {[]string{"atencion_municipal"}, cotizarFlujo},
+		"aceptar":           {[]string{"cliente", "atencion_municipal"}, aceptarFlujo},
+		"rechazar":          {[]string{"cliente", "atencion_municipal"}, rechazarCotizacionFlujo},
+		"orden":             {[]string{"atencion_municipal"}, emitirOrdenFlujo},
+		"informar-pago":     {[]string{"cliente", "tesoreria"}, informarPagoFlujo},
+		"confirmar-pago":    {[]string{"tesoreria"}, confirmarPagoFlujo},
+		"rechazar-pago":     {[]string{"tesoreria"}, rechazarPagoFlujo},
+		"stock":             {[]string{"operador_chancadora"}, moverStockFlujo},
+		"autorizar":         {[]string{"tesoreria"}, autorizarRetiroFlujo},
+		"coordinar":         {[]string{"operador_chancadora"}, coordinarViajeFlujo},
+		"despachar":         {[]string{"operador_chancadora"}, despacharFlujo},
+		"revertir-despacho": {[]string{"operador_chancadora"}, revertirDespachoFlujo},
+		"conciliar-flow":    {[]string{"tesoreria"}, conciliarFlow},
+		"rendir":            {[]string{"tesoreria"}, rendirFlujo},
+		"revisar-rendicion": {[]string{"mop"}, revisarRendicionFlujo},
+	}
+	accion, ok := acciones[r.PathValue("accion")]
+	if !ok {
+		escribirError(w, 404, "accion_inexistente", "Acción no disponible", nil)
+		return
+	}
+	p := perfilActual(r)
+	if !p.permite(accion.roles...) {
+		s.errorFlujo(w, errSinPermiso)
+		return
+	}
+	var entrada entradaFlujo
+	if !leerJSON(w, r, &entrada) {
+		return
+	}
+	actor := p
+	if actor.ID == 0 && r.PathValue("accion") != "usuario" {
+		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual. El acceso de configuración permite crear la primera cuenta."))
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	defer tx.Rollback()
+	resultado, err := accion.ejecutar(ctx, tx, actor, entrada)
+	if err == nil && actor.ID != 0 {
+		id := entrada.ID
+		if nuevo, ok := resultado.(int64); ok && nuevo > 0 {
+			id = nuevo
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion) VALUES(?,'usuario','flujo',?,?)", actor.ID, id, r.PathValue("accion"))
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	escribirJSON(w, 200, map[string]any{"resultado": resultado})
+}
+
+func insertarID(ctx context.Context, tx *sql.Tx, q string, args ...any) (int64, error) {
+	res, err := tx.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func cambioRequerido(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return conflicto("El registro cambió de estado o el saldo es insuficiente")
+	}
+	return nil
+}
+
+func accesoCliente(ctx context.Context, tx *sql.Tx, p perfil, id int64, personas ...string) error {
+	if p.permite(personas...) {
+		return nil
+	}
+	if !p.permite("cliente") {
+		return errSinPermiso
+	}
+	var existe int
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM usuarios_solicitantes WHERE usuario_id=? AND solicitante_id=?)", p.ID, id).Scan(&existe)
+	if err == nil && existe == 0 {
+		return errSinPermiso
+	}
+	return err
+}
+
+func accesoPlanta(ctx context.Context, tx *sql.Tx, p perfil, id int64) error {
+	if p.permite() {
+		return nil
+	}
+	var existe int
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM usuarios_plantas up JOIN plantas p ON p.id=up.planta_id WHERE up.usuario_id=? AND up.planta_id=? AND p.activa=1)", p.ID, id).Scan(&existe)
+	if err == nil && existe == 0 {
+		return errSinPermiso
+	}
+	return err
+}
+
+func crearUsuarioFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
+	e.Correo = strings.ToLower(strings.TrimSpace(e.Correo))
+	if !correoValido(e.Correo) || len(e.Clave) < 12 || len(e.Clave) > 256 || validarLargo("Nombre", e.Nombre, 1, 255) != nil {
+		return nil, conflicto("Indica un nombre, correo válido y contraseña de al menos 12 caracteres")
+	}
+	if p.ID == 0 && e.Rol != "administrador" {
+		return nil, conflicto("La cuenta inicial debe tener perfil administrador")
+	}
+	hash, err := hashClave(e.Clave)
+	if err != nil {
+		return nil, err
+	}
+	id, err := insertarID(ctx, tx, "INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", e.Correo, strings.TrimSpace(e.Nombre), hash)
+	if err != nil {
+		return nil, err
+	}
+	e.ID = id
+	if _, err = asignarRolFlujo(ctx, tx, p, e); err != nil {
+		return nil, err
+	}
+	return id, nil
+}
+
+func asignarRolFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
+	if e.Rol == "cliente" && (e.Cliente <= 0 || p.ID == 0) {
+		return nil, conflicto("Selecciona el solicitante verificado")
+	}
+	if e.Rol == "operador_chancadora" && e.Planta <= 0 {
+		return nil, conflicto("Selecciona la planta del operador")
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO usuarios_roles VALUES(?,?) ON DUPLICATE KEY UPDATE usuario_id=usuarios_roles.usuario_id", e.ID, e.Rol); err != nil {
+		return nil, err
+	}
+	if e.Rol == "cliente" {
+		_, err := tx.ExecContext(ctx, "INSERT INTO usuarios_solicitantes(usuario_id,solicitante_id,vinculado_por) VALUES(?,?,?) ON DUPLICATE KEY UPDATE usuario_id=usuarios_solicitantes.usuario_id", e.ID, e.Cliente, p.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if e.Rol == "operador_chancadora" {
+		_, err := tx.ExecContext(ctx, "INSERT INTO usuarios_plantas VALUES(?,?) ON DUPLICATE KEY UPDATE usuario_id=usuarios_plantas.usuario_id", e.ID, e.Planta)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return e.ID, nil
+}
+
+func desactivarUsuarioFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
+	if p.ID == e.ID {
+		return nil, conflicto("No puedes desactivar tu propia cuenta")
+	}
+	return e.ID, cambioRequerido(tx.ExecContext(ctx, "UPDATE usuarios SET activo=0 WHERE id=? AND activo=1", e.ID))
+}
+
+func crearPlantaFlujo(ctx context.Context, tx *sql.Tx, _ perfil, e entradaFlujo) (any, error) {
+	if validarLargo("Código", e.Codigo, 1, 32) != nil || validarLargo("Nombre", e.Nombre, 1, 160) != nil {
+		return nil, conflicto("Indica código y nombre de la planta")
+	}
+	return insertarID(ctx, tx, "INSERT INTO plantas(codigo,nombre,ubicacion) VALUES(?,?,?)", e.Codigo, e.Nombre, e.Nota)
+}
+
+func crearCuentaFlujo(ctx context.Context, tx *sql.Tx, _ perfil, e entradaFlujo) (any, error) {
+	for _, campo := range []string{e.Codigo, e.Nombre, e.Nota, e.Tipo, e.Referencia} {
+		if strings.TrimSpace(campo) == "" {
+			return nil, conflicto("Completa todos los datos de la cuenta autorizada")
+		}
+	}
+	return insertarID(ctx, tx, "INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,activa,admite_flow) VALUES(?,?,?,?,?,1,?)", e.Codigo, e.Nombre, e.Nota, e.Tipo, e.Referencia, e.Monto == 1)
+}
+
+func folioFlujo(prefijo string) (string, error) {
+	token, err := tokenAleatorio()
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s-%s", prefijo, token[:12]), nil
+}

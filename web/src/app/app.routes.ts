@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/auth.guard';
+import { authGuard, historicoGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
@@ -11,32 +11,46 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./layout/app-shell.component').then((m) => m.AppShellComponent),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'resumen' },
+      { path: '', pathMatch: 'full', redirectTo: 'gestion' },
+      {
+        path: 'gestion',
+        loadComponent: () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent),
+      },
+      {
+        path: 'portal',
+        loadComponent: () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent),
+      },
       {
         path: 'resumen',
+        canActivate: [historicoGuard],
         loadComponent: () => import('./pages/resumen/resumen.component').then((m) => m.ResumenComponent),
       },
       {
         path: 'solicitudes',
+        canActivate: [historicoGuard],
         loadComponent: () => import('./pages/solicitudes/solicitudes.component').then((m) => m.SolicitudesComponent),
       },
       {
         path: 'solicitudes/nueva',
+        canActivate: [historicoGuard],
         loadComponent: () => import('./pages/solicitud-formulario/solicitud-formulario.component').then((m) => m.SolicitudFormularioComponent),
       },
       {
         path: 'solicitudes/:id/editar',
+        canActivate: [historicoGuard],
         loadComponent: () => import('./pages/solicitud-formulario/solicitud-formulario.component').then((m) => m.SolicitudFormularioComponent),
       },
       {
         path: 'solicitudes/:id',
+        canActivate: [historicoGuard],
         loadComponent: () => import('./pages/solicitud-detalle/solicitud-detalle.component').then((m) => m.SolicitudDetalleComponent),
       },
       {
         path: 'catalogos',
+        canActivate: [historicoGuard],
         loadComponent: () => import('./pages/catalogos/catalogos.component').then((m) => m.CatalogosComponent),
       },
     ],
   },
-  { path: '**', redirectTo: 'resumen' },
+  { path: '**', redirectTo: 'gestion' },
 ];

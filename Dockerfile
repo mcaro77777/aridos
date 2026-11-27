@@ -39,7 +39,7 @@ FROM alpine:3.22 AS final
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S aridos \
     && adduser -S -G aridos aridos \
-    && mkdir -p /app/ClientApp \
+    && mkdir -p /app/ClientApp /app/documentos-privados \
     && chown -R aridos:aridos /app
 
 WORKDIR /app

@@ -1,0 +1,22 @@
+:host { display: block; width: 100%; max-width: 112rem; margin-inline: auto; }
+.secciones { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: 1rem; }
+.secciones .activa { background: var(--primario); color: white; border-color: var(--primario); }
+.barra { margin-block: 1rem; }
+.formulario-flujo { padding: 1rem; margin-bottom: 1rem; }
+.formulario-flujo h3 { margin: 1rem 0 .5rem; }
+.linea-flujo { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-block: .5rem; }
+.linea-flujo > label { flex: 1 1 10rem; }
+.alerta { margin-bottom: .75rem; }
+.filtros-flujo label { display: flex; align-items: center; gap: .35rem; }
+.filtros-flujo input { padding: .45rem; border: 1px solid var(--borde); border-radius: .4rem; }
+.ficha-flujo { margin-top: 1rem; }
+.instrucciones { white-space: pre-wrap; }
+.tabla td { max-width: 32rem; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .tarjeta__cabecera { align-items: flex-start; flex-direction: column; }
+}
+@media print {
+  :host > :not(.ficha-flujo), .ficha-flujo .acciones { display: none; }
+  .ficha-flujo { box-shadow: none; border: 0; margin: 0; }
+  .tabla-contenedor { overflow: visible; }
+}

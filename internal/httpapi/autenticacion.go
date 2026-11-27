@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"net/http"
 	"strings"
 	"time"
@@ -26,6 +27,9 @@ func (s *Servidor) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 	usuarioValido := seguridad.CredencialesIguales(strings.TrimSpace(entrada.Usuario), s.usuarioAdministrador)
 	claveValida := seguridad.CredencialesIguales(entrada.Contrasena, s.claveAdministrador)
 	if !usuarioValido || !claveValida {
+		if s.ingresarPerfil(w, r, entrada) {
+			return
+		}
 		time.Sleep(150 * time.Millisecond)
 		escribirError(w, http.StatusUnauthorized, "credenciales_invalidas", "Usuario o contrasena incorrectos", nil)
 		return
@@ -41,10 +45,17 @@ func (s *Servidor) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 		Secure: s.cookieSegura, SameSite: http.SameSiteLaxMode,
 		Expires: expira, MaxAge: int(time.Until(expira).Seconds()),
 	})
-	escribirJSON(w, http.StatusOK, map[string]any{"autenticado": true, "usuario": s.usuarioAdministrador, "expiraEn": expira})
+	escribirJSON(w, http.StatusOK, map[string]any{"autenticado": true, "usuario": s.usuarioAdministrador, "roles": []string{"administrador"}, "expiraEn": expira})
 }
 
-func (s *Servidor) cerrarSesion(w http.ResponseWriter, _ *http.Request) {
+func (s *Servidor) cerrarSesion(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(nombreCookie); err == nil && strings.HasPrefix(cookie.Value, "db.") {
+		hash := sha256.Sum256([]byte(cookie.Value))
+		if _, err := s.db.ExecContext(r.Context(), "UPDATE sesiones_usuarios SET revocada_en=UTC_TIMESTAMP(3) WHERE token_hash=?", hash[:]); err != nil {
+			errorBaseDatos(w, s.logger, err)
+			return
+		}
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name: nombreCookie, Value: "", Path: "/", HttpOnly: true,
 		Secure: s.cookieSegura, SameSite: http.SameSiteLaxMode,
@@ -55,7 +66,7 @@ func (s *Servidor) cerrarSesion(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Servidor) sesionActual(w http.ResponseWriter, r *http.Request) {
 	usuario, _ := r.Context().Value(claveUsuario).(string)
-	escribirJSON(w, http.StatusOK, map[string]any{"autenticado": true, "usuario": usuario})
+	escribirJSON(w, http.StatusOK, map[string]any{"autenticado": true, "usuario": usuario, "roles": perfilActual(r).Roles})
 }
 
 func (s *Servidor) autenticar(siguiente http.Handler) http.Handler {
@@ -65,12 +76,22 @@ func (s *Servidor) autenticar(siguiente http.Handler) http.Handler {
 			escribirError(w, http.StatusUnauthorized, "sesion_requerida", "Debe iniciar sesion", nil)
 			return
 		}
+		if strings.HasPrefix(cookie.Value, "db.") {
+			req, err := s.autenticarPerfil(r, cookie.Value)
+			if err != nil {
+				escribirError(w, 401, "sesion_invalida", "La sesión no es válida o venció", nil)
+				return
+			}
+			siguiente.ServeHTTP(w, req)
+			return
+		}
 		usuario, err := s.sesiones.Validar(cookie.Value)
 		if err != nil {
 			escribirError(w, http.StatusUnauthorized, "sesion_invalida", "La sesion no es valida o vencio", nil)
 			return
 		}
 		ctx := context.WithValue(r.Context(), claveUsuario, usuario)
+		ctx = context.WithValue(ctx, clavePerfil, perfil{Roles: []string{"administrador"}})
 		siguiente.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

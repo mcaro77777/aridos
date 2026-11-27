@@ -1,0 +1,109 @@
+export type Campo = [clave: string, titulo: string, tipo: string, obligatorio?: boolean];
+export interface Accion {
+  clave: string;
+  titulo: string;
+  roles: string[];
+  campos: Campo[];
+  lineas?: 'pedido' | 'precio' | 'stock' | 'despacho' | 'comision';
+}
+export interface Seccion {
+  clave: string;
+  titulo: string;
+  ayuda: string;
+  roles: string[];
+  acciones: Accion[];
+}
+
+const cliente = 'cliente';
+const atencion = 'atencion_municipal';
+const tesoreria = 'tesoreria';
+const operador = 'operador_chancadora';
+const mop = 'mop';
+
+export const secciones: Seccion[] = [
+  { clave: 'panel', titulo: 'Panel ejecutivo', ayuda: 'Compara órdenes, pagos, abonos y despachos con el período inmediatamente anterior.', roles: [mop, tesoreria], acciones: [] },
+  { clave: 'pedidos', titulo: 'Solicitudes', ayuda: 'Solicita áridos o revisa los pedidos pendientes de cotizar.', roles: [cliente, atencion], acciones: [
+    { clave: 'pedido', titulo: 'Nueva solicitud', roles: [cliente, atencion], lineas: 'pedido', campos: [
+      ['cliente', 'Solicitante', 'clientes', true], ['referencia', 'Datos de contacto', 'text'], ['nota', 'Observaciones', 'text'],
+    ] },
+    { clave: 'cotizar', titulo: 'Emitir cotización', roles: [atencion], lineas: 'precio', campos: [
+      ['id', 'Solicitud', 'pedidos', true], ['hasta', 'Fecha de vigencia', 'date', true], ['nota', 'Observaciones', 'text'],
+    ] },
+  ] },
+  { clave: 'cotizaciones', titulo: 'Cotizaciones', ayuda: 'Revisa el detalle por material y registra la decisión del cliente.', roles: [cliente, atencion], acciones: [
+    { clave: 'aceptar', titulo: 'Aceptar cotización', roles: [cliente, atencion], campos: [['id', 'Cotización emitida', 'cotizaciones', true]] },
+    { clave: 'rechazar', titulo: 'Rechazar cotización', roles: [cliente, atencion], campos: [['id', 'Cotización emitida', 'cotizaciones', true]] },
+    { clave: 'orden', titulo: 'Emitir orden de pago', roles: [atencion], campos: [
+      ['id', 'Cotización aceptada', 'cotizaciones', true], ['cuenta', 'Cuenta recaudadora', 'cuentas', true], ['nota', 'Instrucciones adicionales', 'text'],
+    ] },
+  ] },
+  { clave: 'ordenes', titulo: 'Compras y órdenes de pago', ayuda: 'Consulta el folio, el monto, las instrucciones bancarias y los materiales.', roles: [cliente, atencion, tesoreria, mop], acciones: [
+    { clave: 'informar-pago', titulo: 'Informar pago bancario', roles: [cliente, tesoreria], campos: [
+      ['id', 'Orden', 'ordenes', true], ['referencia', 'Referencia del comprobante', 'text', true], ['monto', 'Monto pagado en pesos', 'number', true], ['fecha', 'Fecha del pago', 'date', true],
+    ] },
+    { clave: 'flow', titulo: 'Pagar en línea con Flow', roles: [cliente], campos: [['id', 'Orden', 'ordenes', true]] },
+    { clave: 'autorizar', titulo: 'Autorizar retiro y reservar áridos', roles: [tesoreria], campos: [
+      ['id', 'Orden pagada', 'ordenes', true], ['planta', 'Chancadora', 'plantas', true],
+      ['tipo', 'Tipo de referencia', 'cim|centro_costo', true], ['nombre', 'Código CIM o centro de costo', 'text', true],
+      ['referencia', 'Número de memo', 'text'], ['codigo', 'Número CEA', 'text'],
+    ] },
+  ] },
+  { clave: 'pagos', titulo: 'Pagos y comprobantes', ayuda: 'Consulta el estado del pago. Tesorería verifica la cartola antes de confirmar.', roles: [cliente, tesoreria, mop], acciones: [
+    { clave: 'confirmar-pago', titulo: 'Confirmar abono bancario', roles: [tesoreria], campos: [
+      ['id', 'Pago informado', 'pagos', true], ['referencia', 'Identificador único de la cartola', 'text', true], ['monto', 'Monto en cartola', 'number', true], ['fecha', 'Fecha del abono', 'date', true],
+    ] },
+    { clave: 'rechazar-pago', titulo: 'Rechazar comprobante', roles: [tesoreria], campos: [['id', 'Pago informado', 'pagos', true], ['nota', 'Motivo', 'text', true]] },
+  ] },
+  { clave: 'inventario', titulo: 'Inventario', ayuda: 'Compara los metros cúbicos en patio, reservados y disponibles por planta.', roles: [operador, atencion, tesoreria, mop], acciones: [
+    { clave: 'stock', titulo: 'Registrar movimiento', roles: [operador], lineas: 'stock', campos: [
+      ['planta', 'Planta', 'plantas', true], ['tipo', 'Movimiento', 'inicial|produccion|ingreso|ajuste', true], ['nota', 'Motivo o respaldo', 'text', true],
+    ] },
+  ] },
+  { clave: 'movimientos', titulo: 'Movimientos de stock', ayuda: 'Consulta producción, ingresos, ajustes, reservas y salidas.', roles: [operador, mop], acciones: [] },
+  { clave: 'retiros', titulo: 'Retiros autorizados', ayuda: 'Coordina la llegada del camión para cargar los materiales reservados.', roles: [operador, tesoreria, mop], acciones: [
+    { clave: 'coordinar', titulo: 'Programar viaje', roles: [operador], campos: [
+      ['id', 'Retiro autorizado', 'retiros', true], ['planta', 'Planta', 'plantas', true], ['fecha', 'Fecha del viaje', 'date', true], ['nota', 'Horario o indicaciones', 'text'],
+    ] },
+  ] },
+  { clave: 'viajes', titulo: 'Viajes y despachos', ayuda: 'Consulta retiros programados y entregas realizadas.', roles: [cliente, operador, tesoreria, mop], acciones: [
+    { clave: 'despachar', titulo: 'Registrar carga efectiva', roles: [operador], lineas: 'despacho', campos: [
+      ['id', 'Viaje programado', 'viajes', true], ['fecha', 'Fecha de carga', 'date', true], ['chofer', 'Chofer', 'choferes', true], ['vehiculo', 'Vehículo', 'vehiculos', true],
+    ] },
+    { clave: 'revertir-despacho', titulo: 'Corregir despacho y reintegrar stock', roles: [operador], campos: [
+      ['id', 'Viaje despachado', 'viajes', true], ['nota', 'Motivo de corrección o devolución física', 'text', true],
+    ] },
+  ] },
+  { clave: 'abonos', titulo: 'Conciliación', ayuda: 'Compara los depósitos de la cartola con los pagos y comisiones de Flow.', roles: [tesoreria, mop], acciones: [
+    { clave: 'conciliar-flow', titulo: 'Conciliar liquidación Flow', roles: [tesoreria], lineas: 'comision', campos: [
+      ['cuenta', 'Cuenta recaudadora', 'cuentas', true], ['referencia', 'Identificador único de cartola', 'text', true],
+      ['codigo', 'Folio de liquidación', 'text', true], ['fecha', 'Fecha del abono', 'date', true], ['neto', 'Depósito neto en pesos', 'number', true],
+    ] },
+  ] },
+  { clave: 'rendiciones', titulo: 'Rendiciones MOP', ayuda: 'Agrupa los abonos conciliados de un período y registra su revisión.', roles: [tesoreria, mop], acciones: [
+    { clave: 'rendir', titulo: 'Emitir rendición', roles: [tesoreria], campos: [
+      ['cuenta', 'Cuenta recaudadora', 'cuentas', true], ['fecha', 'Desde', 'date', true], ['hasta', 'Hasta', 'date', true], ['ids', 'Abonos conciliados', 'multi:abonos', true], ['nota', 'Observaciones', 'text'],
+    ] },
+    { clave: 'revisar-rendicion', titulo: 'Revisar rendición', roles: [mop], campos: [
+      ['id', 'Rendición', 'rendiciones', true], ['tipo', 'Resultado', 'revisada|observada', true], ['nota', 'Observación', 'text'],
+    ] },
+  ] },
+  { clave: 'usuarios', titulo: 'Usuarios y roles', ayuda: 'Crea cuentas individuales. Para clientes, selecciona el solicitante verificado. Para operadores, asigna la planta.', roles: [], acciones: [
+    { clave: 'usuario', titulo: 'Crear cuenta', roles: [], campos: [
+      ['nombre', 'Nombre', 'text', true], ['correo', 'Correo', 'email', true], ['clave', 'Contraseña inicial de 12 caracteres o más', 'password', true],
+      ['rol', 'Perfil', 'roles', true], ['cliente', 'Solicitante vinculado', 'clientes'], ['planta', 'Planta asignada', 'plantas'],
+    ] },
+    { clave: 'rol', titulo: 'Asignar otro perfil', roles: [], campos: [
+      ['id', 'Usuario', 'usuarios', true], ['rol', 'Perfil', 'roles', true], ['cliente', 'Solicitante vinculado', 'clientes'], ['planta', 'Planta asignada', 'plantas'],
+    ] },
+    { clave: 'desactivar', titulo: 'Desactivar cuenta', roles: [], campos: [['id', 'Usuario', 'usuarios', true]] },
+  ] },
+  { clave: 'plantas', titulo: 'Plantas', ayuda: 'Registra las chancadoras que llevarán su propio saldo de áridos.', roles: [], acciones: [
+    { clave: 'planta', titulo: 'Registrar planta', roles: [], campos: [['codigo', 'Código', 'text', true], ['nombre', 'Nombre', 'text', true], ['nota', 'Ubicación', 'text']] },
+  ] },
+  { clave: 'cuentas', titulo: 'Cuentas recaudadoras', ayuda: 'Registra cuentas institucionales autorizadas para las órdenes de pago.', roles: [], acciones: [
+    { clave: 'cuenta', titulo: 'Registrar cuenta', roles: [], campos: [
+      ['codigo', 'Código interno', 'text', true], ['nombre', 'Titular', 'text', true], ['nota', 'Banco', 'text', true], ['tipo', 'Tipo de cuenta', 'text', true],
+      ['referencia', 'Número de cuenta', 'text', true], ['monto', 'Habilitar Flow en esta cuenta', 'boolean'],
+    ] },
+  ] },
+];

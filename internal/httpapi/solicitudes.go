@@ -477,6 +477,13 @@ func (s *Servidor) editarSolicitud(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actual, estado, err := cargarSolicitudParaEditar(r.Context(), tx, id)
+	if err == nil {
+		if control := verificarSolicitudHistorica(r.Context(), tx, id); control != nil {
+			_ = tx.Rollback()
+			s.errorFlujo(w, control)
+			return
+		}
+	}
 	if err != nil {
 		_ = tx.Rollback()
 		errorBaseDatos(w, s.logger, err)
@@ -669,6 +676,13 @@ func (s *Servidor) anularSolicitud(w http.ResponseWriter, r *http.Request) {
 	}
 	var estado string
 	err = tx.QueryRowContext(r.Context(), `SELECT estado FROM solicitudes WHERE id = ? FOR UPDATE`, id).Scan(&estado)
+	if err == nil {
+		if control := verificarSolicitudHistorica(r.Context(), tx, id); control != nil {
+			_ = tx.Rollback()
+			s.errorFlujo(w, control)
+			return
+		}
+	}
 	if err == nil && estado != "anulada" {
 		_, err = tx.ExecContext(r.Context(), `
 			UPDATE solicitudes

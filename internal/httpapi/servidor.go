@@ -81,28 +81,38 @@ func (s *Servidor) rutas() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.iniciarSesion)
 	mux.HandleFunc("POST /api/auth/logout", s.cerrarSesion)
 	mux.Handle("GET /api/auth/session", s.autenticar(http.HandlerFunc(s.sesionActual)))
+	mux.Handle("GET /api/flujo/{recurso}", s.autenticar(http.HandlerFunc(s.listarFlujo)))
+	mux.Handle("GET /api/flujo/panel", s.autenticar(http.HandlerFunc(s.resumenFlujo)))
+	mux.Handle("GET /api/flujo/{recurso}/{id}", s.autenticar(http.HandlerFunc(s.listarFlujo)))
+	mux.Handle("POST /api/flujo/{accion}", s.autenticar(http.HandlerFunc(s.ejecutarFlujo)))
+	mux.Handle("POST /api/flujo/flow/{id}", s.autenticar(http.HandlerFunc(s.iniciarFlow)))
+	mux.Handle("POST /api/flujo/comprobantes/{id}", s.autenticar(http.HandlerFunc(s.adjuntarComprobante)))
+	mux.Handle("GET /api/flujo/comprobantes/{id}", s.autenticar(http.HandlerFunc(s.comprobantesPago)))
+	mux.Handle("GET /api/flujo/archivo/{id}", s.autenticar(http.HandlerFunc(s.descargarComprobante)))
+	mux.HandleFunc("POST /api/flow/confirmacion", s.confirmarFlow)
+	mux.HandleFunc("POST /api/flow/retorno", s.retornoFlow)
 
-	mux.Handle("GET /api/resumen", s.autenticar(http.HandlerFunc(s.obtenerResumen)))
-	mux.Handle("GET /api/solicitantes", s.autenticar(http.HandlerFunc(s.listarSolicitantes)))
-	mux.Handle("POST /api/solicitantes", s.autenticar(http.HandlerFunc(s.crearSolicitante)))
-	mux.Handle("PATCH /api/solicitantes/{id}", s.autenticar(http.HandlerFunc(s.editarSolicitante)))
-	mux.Handle("GET /api/materiales", s.autenticar(http.HandlerFunc(s.listarMateriales)))
-	mux.Handle("POST /api/materiales", s.autenticar(http.HandlerFunc(s.crearMaterial)))
-	mux.Handle("PATCH /api/materiales/{id}", s.autenticar(http.HandlerFunc(s.editarMaterial)))
-	mux.Handle("GET /api/choferes", s.autenticar(http.HandlerFunc(s.listarChoferes)))
-	mux.Handle("POST /api/choferes", s.autenticar(http.HandlerFunc(s.crearChofer)))
-	mux.Handle("PATCH /api/choferes/{id}", s.autenticar(http.HandlerFunc(s.editarChofer)))
-	mux.Handle("GET /api/vehiculos", s.autenticar(http.HandlerFunc(s.listarVehiculos)))
-	mux.Handle("POST /api/vehiculos", s.autenticar(http.HandlerFunc(s.crearVehiculo)))
-	mux.Handle("PATCH /api/vehiculos/{id}", s.autenticar(http.HandlerFunc(s.editarVehiculo)))
+	mux.Handle("GET /api/resumen", s.autenticar(s.soloHistorico(s.obtenerResumen)))
+	mux.Handle("GET /api/solicitantes", s.autenticar(s.soloHistorico(s.listarSolicitantes)))
+	mux.Handle("POST /api/solicitantes", s.autenticar(s.soloHistorico(s.crearSolicitante)))
+	mux.Handle("PATCH /api/solicitantes/{id}", s.autenticar(s.soloHistorico(s.editarSolicitante)))
+	mux.Handle("GET /api/materiales", s.autenticar(s.soloHistorico(s.listarMateriales)))
+	mux.Handle("POST /api/materiales", s.autenticar(s.soloHistorico(s.crearMaterial)))
+	mux.Handle("PATCH /api/materiales/{id}", s.autenticar(s.soloHistorico(s.editarMaterial)))
+	mux.Handle("GET /api/choferes", s.autenticar(s.soloHistorico(s.listarChoferes)))
+	mux.Handle("POST /api/choferes", s.autenticar(s.soloHistorico(s.crearChofer)))
+	mux.Handle("PATCH /api/choferes/{id}", s.autenticar(s.soloHistorico(s.editarChofer)))
+	mux.Handle("GET /api/vehiculos", s.autenticar(s.soloHistorico(s.listarVehiculos)))
+	mux.Handle("POST /api/vehiculos", s.autenticar(s.soloHistorico(s.crearVehiculo)))
+	mux.Handle("PATCH /api/vehiculos/{id}", s.autenticar(s.soloHistorico(s.editarVehiculo)))
 
-	mux.Handle("GET /api/solicitudes", s.autenticar(http.HandlerFunc(s.listarSolicitudes)))
-	mux.Handle("POST /api/solicitudes", s.autenticar(http.HandlerFunc(s.crearSolicitud)))
-	mux.Handle("GET /api/solicitudes/{id}", s.autenticar(http.HandlerFunc(s.obtenerSolicitud)))
-	mux.Handle("PATCH /api/solicitudes/{id}", s.autenticar(http.HandlerFunc(s.editarSolicitud)))
-	mux.Handle("POST /api/solicitudes/{id}/anular", s.autenticar(http.HandlerFunc(s.anularSolicitud)))
-	mux.Handle("POST /api/solicitudes/{id}/entregas", s.autenticar(http.HandlerFunc(s.registrarEntrega)))
-	mux.Handle("POST /api/entregas/{id}/anular", s.autenticar(http.HandlerFunc(s.anularEntrega)))
+	mux.Handle("GET /api/solicitudes", s.autenticar(s.soloHistorico(s.listarSolicitudes)))
+	mux.Handle("POST /api/solicitudes", s.autenticar(s.soloHistorico(s.crearSolicitud)))
+	mux.Handle("GET /api/solicitudes/{id}", s.autenticar(s.soloHistorico(s.obtenerSolicitud)))
+	mux.Handle("PATCH /api/solicitudes/{id}", s.autenticar(s.soloHistorico(s.editarSolicitud)))
+	mux.Handle("POST /api/solicitudes/{id}/anular", s.autenticar(s.soloHistorico(s.anularSolicitud)))
+	mux.Handle("POST /api/solicitudes/{id}/entregas", s.autenticar(s.soloHistorico(s.registrarEntrega)))
+	mux.Handle("POST /api/entregas/{id}/anular", s.autenticar(s.soloHistorico(s.anularEntrega)))
 
 	// Nunca se entrega index.html para una ruta API inexistente.
 	apiNoEncontrada := func(w http.ResponseWriter, _ *http.Request) {
@@ -178,7 +188,8 @@ func (s *Servidor) validarOrigen(siguiente http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			origen := strings.TrimRight(r.Header.Get("Origin"), "/")
-			if origen != "" && !s.origenValido(origen, r.Host) {
+			retornoFlow := r.Method == http.MethodPost && r.URL.Path == "/api/flow/retorno"
+			if !retornoFlow && origen != "" && !s.origenValido(origen, r.Host) {
 				escribirError(w, http.StatusForbidden, "origen_no_permitido", "El origen de la solicitud no esta permitido", nil)
 				return
 			}

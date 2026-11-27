@@ -6,6 +6,7 @@ export interface Sesion {
   autenticado: boolean;
   usuario: string;
   nombre?: string;
+  roles: string[];
 }
 
 export interface Solicitante {

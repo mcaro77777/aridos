@@ -87,6 +87,13 @@ func (s *Servidor) registrarEntrega(w http.ResponseWriter, r *http.Request) {
 	}
 	var estadoSolicitud string
 	err = tx.QueryRowContext(r.Context(), `SELECT estado FROM solicitudes WHERE id = ? FOR UPDATE`, solicitudID).Scan(&estadoSolicitud)
+	if err == nil {
+		if control := verificarSolicitudHistorica(r.Context(), tx, solicitudID); control != nil {
+			_ = tx.Rollback()
+			s.errorFlujo(w, control)
+			return
+		}
+	}
 	if err == nil && estadoSolicitud != "activa" {
 		err = &errorNegocio{estado: http.StatusConflict, codigo: "solicitud_anulada", mensaje: "No se pueden registrar entregas en una solicitud anulada"}
 	}
@@ -250,6 +257,11 @@ func (s *Servidor) anularEntrega(w http.ResponseWriter, r *http.Request) {
 	}
 	var ignorar string
 	if err = tx.QueryRowContext(r.Context(), `SELECT estado FROM solicitudes WHERE id = ? FOR UPDATE`, solicitudID).Scan(&ignorar); err == nil {
+		if control := verificarSolicitudHistorica(r.Context(), tx, solicitudID); control != nil {
+			_ = tx.Rollback()
+			s.errorFlujo(w, control)
+			return
+		}
 		var estado string
 		err = tx.QueryRowContext(r.Context(), `SELECT estado FROM entregas WHERE id = ? AND solicitud_id = ? FOR UPDATE`, entregaID, solicitudID).Scan(&estado)
 		if err == nil && estado == "confirmada" {

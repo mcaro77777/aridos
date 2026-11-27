@@ -1,5 +1,12 @@
 @use 'sass:color';
 
+@media print {
+  body:has(app-flujo) .lateral,
+  body:has(app-flujo) .barra-movil,
+  body:has(app-flujo) .saltar { display: none !important; }
+  body:has(app-flujo) .contenido { margin: 0 !important; padding: 0 !important; }
+}
+
 :root{
   --fondo:#f3f5f3;--superficie:#fff;--superficie-2:#f8faf8;--texto:#17272c;--texto-suave:#627278;
   --borde:#dce3e1;--primario:#1f5962;--primario-oscuro:#17454d;--acento:#e7ad45;--exito:#27775d;

@@ -68,7 +68,18 @@ python scripts/generar_importacion_excel.py
 
 Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base antes de arrancar la versión que incluye el flujo comercial.
 
-1. Entra con el administrador de `APP_ADMIN_USER` y crea una cuenta de perfil **Administrador** en **Gestión de ventas → Usuarios y roles**.
+| Área | Acceso directo | Pantalla inicial |
+|---|---|---|
+| Clientes | `/portal` | Registro e inicio de sesión del portal |
+| Atención municipal | `/atencion` | Solicitudes pendientes de cotizar |
+| Tesorería | `/tesoreria` | Pagos por verificar |
+| Chancadora | `/chancadora` | Retiros autorizados |
+| MOP | `/mop` | Panel ejecutivo |
+| Administración | `/administracion` | Usuarios y roles |
+
+El personal también puede entrar por `/acceso`. Una cuenta con un perfil de personal va a su módulo. Con varios perfiles, puede elegir desde esa entrada. Administración puede acceder a los módulos del personal.
+
+1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion` y crea una cuenta de perfil **Administrador** en **Usuarios y roles**.
 2. Entra con esa cuenta individual. Registra las plantas y las cuentas recaudadoras autorizadas. Crea las cuentas del personal en **Usuarios y roles** y asigna a cada operador su planta. En **Clientes**, busca la ficha para crearla, editarla o habilitar el acceso al portal. Atención municipal también puede registrar una ficha desde **Nueva solicitud** para atender en ventanilla.
 3. El operador ingresa el stock inicial y los movimientos por planta y material. Atención municipal emite las cotizaciones y las órdenes. Tesorería coteja el pago con la cartola antes de autorizar el retiro. El despacho se hace desde **Viajes y despachos**. En la autorización se registra la referencia CIM o de centro de costo para enlazar con el historial.
 4. El MOP puede revisar las rendiciones, comparar períodos de igual duración y exportar los registros. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
@@ -77,7 +88,7 @@ Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, mo
 
 ### Registro de clientes por correo
 
-Los clientes empiezan en `/portal` y revisan sus solicitudes, pagos y retiros en `/portal/cuenta` tras iniciar sesión. El personal entra por `/acceso`.
+Los clientes empiezan en `/portal` y revisan sus solicitudes, pagos y retiros en `/portal/cuenta` tras iniciar sesión.
 
 1. Aplica `documentacion/migracion_registro_publico.sql` después de la migración del flujo comercial.
 2. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. Configura el SMTP institucional con `ARIDOS_SMTP_HOST`, `ARIDOS_SMTP_USUARIO`, `ARIDOS_SMTP_CLAVE` y `ARIDOS_SMTP_REMITENTE`. Usa `ARIDOS_SMTP_PUERTO=587` con `ARIDOS_SMTP_TLS=starttls`, o `465` con `implicito`, según el proveedor.

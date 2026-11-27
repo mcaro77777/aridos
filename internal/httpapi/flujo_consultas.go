@@ -92,6 +92,14 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 	if c.periodo != "" && !p.permite("atencion_municipal", "tesoreria", "mop") && p.permite("operador_chancadora") {
 		agregar(c.periodo+" IN (SELECT planta_id FROM usuarios_plantas WHERE usuario_id=?)", p.ID)
 	}
+	if r.URL.Query().Get("pendientes") == "1" {
+		switch recurso {
+		case "pedidos":
+			agregar("p.estado IN (?,?)", "recibido", "en_revision")
+		case "pagos":
+			agregar("pa.estado=?", "en_revision")
+		}
+	}
 	if c.tiempo != "" {
 		if desde := r.URL.Query().Get("desde"); fechaValida(desde) {
 			agregar(c.tiempo+">=?", desde)

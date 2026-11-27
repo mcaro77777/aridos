@@ -1,4 +1,5 @@
 :host { display: block; width: 100%; max-width: 112rem; margin-inline: auto; }
+.nombre-area { display: block; margin-bottom: .2rem; color: var(--texto-suave); font-size: .85rem; font-weight: 650; }
 .secciones { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: 1rem; }
 .secciones .activa { background: var(--primario); color: white; border-color: var(--primario); }
 .barra { margin-block: 1rem; }

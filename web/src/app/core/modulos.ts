@@ -1,0 +1,38 @@
+export interface ModuloPersonal {
+  ruta: string;
+  rol: string;
+  nombre: string;
+  seccionInicial: string;
+  descripcion: string;
+}
+
+export const modulosPersonal: readonly ModuloPersonal[] = [
+  {
+    ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'pedidos',
+    descripcion: 'Atiende solicitudes y prepara cotizaciones y órdenes de pago.',
+  },
+  {
+    ruta: 'tesoreria', rol: 'tesoreria', nombre: 'Tesorería', seccionInicial: 'pagos',
+    descripcion: 'Verifica pagos, concilia abonos y autoriza retiros.',
+  },
+  {
+    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'retiros',
+    descripcion: 'Consulta retiros autorizados y registra stock y despachos.',
+  },
+  {
+    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'panel',
+    descripcion: 'Consulta reportes y revisa las rendiciones.',
+  },
+  {
+    ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',
+    descripcion: 'Administra cuentas, perfiles, plantas y cuentas recaudadoras.',
+  },
+];
+
+export function modulosAsignados(roles: readonly string[]): readonly ModuloPersonal[] {
+  return modulosPersonal.filter((modulo) => roles.includes(modulo.rol));
+}
+
+export function modulosDisponibles(roles: readonly string[]): readonly ModuloPersonal[] {
+  return roles.includes('administrador') ? modulosPersonal : modulosAsignados(roles);
+}

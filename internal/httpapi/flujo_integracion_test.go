@@ -126,6 +126,9 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	llamada("POST", "/api/flujo/pedido", fmt.Sprintf(`{"cliente":%d,"lineas":[{"material":%d,"cantidad":12}]}`, otro, material), cliente, 403)
 	pedidoSinFicha := fmt.Sprintf(`{"lineas":[{"material":%d,"cantidad":12}]}`, material)
 	pedido := accion(cliente, "pedido", pedidoSinFicha)
+	if pedidos := llamada("GET", "/api/flujo/pedidos?pendientes=1", "", muni, 200); !strings.Contains(pedidos.Body.String(), `"estado":"recibido"`) {
+		t.Fatalf("La solicitud nueva no aparece entre las pendientes: %s", pedidos.Body.String())
+	}
 	if pedidos := llamada("GET", "/api/flujo/pedidos", "", muni, 200); !strings.Contains(pedidos.Body.String(), `"contacto":"cliente@example.test"`) {
 		t.Fatalf("El pedido no conserva el correo de contacto: %s", pedidos.Body.String())
 	}
@@ -138,12 +141,18 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	}
 	llamada("GET", "/api/solicitantes", "", cliente, 403)
 	cotizacion := accion(muni, "cotizar", fmt.Sprintf("{\"id\":%d,\"hasta\":\"2099-01-01\",\"lineas\":[{\"material\":%d,\"cantidad\":12,\"precio\":10000}]}", pedido, material))
+	if pedidos := llamada("GET", "/api/flujo/pedidos?pendientes=1", "", muni, 200); !strings.Contains(pedidos.Body.String(), `"filas":[]`) {
+		t.Fatalf("La solicitud cotizada sigue entre las pendientes: %s", pedidos.Body.String())
+	}
 	llamada("POST", "/api/flujo/aceptar", fmt.Sprintf("{\"id\":%d}", cotizacion), tercero, 403)
 	accion(cliente, "aceptar", fmt.Sprintf("{\"id\":%d}", cotizacion))
 	orden := accion(muni, "orden", fmt.Sprintf("{\"id\":%d,\"cuenta\":%d}", cotizacion, cuenta))
 	autorizar := fmt.Sprintf("{\"id\":%d,\"planta\":%d,\"tipo\":\"cim\",\"nombre\":\"QA-2026\"}", orden, planta)
 	llamada("POST", "/api/flujo/autorizar", autorizar, teso, 409)
 	pago := accion(cliente, "informar-pago", fmt.Sprintf("{\"id\":%d,\"fecha\":\"2026-11-27\",\"monto\":120000,\"referencia\":\"Pago QA\"}", orden))
+	if pagos := llamada("GET", "/api/flujo/pagos?pendientes=1", "", teso, 200); !strings.Contains(pagos.Body.String(), `"estado":"en_revision"`) {
+		t.Fatalf("El pago informado no aparece entre los pendientes: %s", pagos.Body.String())
+	}
 	archivo := llamada("POST", fmt.Sprintf("/api/flujo/comprobantes/%d", pago), "%PDF-1.7\n%%EOF", cliente, 201)
 	var doc struct{ ID int64 }
 	if err = json.Unmarshal(archivo.Body.Bytes(), &doc); err != nil || doc.ID <= 0 {
@@ -152,6 +161,9 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	llamada("GET", fmt.Sprintf("/api/flujo/archivo/%d", doc.ID), "", tercero, 404)
 	llamada("GET", fmt.Sprintf("/api/flujo/archivo/%d", doc.ID), "", teso, 200)
 	accion(teso, "confirmar-pago", fmt.Sprintf("{\"id\":%d,\"fecha\":\"2026-11-27\",\"monto\":120000,\"referencia\":\"Cartola QA\"}", pago))
+	if pagos := llamada("GET", "/api/flujo/pagos?pendientes=1", "", teso, 200); !strings.Contains(pagos.Body.String(), `"filas":[]`) {
+		t.Fatalf("El pago confirmado sigue entre los pendientes: %s", pagos.Body.String())
+	}
 	retiro := accion(teso, "autorizar", autorizar)
 	entrega := func(cantidad int) int64 {
 		viaje := accion(operador, "coordinar", fmt.Sprintf("{\"id\":%d,\"planta\":%d,\"fecha\":\"2026-11-28\"}", retiro, planta))

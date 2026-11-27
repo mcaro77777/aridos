@@ -2,3 +2,51 @@
 .panel-acceso{display:grid;place-items:center;padding:2rem}.formulario{width:min(26rem,100%)}.marca{display:flex;align-items:center;gap:.7rem;margin-bottom:4rem;color:#1a343a}.marca>span{display:grid;place-items:center;width:2.5rem;height:2.5rem;border-radius:.65rem;background:var(--acento);font-weight:900}.formulario__titulo{margin-bottom:2rem}.formulario__titulo small{color:var(--primario);font-weight:800;text-transform:uppercase;letter-spacing:.1em}.formulario__titulo h2{margin:.35rem 0;font-size:2rem}.formulario__titulo p{color:var(--texto-suave)}.formulario>.campo{margin-top:1rem}.boton--acceso{width:100%;margin-top:1.5rem;min-height:3rem}.ayuda{margin:1.3rem 0 0;text-align:center;color:var(--texto-suave);font-size:.82rem}
 @media(max-width:800px){.acceso{display:block}.presentacion{display:none}.panel-acceso{min-height:100vh;padding:1.25rem}.marca{margin-bottom:3rem}}
 .enlace-registro{font-weight:750;text-underline-offset:.18em}
+
+.formulario-ingreso > .campo {
+  margin-top: 1rem;
+}
+
+.lista-modulos {
+  display: grid;
+  gap: .6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.enlace-modulo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .2rem 1rem;
+  padding: .75rem .95rem;
+  border: 1px solid var(--borde);
+  border-radius: .65rem;
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--primario);
+    background: var(--superficie-2);
+  }
+
+  strong, span {
+    grid-column: 1;
+  }
+
+  span {
+    color: var(--texto-suave);
+    font-size: .86rem;
+  }
+
+  &::after {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    width: .55rem;
+    height: .55rem;
+    border-right: 2px solid;
+    border-bottom: 2px solid;
+    content: '';
+    transform: rotate(-45deg);
+  }
+}

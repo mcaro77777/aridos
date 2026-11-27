@@ -1,10 +1,34 @@
 import { Routes } from '@angular/router';
-import { authGuard, historicoGuard, portalGuard } from './core/auth.guard';
+import { authGuard, gestionAnterior, historicoGuard, moduloGuard, portalGuard } from './core/auth.guard';
+import { modulosPersonal } from './core/modulos';
+
+const cargarAcceso = () => import('./pages/acceso/acceso.component').then((m) => m.AccesoComponent);
+const cargarShell = () => import('./layout/app-shell.component').then((m) => m.AppShellComponent);
+const cargarFlujo = () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent);
+
+const rutasPersonal: Routes = modulosPersonal.flatMap((modulo): Routes => [
+  {
+    path: modulo.ruta,
+    title: `Control de Áridos | ${modulo.nombre}`,
+    data: { modulo },
+    canMatch: [moduloGuard],
+    loadComponent: cargarShell,
+    children: [{ path: '', pathMatch: 'full', loadComponent: cargarFlujo }],
+  },
+  {
+    path: modulo.ruta,
+    pathMatch: 'full',
+    title: `Control de Áridos | Acceso a ${modulo.nombre}`,
+    data: { modulo },
+    loadComponent: cargarAcceso,
+  },
+]);
 
 export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'acceso' },
   {
     path: 'acceso',
-    loadComponent: () => import('./pages/acceso/acceso.component').then((m) => m.AccesoComponent),
+    loadComponent: cargarAcceso,
   },
   {
     path: 'registro',
@@ -18,24 +42,17 @@ export const routes: Routes = [
   {
     path: 'portal/cuenta',
     canActivate: [portalGuard],
-    loadComponent: () => import('./layout/app-shell.component').then((m) => m.AppShellComponent),
-    children: [
-      {
-        path: '',
-        loadComponent: () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent),
-      },
-    ],
+    data: { portalCliente: true },
+    loadComponent: cargarShell,
+    children: [{ path: '', pathMatch: 'full', loadComponent: cargarFlujo }],
   },
+  ...rutasPersonal,
+  { path: 'gestion', pathMatch: 'full', redirectTo: gestionAnterior },
   {
     path: '',
     canActivate: [authGuard],
-    loadComponent: () => import('./layout/app-shell.component').then((m) => m.AppShellComponent),
+    loadComponent: cargarShell,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'gestion' },
-      {
-        path: 'gestion',
-        loadComponent: () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent),
-      },
       {
         path: 'resumen',
         canActivate: [historicoGuard],
@@ -68,5 +85,5 @@ export const routes: Routes = [
       },
     ],
   },
-  { path: '**', redirectTo: 'gestion' },
+  { path: '**', redirectTo: 'acceso' },
 ];

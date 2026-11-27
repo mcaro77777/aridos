@@ -1,11 +1,12 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { debounceTime, finalize, Subject, Subscription, switchMap } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
+import { ModuloPersonal } from '../../core/modulos';
 import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
 
 type Valor = string | number | boolean | null;
@@ -19,12 +20,15 @@ type Linea = { material: number; cantidad: number; precio: number };
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="encabezado-pagina">
-      <div><h1>{{ actual()?.titulo }}</h1><p>{{ actual()?.ayuda }}</p></div>
+      <div>
+        @if (modulo; as area) { <span class="nombre-area">{{ area.nombre }}</span> }
+        <h1>{{ actual()?.titulo }}</h1><p>{{ actual()?.ayuda }}</p>
+      </div>
     </header>
-    <nav class="secciones" aria-label="Módulos de áridos">
+    <nav class="secciones" aria-label="Secciones del módulo">
       @for (item of disponibles(); track item.clave) {
         <button type="button" class="boton boton--secundario" [class.activa]="seccion() === item.clave"
-          [attr.aria-current]="seccion() === item.clave ? 'page' : null" (click)="abrir(item.clave)">{{ item.titulo }}</button>
+          [attr.aria-current]="seccion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ item.titulo }}</button>
       }
     </nav>
     @if (error()) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
@@ -156,9 +160,12 @@ type Linea = { material: number; cantidad: number; precio: number };
               <label>Desde <input type="date" [(ngModel)]="desde"></label>
               <label>Hasta <input type="date" [(ngModel)]="hasta"></label>
             }
+            @if (filtraPendientes(pantalla.clave)) {
+              <label><input type="checkbox" [ngModel]="soloPendientes" (ngModelChange)="cambiarFiltroPendientes($event)"> Solo pendientes</label>
+            }
             @if (pantalla.clave === 'clientes') {
               <label>Buscar cliente <input type="search" placeholder="Nombre del cliente" [ngModel]="filtroClientes" (ngModelChange)="buscarClientes($event)"></label>
-              @if (puede(['mop'])) {
+              @if (puede(['mop']) || puede([])) {
                 <label><input type="checkbox" [ngModel]="mostrarInactivos" (ngModelChange)="cambiarFiltroInactivos($event)"> Mostrar inactivos</label>
               }
             }
@@ -170,7 +177,7 @@ type Linea = { material: number; cantidad: number; precio: number };
         </div>
         @if (cargando()) { <p class="tarjeta__contenido" role="status">Cargando…</p> }
         @else if (!datos().filas.length) {
-          <p class="tarjeta__contenido">{{ pantalla.clave === 'clientes' && filtroClientes ? 'No encontramos clientes con ese nombre.' : 'Aún no hay registros para mostrar.' }}</p>
+          <p class="tarjeta__contenido">{{ mensajeSinRegistros(pantalla.clave) }}</p>
         }
         @else {
           <div class="tabla-contenedor">
@@ -224,7 +231,7 @@ type Linea = { material: number; cantidad: number; precio: number };
                   <li><a [href]="'/api/flujo/archivo/' + archivo['id']">{{ archivo['nombre_archivo'] }}</a></li>
                 }
               </ul>
-              @if (ficha.datos.permiteCarga && ficha.pagoPendiente) {
+              @if (ficha.datos.permiteCarga && ficha.pagoPendiente && puede(['cliente', 'tesoreria'])) {
                 <label class="campo">Adjuntar comprobante en PDF, PNG o JPG
                   <input type="file" accept=".pdf,.png,.jpg,.jpeg" (change)="adjuntar(ficha.id, $event)" [disabled]="guardando()">
                 </label>
@@ -249,14 +256,23 @@ export class FlujoComponent {
   private readonly http = inject(HttpClient);
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destruccion = inject(DestroyRef);
+  private readonly parametros = toSignal(this.ruta.queryParamMap, { initialValue: this.ruta.snapshot.queryParamMap });
   private readonly filtrarClientes = new Subject<void>();
   private readonly filtrarClientePedido = new Subject<void>();
   private peticionClientes?: Subscription;
   private peticionDatos?: Subscription;
+  readonly modulo = (this.ruta.snapshot.data['modulo'] ?? this.ruta.parent?.snapshot.data['modulo']) as ModuloPersonal | undefined;
   readonly seccion = signal('');
-  readonly disponibles = computed(() => secciones.filter((s) => s.clave === 'historico-cliente'
-    ? this.auth.sesion()?.roles.includes('cliente')
-    : this.puede(s.roles)));
+  readonly disponibles = computed(() => {
+    if (!this.modulo) return secciones.filter((s) => s.clave === 'historico-cliente'
+      ? this.auth.esCliente()
+      : this.puede(s.roles));
+    const { rol, seccionInicial } = this.modulo;
+    const permitidas = secciones.filter((s) => rol === 'administrador' ? s.roles.length === 0 : s.roles.includes(rol));
+    const inicial = permitidas.find((s) => s.clave === seccionInicial);
+    return inicial ? [inicial, ...permitidas.filter((s) => s !== inicial)] : permitidas;
+  });
   readonly actual = computed(() => this.disponibles().find((s) => s.clave === this.seccion()));
   readonly datos = signal<Datos>({ columnas: [], filas: [] });
   readonly detalle = signal<{ id: number; titulo: string; cliente: string; instrucciones: string; monto: Valor; datos: Datos; pagoPendiente: boolean; memo: string } | null>(null);
@@ -276,6 +292,7 @@ export class FlujoComponent {
   busquedaCliente = '';
   filtroClientes = '';
   mostrarInactivos = false;
+  soloPendientes = false;
   clienteNuevoNombre = '';
   clienteNuevoTipo = 'persona';
   clienteGestion: Fila | null = null;
@@ -290,16 +307,21 @@ export class FlujoComponent {
     });
     effect(() => {
       const permitidas = this.disponibles();
-      const pedida = this.ruta.snapshot.queryParamMap.get('seccion');
-      if (permitidas.length && !this.seccion()) {
-        this.abrir(permitidas.find((s) => s.clave === pedida)?.clave ?? permitidas[0].clave);
+      const pedida = this.parametros().get('seccion');
+      const destino = permitidas.find((s) => s.clave === pedida) ?? permitidas[0];
+      if (destino && destino.clave !== this.seccion() && !this.guardando()) {
+        untracked(() => this.seleccionarSeccion(destino.clave));
       }
     });
   }
 
   puede(roles: string[]): boolean {
     const propios = this.auth.sesion()?.roles ?? [];
-    return propios.includes('administrador') || roles.some((rol) => propios.includes(rol));
+    const admin = propios.includes('administrador');
+    if (!this.modulo) return admin || roles.some((rol) => propios.includes(rol));
+    const { rol } = this.modulo;
+    if (roles.length === 0) return admin && (rol === 'administrador' || rol === 'atencion_municipal');
+    return roles.includes(rol) && (admin || propios.includes(rol));
   }
 
   esVentanilla(): boolean {
@@ -316,6 +338,22 @@ export class FlujoComponent {
     this.cargar();
   }
 
+  filtraPendientes(clave: string): boolean {
+    return clave === 'pedidos' && this.modulo?.rol === 'atencion_municipal'
+      || clave === 'pagos' && this.modulo?.rol === 'tesoreria';
+  }
+
+  cambiarFiltroPendientes(valor: boolean): void {
+    this.soloPendientes = valor;
+    this.cargar();
+  }
+
+  mensajeSinRegistros(clave: string): string {
+    if (clave === 'clientes' && this.filtroClientes) return 'No encontramos clientes con ese nombre.';
+    if (this.filtraPendientes(clave) && this.soloPendientes) return 'No hay pendientes para mostrar.';
+    return 'Aún no hay registros para mostrar.';
+  }
+
   buscarClientePedido(valor: string): void {
     this.busquedaCliente = valor;
     this.filtrarClientePedido.next();
@@ -323,6 +361,11 @@ export class FlujoComponent {
 
   abrir(id: string): void {
     if (this.guardando()) return;
+    if (id === this.seccion()) this.seleccionarSeccion(id);
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id }, replaceUrl: true });
+  }
+
+  private seleccionarSeccion(id: string): void {
     this.seccion.set(id);
     this.accionActual.set(null);
     this.detalle.set(null);
@@ -331,7 +374,7 @@ export class FlujoComponent {
     this.hasta = '';
     this.filtroClientes = '';
     this.mostrarInactivos = false;
-    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id }, replaceUrl: true });
+    this.soloPendientes = this.filtraPendientes(id);
     this.cargar();
   }
 
@@ -341,7 +384,7 @@ export class FlujoComponent {
     this.error.set('');
     this.cargando.set(true);
     this.peticionDatos?.unsubscribe();
-    this.peticionDatos = this.http.get<Datos>('/api/flujo/' + seccion, { params: this.filtros() }).subscribe({
+    this.peticionDatos = this.http.get<Datos>('/api/flujo/' + seccion, { params: this.filtros() }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (d) => { if (seccion === this.seccion()) { this.datos.set(d); this.cargando.set(false); } },
       error: (err) => {
         if (seccion !== this.seccion()) return;
@@ -354,6 +397,7 @@ export class FlujoComponent {
 
   filtros(): HttpParams {
     const params = new HttpParams().set('desde', this.desde).set('hasta', this.hasta);
+    if (this.filtraPendientes(this.seccion()) && this.soloPendientes) return params.set('pendientes', '1');
     if (this.seccion() !== 'clientes') return params;
     return params.set('buscar', this.filtroClientes.trim()).set('incluir_inactivos', this.mostrarInactivos ? '1' : '0');
   }
@@ -373,7 +417,7 @@ export class FlujoComponent {
   verDetalle(fila: Fila): void {
     const seccion = this.seccion();
     const recursos: Record<string,string> = { pedidos:'pedido-lineas', cotizaciones:'cotizacion-lineas', ordenes:'orden-materiales', pagos:'comprobantes' };
-    this.http.get<Datos>('/api/flujo/' + recursos[seccion] + '/' + fila['id']).subscribe({
+    this.http.get<Datos>('/api/flujo/' + recursos[seccion] + '/' + fila['id']).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (datos) => {
         if (seccion === this.seccion()) {
           this.detalle.set({ id: Number(fila['id']), titulo: String(fila['folio'] ?? 'Solicitud ' + fila['id']), cliente: String(fila['cliente'] ?? ''),
@@ -495,7 +539,7 @@ export class FlujoComponent {
 
   cambioCampo(campo: Campo, id: unknown): void {
     if (campo[0] !== 'id' || !Number(id) || this.accionActual()?.clave !== 'cotizar') return;
-    this.http.get<Datos>('/api/flujo/pedido-lineas/' + Number(id)).subscribe({
+    this.http.get<Datos>('/api/flujo/pedido-lineas/' + Number(id)).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (datos) => {
         if (this.accionActual()?.clave !== 'cotizar' || this.valores['id'] !== id) return;
         this.lineas = datos.filas.map((f) => {
@@ -518,7 +562,7 @@ export class FlujoComponent {
     const esCliente = recurso === 'clientes';
     const params = esCliente ? new HttpParams().set('buscar', this.busquedaCliente.trim()) : new HttpParams();
     if (esCliente) this.peticionClientes?.unsubscribe();
-    const peticion = this.http.get<Datos>('/api/flujo/' + recurso, { params }).subscribe({
+    const peticion = this.http.get<Datos>('/api/flujo/' + recurso, { params }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (d) => this.opciones.update((actuales) => {
         const seleccionado = esCliente ? actuales[recurso]?.find((f) => Number(f['id']) === this.valores['cliente']) : undefined;
         const filas = seleccionado && !d.filas.some((f) => Number(f['id']) === Number(seleccionado['id']))

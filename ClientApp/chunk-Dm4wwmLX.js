@@ -1,1 +1,0 @@
-import{Vt as ye,W as Rg,q as S,yt as g}from"./main-M6DWJVXC.js";function w(t){t||(t=g(ye));let i=new S(e=>{if(t.destroyed){e.next();return}return t.onDestroy(e.next.bind(e))});return e=>e.pipe(Rg(i))}export{w as t};

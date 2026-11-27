@@ -20,7 +20,7 @@ import { mensajeError } from '../../core/errores';
           Control de Áridos
         </a>
         @if (sesionPersonal()) {
-          <a class="enlace-personal" routerLink="/gestion">Ir a gestión</a>
+          <a class="enlace-personal" routerLink="/acceso">Ir a mis módulos</a>
         } @else {
           <a class="enlace-personal" routerLink="/acceso">Acceso del personal</a>
         }
@@ -142,7 +142,7 @@ export class PortalClienteComponent {
         if (this.auth.esCliente()) {
           this.abrirCuenta();
         } else {
-          void this.router.navigateByUrl('/gestion', { replaceUrl: true });
+          void this.router.navigateByUrl('/acceso', { replaceUrl: true });
         }
       },
       error: (error) => this.error.set(mensajeError(error, 'Correo o contraseña incorrectos.')),

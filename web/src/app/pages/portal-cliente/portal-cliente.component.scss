@@ -1,0 +1,174 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.contenedor {
+  width: min(92rem, calc(100% - 3rem));
+  margin-inline: auto;
+}
+
+.cabecera-portal {
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borde);
+}
+
+.cabecera-portal__interior {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  min-height: 5rem;
+}
+
+.marca-portal {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  color: var(--texto);
+  font-weight: 800;
+  text-decoration: none;
+
+  span {
+    display: grid;
+    place-items: center;
+    flex: 0 0 2.4rem;
+    height: 2.4rem;
+    border-radius: .6rem;
+    background: var(--acento);
+  }
+}
+
+.enlace-personal {
+  flex-shrink: 0;
+  font-size: .88rem;
+  font-weight: 700;
+  text-underline-offset: .18em;
+}
+
+.contenido-portal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(24rem, .53fr);
+  grid-template-areas:
+    'presentacion acceso'
+    'pasos acceso';
+  align-items: start;
+  gap: clamp(1.3rem, 3vw, 2.75rem);
+  padding-block: clamp(1.5rem, 6vw, 6rem);
+}
+
+.presentacion-portal {
+  grid-area: presentacion;
+  padding: clamp(2.25rem, 5vw, 5rem);
+  border-radius: 1.3rem;
+  background: radial-gradient(ellipse at top right, #285761, transparent 65%),
+    linear-gradient(145deg, #122b32, #174047);
+  color: #fff;
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2.4rem, 5.2vw, 5.25rem);
+    letter-spacing: -.055em;
+    line-height: 1.02;
+  }
+
+  em {
+    color: var(--acento);
+    font-style: normal;
+  }
+
+  p {
+    max-width: 30rem;
+    margin: 1.25rem 0 0;
+    color: #d7e5e4;
+    font-size: clamp(1rem, 1.55vw, 1.2rem);
+  }
+}
+
+.tarjeta-acceso {
+  grid-area: acceso;
+  padding: clamp(1.25rem, 3.2vw, 2.6rem);
+
+  h2 {
+    margin-bottom: 1.3rem;
+    font-size: 1.65rem;
+  }
+
+  form {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .alerta {
+    margin: 0;
+  }
+
+  .boton {
+    width: 100%;
+  }
+}
+
+.opcion-registro {
+  margin: 1.4rem 0 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--borde);
+
+  p {
+    margin: 0 0 .65rem;
+    color: var(--texto-suave);
+    font-size: .9rem;
+  }
+}
+
+.pasos-compra {
+  grid-area: pasos;
+
+  h2 {
+    margin-bottom: 1rem;
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+    margin: 0;
+    padding-left: 1.7rem;
+  }
+
+  li {
+    padding-left: .2rem;
+  }
+
+  li::marker {
+    color: var(--primario);
+    font-weight: 800;
+  }
+
+  h3 {
+    margin: 0 0 .3rem;
+  }
+
+  p {
+    margin: 0;
+    color: var(--texto-suave);
+    font-size: .94rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .contenido-portal {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'presentacion' 'acceso' 'pasos';
+  }
+}
+
+@media (max-width: 560px) {
+  .contenedor {
+    width: calc(100% - 2rem);
+  }
+
+  .pasos-compra ol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}

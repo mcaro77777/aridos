@@ -257,5 +257,5 @@ func aplicarEstadoFlow(ctx context.Context, tx *sql.Tx, d datosFlow) error {
 }
 
 func (s *Servidor) retornoFlow(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/gestion?seccion=ordenes", http.StatusSeeOther)
+	http.Redirect(w, r, "/portal/cuenta?seccion=ordenes", http.StatusSeeOther)
 }

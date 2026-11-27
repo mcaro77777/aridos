@@ -22,7 +22,7 @@ import { IconoComponent } from '../shared/icono.component';
         </div>
         <nav class="navegacion">
           <span class="navegacion__etiqueta">Operación</span>
-          <a [routerLink]="inicio()" routerLinkActive="activo" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>{{ inicio() === '/portal' ? 'Mi portal' : 'Gestión de ventas' }}</span></a>
+          <a [routerLink]="inicio()" routerLinkActive="activo" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>{{ auth.esCliente() ? 'Mi portal' : 'Gestión de ventas' }}</span></a>
           @if (historico()) {
           <a routerLink="/resumen" routerLinkActive="activo" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Resumen</span></a>
           <a routerLink="/solicitudes" routerLinkActive="activo" (click)="cerrarMenu()"><app-icono nombre="solicitudes" /><span>Solicitudes</span></a>
@@ -52,11 +52,13 @@ export class AppShellComponent {
   esAdmin(): boolean { return this.auth.sesion()?.roles.includes('administrador') ?? false; }
   historico(): boolean { return this.esAdmin() || (this.auth.sesion()?.roles.includes('mop') ?? false); }
   inicio(): string {
-    const roles = this.auth.sesion()?.roles ?? [];
-    return roles.length === 1 && roles[0] === 'cliente' ? '/portal' : '/gestion';
+    return this.auth.esCliente() ? '/portal/cuenta' : '/gestion';
   }
   inicialUsuario(): string { return (this.auth.sesion()?.nombre || this.auth.sesion()?.usuario || 'U').trim().charAt(0).toUpperCase(); }
   alternarMenu(): void { this.menuAbierto.update((valor) => !valor); }
   cerrarMenu(): void { this.menuAbierto.set(false); }
-  salir(): void { this.auth.salir().subscribe(() => void this.router.navigate(['/acceso'])); }
+  salir(): void {
+    const entrada = this.auth.esCliente() ? '/portal' : '/acceso';
+    this.auth.salir().subscribe(() => void this.router.navigate([entrada]));
+  }
 }

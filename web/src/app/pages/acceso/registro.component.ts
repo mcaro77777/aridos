@@ -70,7 +70,7 @@ import { mensajeError } from '../../core/errores';
           } @else {
             <p class="alerta alerta--info">El registro en línea no está disponible. Puedes solicitar áridos en Atención municipal.</p>
           }
-          <p class="ayuda"><a routerLink="/acceso">{{ resultado() === 'activado' ? 'Iniciar sesión' : 'Volver a iniciar sesión' }}</a></p>
+          <p class="ayuda"><a routerLink="/portal">{{ resultado() === 'activado' ? 'Ingresar al portal' : 'Volver al portal de clientes' }}</a></p>
         </div>
       </section>
     </main>

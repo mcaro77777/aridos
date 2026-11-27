@@ -7,7 +7,22 @@ export const authGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   return auth.comprobar().pipe(
-    map((autenticado) => autenticado ? true : router.createUrlTree(['/acceso'], { queryParams: { retorno: state.url } })),
+    map((autenticado) => {
+      if (!autenticado) return router.createUrlTree(['/acceso'], { queryParams: { retorno: state.url } });
+      return auth.esCliente() ? router.createUrlTree(['/portal/cuenta']) : true;
+    }),
+  );
+};
+
+export const portalGuard: CanActivateFn = (route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  return auth.comprobar().pipe(
+    map((autenticado) => {
+      if (!autenticado) return router.createUrlTree(['/portal'], { queryParams: { retorno: state.url } });
+      if (auth.esCliente()) return true;
+      return router.createUrlTree(['/gestion'], { queryParams: { seccion: route.queryParamMap.get('seccion') } });
+    }),
   );
 };
 

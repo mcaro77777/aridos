@@ -77,9 +77,11 @@ Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, mo
 
 ### Registro de clientes por correo
 
+Los clientes empiezan en `/portal` y revisan sus solicitudes, pagos y retiros en `/portal/cuenta` tras iniciar sesión. El personal entra por `/acceso`.
+
 1. Aplica `documentacion/migracion_registro_publico.sql` después de la migración del flujo comercial.
 2. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. Configura el SMTP institucional con `ARIDOS_SMTP_HOST`, `ARIDOS_SMTP_USUARIO`, `ARIDOS_SMTP_CLAVE` y `ARIDOS_SMTP_REMITENTE`. Usa `ARIDOS_SMTP_PUERTO=587` con `ARIDOS_SMTP_TLS=starttls`, o `465` con `implicito`, según el proveedor.
-3. En la pantalla de acceso, el cliente elige crear una cuenta y escribe su nombre y correo. Puede usar Gmail u otro proveedor. Abre el enlace dentro de 30 minutos y crea su contraseña. La ficha y la cuenta se guardan al confirmar.
+3. En `/portal`, el cliente elige crear una cuenta y escribe su nombre y correo. Puede usar Gmail u otro proveedor. Abre el enlace dentro de 30 minutos y crea su contraseña. La ficha y la cuenta se guardan al confirmar.
 4. Para habilitar **Compras anteriores** de una ficha histórica, un administrador verifica a quién pertenece. Luego abre **Clientes**, busca esa ficha y vincula el historial al correo de la cuenta activa. La vinculación concede acceso a los registros de la ficha.
 
 ### Puesta en marcha de Flow

@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { Sesion } from './modelos';
 
@@ -8,6 +8,10 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   readonly sesion = signal<Sesion | null>(null);
   readonly comprobada = signal(false);
+  readonly esCliente = computed(() => {
+    const roles = this.sesion()?.roles ?? [];
+    return roles.length === 1 && roles[0] === 'cliente';
+  });
 
   comprobar(): Observable<boolean> {
     if (this.comprobada()) return of(Boolean(this.sesion()?.autenticado));

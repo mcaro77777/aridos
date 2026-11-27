@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, historicoGuard } from './core/auth.guard';
+import { authGuard, historicoGuard, portalGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
@@ -11,6 +11,22 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/acceso/registro.component').then((m) => m.RegistroComponent),
   },
   {
+    path: 'portal',
+    pathMatch: 'full',
+    loadComponent: () => import('./pages/portal-cliente/portal-cliente.component').then((m) => m.PortalClienteComponent),
+  },
+  {
+    path: 'portal/cuenta',
+    canActivate: [portalGuard],
+    loadComponent: () => import('./layout/app-shell.component').then((m) => m.AppShellComponent),
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent),
+      },
+    ],
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./layout/app-shell.component').then((m) => m.AppShellComponent),
@@ -18,10 +34,6 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'gestion' },
       {
         path: 'gestion',
-        loadComponent: () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent),
-      },
-      {
-        path: 'portal',
         loadComponent: () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent),
       },
       {

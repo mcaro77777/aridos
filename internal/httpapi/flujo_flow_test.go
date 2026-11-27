@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -51,5 +52,14 @@ func TestFlowSandboxBloqueadoEnProduccion(t *testing.T) {
 	t.Setenv("FLOW_SECRET_KEY", "secreto-qa")
 	if _, err := llamarFlow(context.Background(), http.MethodGet, "payment/getStatus", nil); err == nil {
 		t.Fatal("Se aceptó Flow sandbox con configuración de producción")
+	}
+}
+
+func TestRetornoFlowAbreOrdenesDelPortal(t *testing.T) {
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/api/flow/retorno", nil)
+	(&Servidor{}).retornoFlow(w, r)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/portal/cuenta?seccion=ordenes" {
+		t.Fatalf("Retorno inesperado: estado %d, destino %q", w.Code, w.Header().Get("Location"))
 	}
 }

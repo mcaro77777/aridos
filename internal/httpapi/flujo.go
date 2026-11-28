@@ -62,7 +62,7 @@ func (s *Servidor) errorFlujo(w http.ResponseWriter, err error) {
 func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 	acciones := map[string]accionFlujo{
 		"usuario":            {nil, crearUsuarioFlujo},
-		"rol":                {nil, asignarRolFlujo},
+		"rol":                {nil, agregarPerfilFlujo},
 		"desactivar":         {nil, desactivarUsuarioFlujo},
 		"cliente":            {[]string{"atencion_municipal"}, crearClienteFlujo},
 		"habilitar-portal":   {nil, habilitarPortalFlujo},
@@ -181,7 +181,7 @@ func accesoPlanta(ctx context.Context, tx *sql.Tx, p perfil, id int64) error {
 
 func crearUsuarioFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
 	e.Correo = strings.ToLower(strings.TrimSpace(e.Correo))
-	if !correoValido(e.Correo) || len(e.Clave) < 12 || len(e.Clave) > 256 || validarLargo("Nombre", e.Nombre, 1, 255) != nil {
+	if !correoValido(e.Correo) || !largoClaveValido(e.Clave) || validarLargo("Nombre", e.Nombre, 1, 255) != nil {
 		return nil, conflicto("Indica un nombre, correo válido y contraseña de al menos 12 caracteres")
 	}
 	if p.ID == 0 && e.Rol != "administrador" {
@@ -230,6 +230,9 @@ func asignarRolFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) 
 func desactivarUsuarioFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
 	if p.ID == e.ID {
 		return nil, conflicto("No puedes desactivar tu propia cuenta")
+	}
+	if err := bloquearEdicionUsuario(ctx, tx, p.ID, e.ID); err != nil {
+		return nil, err
 	}
 	return e.ID, cambioRequerido(tx.ExecContext(ctx, "UPDATE usuarios SET activo=0 WHERE id=? AND activo=1", e.ID))
 }

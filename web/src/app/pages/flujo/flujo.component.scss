@@ -110,12 +110,23 @@
 .tabla-flujo td.numero > span { white-space: nowrap; }
 .celda-acciones .boton { white-space: nowrap; }
 .acciones-cliente { gap: .25rem .5rem; }
+.perfiles-asignados { display: flex; flex-wrap: wrap; gap: .3rem; }
+.perfiles-asignados .insignia { white-space: normal; }
+.acciones-cuenta { flex-wrap: nowrap; gap: .3rem .5rem; }
+.acciones-cuenta .boton-cuenta { min-height: 2.25rem; padding: .35rem .6rem; font-size: .85rem; }
+.boton-cuenta app-icono { width: 1rem; }
+.tabla-cuentas .celda-acciones { width: 1%; }
+.tabla-cuentas .acciones-cuenta { min-width: 10rem; }
 .insignia-flujo[data-tono='primario'] { background: var(--primario-suave); color: var(--primario); }
 .insignia-flujo[data-tono='exito'] { background: var(--exito-suave, #e6f8f1); color: var(--exito); }
 .insignia-flujo[data-tono='advertencia'] { background: var(--advertencia-suave, #fff5e2); color: var(--advertencia); }
 .insignia-flujo[data-tono='peligro'] { background: var(--peligro-suave, #ffedf0); color: var(--peligro); }
 .ficha-flujo { margin-top: 1rem; }
 .instrucciones { white-space: pre-wrap; }
+
+@media (max-width: 1080px) {
+  .acciones-cuenta { flex-wrap: wrap; }
+}
 
 @media (max-width: 700px) {
   .cabecera-flujo { align-items: stretch; }
@@ -153,6 +164,9 @@
     content: attr(data-etiqueta);
   }
   .tabla-flujo .celda-acciones { align-items: center; justify-content: flex-start; padding-top: .5rem; }
+  .tabla-cuentas .celda-acciones { width: auto; }
+  .acciones-cuenta .boton-cuenta { min-height: 2.75rem; }
+  .tabla-cuentas .perfiles-asignados { justify-content: flex-end; }
 }
 @media print {
   :host > :not(.ficha-flujo), .ficha-flujo .acciones { display: none; }

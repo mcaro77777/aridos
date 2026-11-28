@@ -8,9 +8,11 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 )
@@ -41,9 +43,9 @@ func perfilActual(r *http.Request) perfil {
 	return p
 }
 
-func (s *Servidor) cargarPerfil(ctx context.Context, id int64) (perfil, error) {
+func cargarPerfil(ctx context.Context, tx *sql.Tx, id int64) (perfil, error) {
 	p := perfil{ID: id, Roles: []string{}}
-	rows, err := s.db.QueryContext(ctx, "SELECT rol_codigo FROM usuarios_roles WHERE usuario_id=? ORDER BY rol_codigo", id)
+	rows, err := tx.QueryContext(ctx, "SELECT rol_codigo FROM usuarios_roles WHERE usuario_id=? ORDER BY rol_codigo", id)
 	if err != nil {
 		return p, err
 	}
@@ -56,6 +58,10 @@ func (s *Servidor) cargarPerfil(ctx context.Context, id int64) (perfil, error) {
 		p.Roles = append(p.Roles, rol)
 	}
 	return p, rows.Err()
+}
+
+func largoClaveValido(clave string) bool {
+	return len(clave) >= 12 && len(clave) <= 256
 }
 
 func hashClave(clave string) (string, error) {
@@ -97,12 +103,30 @@ func (s *Servidor) ingresarPerfil(w http.ResponseWriter, r *http.Request, entrad
 		return false
 	}
 	var id int64
-	var nombre, clave string
-	err := s.db.QueryRowContext(r.Context(), "SELECT id,nombre,clave_hash FROM usuarios WHERE correo=? AND activo=1", correo).Scan(&id, &nombre, &clave)
+	var clave string
+	ctx := r.Context()
+	err := s.db.QueryRowContext(ctx, "SELECT id,clave_hash FROM usuarios WHERE correo=? AND activo=1", correo).Scan(&id, &clave)
 	if err != nil || !validarClave(entrada.Contrasena, clave) {
 		return false
 	}
-	p, err := s.cargarPerfil(r.Context(), id)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return true
+	}
+	defer tx.Rollback()
+	// Confirma la contraseña y bloquea la cuenta hasta crear la sesión. Así un cambio
+	// de permisos o contraseña puede revocar también cualquier sesión concurrente.
+	var nombre string
+	err = tx.QueryRowContext(ctx, "SELECT nombre FROM usuarios WHERE id=? AND activo=1 AND BINARY clave_hash=? FOR SHARE", id, clave).Scan(&nombre)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return true
+	}
+	p, err := cargarPerfil(ctx, tx, id)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return true
@@ -115,7 +139,10 @@ func (s *Servidor) ingresarPerfil(w http.ResponseWriter, r *http.Request, entrad
 	token = "db." + token
 	hash := sha256.Sum256([]byte(token))
 	expira := time.Now().UTC().Add(12 * time.Hour)
-	_, err = s.db.ExecContext(r.Context(), "INSERT INTO sesiones_usuarios(token_hash,usuario_id,expira_en) VALUES(?,?,?)", hash[:], id, expira)
+	_, err = tx.ExecContext(ctx, "INSERT INTO sesiones_usuarios(token_hash,usuario_id,expira_en) VALUES(?,?,?)", hash[:], id, expira)
+	if err == nil {
+		err = tx.Commit()
+	}
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return true
@@ -132,16 +159,20 @@ func (s *Servidor) cookieSesion(w http.ResponseWriter, token string, expira time
 
 func (s *Servidor) autenticarPerfil(r *http.Request, token string) (*http.Request, error) {
 	hash := sha256.Sum256([]byte(token))
-	var id int64
+	var p perfil
 	var correo string
-	err := s.db.QueryRowContext(r.Context(), "SELECT u.id,u.correo FROM sesiones_usuarios x JOIN usuarios u ON u.id=x.usuario_id WHERE x.token_hash=? AND x.revocada_en IS NULL AND x.expira_en>UTC_TIMESTAMP(3) AND u.activo=1", hash[:]).Scan(&id, &correo)
+	var roles []byte
+	err := s.db.QueryRowContext(r.Context(), `SELECT u.id,u.correo,
+		COALESCE((SELECT JSON_ARRAYAGG(rol_codigo) FROM usuarios_roles WHERE usuario_id=u.id), JSON_ARRAY())
+		FROM sesiones_usuarios x JOIN usuarios u ON u.id=x.usuario_id
+		WHERE x.token_hash=? AND x.revocada_en IS NULL AND x.expira_en>UTC_TIMESTAMP(3) AND u.activo=1`, hash[:]).Scan(&p.ID, &correo, &roles)
 	if err != nil {
 		return r, err
 	}
-	p, err := s.cargarPerfil(r.Context(), id)
-	if err != nil {
+	if err := json.Unmarshal(roles, &p.Roles); err != nil {
 		return r, err
 	}
+	slices.Sort(p.Roles)
 	ctx := context.WithValue(r.Context(), claveUsuario, correo)
 	return r.WithContext(context.WithValue(ctx, clavePerfil, p)), nil
 }

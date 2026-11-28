@@ -22,8 +22,13 @@ const accesoPortalSolicitanteSQL = `EXISTS(SELECT 1 FROM usuarios_solicitantes u
 	WHERE us.solicitante_id=s.id AND u.activo=1)`
 
 var consultasFlujo = map[string]consultaFlujo{
-	"usuarios": {nil, "SELECT id,nombre,correo,activo FROM usuarios", "", "", ""},
-	"roles":    {nil, "SELECT codigo,nombre FROM roles", "", "", ""},
+	"usuarios": {nil, `SELECT u.id,u.nombre,u.correo,
+		COALESCE((SELECT GROUP_CONCAT(r.nombre ORDER BY r.nombre SEPARATOR ' | ')
+			FROM usuarios_roles ur JOIN roles r ON r.codigo=ur.rol_codigo WHERE ur.usuario_id=u.id),'') AS perfiles,
+		COALESCE((SELECT GROUP_CONCAT(p.nombre ORDER BY p.nombre SEPARATOR ' | ')
+			FROM usuarios_plantas up JOIN plantas p ON p.id=up.planta_id WHERE up.usuario_id=u.id),'') AS plantas,
+		u.activo FROM usuarios u`, "", "", ""},
+	"roles": {nil, "SELECT codigo,nombre FROM roles", "", "", ""},
 	"clientes": {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, `SELECT s.id,s.nombre,s.tipo,s.activo,` + accesoPortalSolicitanteSQL + ` AS acceso_portal
 		FROM solicitantes s WHERE (s.activo=1 OR ?=1)`, "s.id", "", ""},
 	"historico-cliente": {[]string{"cliente"}, `SELECT r.codigo_referencia AS numero_referencia,r.tipo_referencia,r.nombre_solicitante,r.fecha_compra,

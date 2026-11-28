@@ -9,6 +9,7 @@ import { mensajeError } from '../../core/errores';
 import { ModuloPersonal } from '../../core/modulos';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } from './acceso-cuenta.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, Seccion, secciones, tiposCliente } from './flujo-menus';
 
@@ -28,7 +29,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
 
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, EstadoVacioComponent, IconoComponent, CotizacionPropuestaComponent],
+  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CotizacionPropuestaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
@@ -66,8 +67,13 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           </select>
         </label>
       </nav>
-      @if (error() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
-      @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
+      @if (error() && !edicionCuenta() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
+      @if (aviso()) { <p class="alerta alerta--exito" #mensajeExito tabindex="-1" role="status">{{ aviso() }}</p> }
+      @if (edicionCuenta(); as edicion) {
+        <app-acceso-cuenta [cuenta]="edicion.cuenta" [operacion]="edicion.operacion" [cuentaPropia]="cuentaPropia()"
+          [guardando]="guardando()" [errorEnvio]="error()" (enviarPerfiles)="guardarAccesoCuenta($event)"
+          (enviarClave)="guardarAccesoCuenta({ clave: $event })" (cancelar)="cerrarEditorCuenta()" />
+      }
       @if (accionActual()?.clave === 'cotizar') {
         <app-cotizacion-propuesta [pedidoInicial]="pedidoCotizar()" [guardando]="guardando()" [errorEnvio]="error()"
           (enviar)="enviarCotizacion($event)" (cancelar)="accionActual.set(null)" (preparado)="error.set('')" />
@@ -208,7 +214,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                 <app-icono nombre="calendario" /> {{ periodoAplicado.desde || periodoAplicado.hasta ? 'Fechas filtradas' : 'Filtrar por fecha' }}
               </button>
             }
-            <button class="boton boton--secundario" type="button" (click)="cargar()" [disabled]="cargando()">Actualizar</button>
+            <button class="boton boton--secundario" type="button" (click)="cargar()" [disabled]="cargando() || guardando()">Actualizar</button>
             @if (pantalla.clave !== 'panel' && pantalla.clave !== 'clientes' && !cargando() && datos().filas.length) {
               <a class="boton boton--secundario" [href]="enlaceCsv()">Exportar CSV</a>
             }
@@ -237,17 +243,23 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
         }
         @else {
           <div class="tabla-contenedor">
-            <table class="tabla tabla-flujo" role="table">
+            <table class="tabla tabla-flujo" [class.tabla-cuentas]="pantalla.clave === 'usuarios'" role="table">
               <thead role="rowgroup"><tr role="row">@for (col of datos().columnas; track col) { <th scope="col" role="columnheader" [class.numero]="esNumero(col)">{{ etiqueta(col) }}</th> }
                 @if (tieneDetalle(pantalla.clave)) { <th scope="col" role="columnheader">Detalle</th> }
-                @if (pantalla.clave === 'clientes' && puede([])) { <th scope="col" role="columnheader">Acciones</th> }
+                @if ((pantalla.clave === 'clientes' || pantalla.clave === 'usuarios') && puede([])) { <th scope="col" role="columnheader">Acciones</th> }
               </tr></thead>
               <tbody role="rowgroup">
                 @for (fila of datos().filas; track $index) {
                   <tr role="row">
                     @for (col of datos().columnas; track col) {
                       <td role="cell" [attr.data-etiqueta]="etiqueta(col)" [class.numero]="esNumero(col)">
-                        @if (esEstado(col) && fila[col] != null) {
+                        @if (pantalla.clave === 'usuarios' && col === 'perfiles') {
+                          <div class="perfiles-asignados">
+                            @for (perfil of perfilesAsignados(fila[col]); track perfil) {
+                              <span class="insignia insignia-flujo" data-tono="primario">{{ perfil }}</span>
+                            } @empty { <span class="insignia">Sin perfil</span> }
+                          </div>
+                        } @else if (esEstado(col) && fila[col] != null) {
                           <span class="insignia insignia-flujo" [attr.data-tono]="tonoEstado(fila[col], col)">{{ mostrar(fila[col],col) }}</span>
                         } @else {
                           <span>{{ mostrar(fila[col],col) }}</span>
@@ -275,6 +287,24 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                             <button class="boton boton--texto" type="button" [disabled]="guardando()" (click)="gestionarCliente('vincular-historial', fila)">Vincular historial</button>
                           }
                           <button class="boton boton--texto" type="button" [disabled]="guardando()" (click)="cambiarEstadoCliente(fila)">{{ fila['activo'] ? 'Desactivar' : 'Activar' }}</button>
+                        </div>
+                      </td>
+                    }
+                    @if (pantalla.clave === 'usuarios' && puede([])) {
+                      <td role="cell" class="celda-acciones">
+                        <div class="acciones acciones-cuenta">
+                          <button class="boton boton--secundario boton-cuenta" type="button" [disabled]="guardando()"
+                            [attr.aria-label]="'Cambiar perfil de ' + fila['nombre']"
+                            [attr.aria-expanded]="edicionCuenta()?.cuenta.id === fila['id'] && edicionCuenta()?.operacion === 'perfiles'"
+                            [attr.aria-controls]="edicionCuenta()?.cuenta.id === fila['id'] && edicionCuenta()?.operacion === 'perfiles' ? 'editor-acceso-cuenta' : null"
+                            (click)="abrirEditorCuenta(fila, 'perfiles', $event.currentTarget)">
+                            <app-icono nombre="editar" /> Cambiar perfil
+                          </button>
+                          <button class="boton boton--secundario boton-cuenta" type="button" [disabled]="guardando()"
+                            [attr.aria-label]="'Cambiar contraseña de ' + fila['nombre']"
+                            [attr.aria-expanded]="edicionCuenta()?.cuenta.id === fila['id'] && edicionCuenta()?.operacion === 'clave'"
+                            [attr.aria-controls]="edicionCuenta()?.cuenta.id === fila['id'] && edicionCuenta()?.operacion === 'clave' ? 'editor-acceso-cuenta' : null"
+                            (click)="abrirEditorCuenta(fila, 'clave', $event.currentTarget)">Cambiar contraseña</button>
                         </div>
                       </td>
                     }
@@ -336,12 +366,15 @@ export class FlujoComponent {
   private readonly tituloOperacion = viewChild<ElementRef<HTMLElement>>('tituloOperacion');
   private readonly tituloDetalle = viewChild<ElementRef<HTMLElement>>('tituloDetalle');
   private readonly formularioCotizacion = viewChild(CotizacionPropuestaComponent);
+  private readonly editorCuenta = viewChild(AccesoCuentaComponent);
+  private readonly mensajeExito = viewChild<ElementRef<HTMLElement>>('mensajeExito');
   private readonly parametros = toSignal(this.ruta.queryParamMap, { initialValue: this.ruta.snapshot.queryParamMap });
   private readonly filtrarClientes = new Subject<void>();
   private readonly filtrarClientePedido = new Subject<void>();
   private peticionClientes?: Subscription;
   private peticionDatos?: Subscription;
   private origenDetalle?: HTMLElement;
+  private origenEditorCuenta?: HTMLElement;
   readonly modulo = (this.ruta.snapshot.data['modulo'] ?? this.ruta.parent?.snapshot.data['modulo']) as ModuloPersonal | undefined;
   readonly cliente = this.auth.esCliente;
   readonly seccion = signal('');
@@ -362,6 +395,11 @@ export class FlujoComponent {
   readonly datos = signal<Datos>({ columnas: [], filas: [] });
   readonly detalle = signal<{ id: number; titulo: string; cliente: string; instrucciones: string; monto: Valor; datos: Datos; pagoPendiente: boolean; memo: string } | null>(null);
   readonly accionActual = signal<Accion | null>(null);
+  readonly edicionCuenta = signal<{ cuenta: CuentaAcceso; operacion: OperacionCuenta } | null>(null);
+  readonly cuentaPropia = computed(() => {
+    const cuenta = this.edicionCuenta()?.cuenta;
+    return !!cuenta && cuenta.correo.toLowerCase() === this.auth.sesion()?.usuario.toLowerCase();
+  });
   readonly error = signal('');
   readonly aviso = signal('');
   readonly guardando = signal(false);
@@ -484,6 +522,7 @@ export class FlujoComponent {
   private seleccionarSeccion(id: string): void {
     this.seccion.set(id);
     this.accionActual.set(null);
+    this.cerrarEditorCuenta(false);
     this.detalle.set(null);
     this.origenDetalle = undefined;
     this.aviso.set('');
@@ -605,6 +644,7 @@ export class FlujoComponent {
 
   preparar(accion: Accion, pedidoCotizar: number | null = null): void {
     if (this.guardando()) return;
+    this.cerrarEditorCuenta(false);
     this.peticionClientes?.unsubscribe();
     this.opciones.update(({ clientes, ...resto }) => resto);
     this.pedidoCotizar.set(pedidoCotizar);
@@ -632,6 +672,60 @@ export class FlujoComponent {
       if (accion.clave === 'cotizar') this.formularioCotizacion()?.enfocar();
       else this.tituloOperacion()?.nativeElement.focus();
     }, { injector: this.inyector });
+  }
+
+  perfilesAsignados(valor: Valor): string[] {
+    return typeof valor === 'string' && valor ? valor.split(' | ') : [];
+  }
+
+  abrirEditorCuenta(fila: Fila, operacion: OperacionCuenta, origen: EventTarget | null): void {
+    if (this.guardando()) return;
+    const cuenta = { id: Number(fila['id']), nombre: String(fila['nombre']), correo: String(fila['correo']) };
+    const edicion = this.edicionCuenta();
+    if (edicion?.cuenta.id === cuenta.id && edicion.operacion === operacion) {
+      this.cerrarEditorCuenta();
+      return;
+    }
+    this.origenEditorCuenta = origen instanceof HTMLElement ? origen : undefined;
+    this.accionActual.set(null);
+    this.error.set('');
+    this.aviso.set('');
+    this.edicionCuenta.set({ cuenta, operacion });
+    afterNextRender(() => this.editorCuenta()?.enfocar(), { injector: this.inyector });
+  }
+
+  cerrarEditorCuenta(restaurarFoco = true): void {
+    if (!this.edicionCuenta()) return;
+    this.edicionCuenta.set(null);
+    this.error.set('');
+    if (restaurarFoco) this.origenEditorCuenta?.focus();
+    this.origenEditorCuenta = undefined;
+  }
+
+  guardarAccesoCuenta(datos: CambioPerfiles | { clave: string }): void {
+    const edicion = this.edicionCuenta();
+    if (!edicion || this.guardando()) return;
+    const esClave = edicion.operacion === 'clave';
+    const propia = this.cuentaPropia();
+    this.error.set('');
+    this.guardando.set(true);
+    this.http.put(`/api/flujo/usuarios/${edicion.cuenta.id}/${edicion.operacion}`, datos).pipe(
+      takeUntilDestroyed(this.destruccion),
+      finalize(() => this.guardando.set(false)),
+    ).subscribe({
+      next: () => {
+        this.cerrarEditorCuenta(false);
+        if (propia) {
+          this.auth.limpiar();
+          void this.router.navigateByUrl(this.router.url, { replaceUrl: true, onSameUrlNavigation: 'reload' });
+          return;
+        }
+        this.aviso.set(esClave ? 'Contraseña actualizada.' : 'Perfiles actualizados.');
+        this.cargar();
+        afterNextRender(() => this.mensajeExito()?.nativeElement.focus(), { injector: this.inyector });
+      },
+      error: (err) => this.error.set(mensajeError(err, esClave ? 'No se pudo cambiar la contraseña.' : 'No se pudieron guardar los perfiles.')),
+    });
   }
 
   gestionarCliente(clave: string, ficha: Fila): void {
@@ -666,7 +760,7 @@ export class FlujoComponent {
 
   campoVisible(campo: Campo, accion: Accion): boolean {
     if (this.clienteGestion && campo[0] === 'id') return false;
-    if (campo[0] === 'planta' && (accion.clave === 'usuario' || accion.clave === 'rol')) {
+    if (campo[0] === 'planta' && accion.clave === 'usuario') {
       return this.valores['rol'] === 'operador_chancadora';
     }
     if (accion.clave !== 'pedido') return true;
@@ -825,6 +919,7 @@ export class FlujoComponent {
   }
 
   etiqueta(codigo: string): string {
+    if (codigo === 'activo' && this.seccion() === 'usuarios') return 'Estado de la cuenta';
     const nombres: Record<string, string> = {
       id: 'N.º', m3: 'm³', clp: '($)', produccion: 'Producción', en_revision: 'En revisión',
       institucion: 'Institución', acceso_portal: 'Acceso al portal', numero_referencia: 'Referencia', activo: 'Estado de la ficha',
@@ -842,7 +937,7 @@ export class FlujoComponent {
       return new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 }).format(Number(valor));
     }
     if (campo === 'acceso_portal') return Number(valor) ? 'Habilitado' : 'Sin acceso';
-    if (campo === 'activo' && this.seccion() === 'clientes') return Number(valor) ? 'Activa' : 'Inactiva';
+    if (campo === 'activo' && (this.seccion() === 'clientes' || this.seccion() === 'usuarios')) return Number(valor) ? 'Activa' : 'Inactiva';
     if (campo === 'tipo_referencia' && valor === 'cim') return 'CIM';
     if (campo === 'activo' || campo === 'activa' || campo === 'admite_flow') return Number(valor) ? 'Sí' : 'No';
     if ((campo.startsWith('fecha') || campo.endsWith('_en') || campo.endsWith('_para')) && typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valor)) {

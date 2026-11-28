@@ -16,13 +16,16 @@ import { mensajeError } from '../../core/errores';
     <main class="acceso">
       <section class="presentacion" aria-label="Portal de clientes">
         <div class="presentacion__contenido">
-          <h1>Compra de áridos<br><em>en Rapa Nui</em></h1>
-          <p>Solicita una cotización, revisa tus pagos y consulta tus entregas desde el portal.</p>
+          <div class="marca marca--presentacion"><span aria-hidden="true">A</span><strong>Control de Áridos</strong></div>
+          <div class="presentacion__texto">
+            <h1>Compra de áridos<br><em>en Rapa Nui</em></h1>
+            <p>Solicita una cotización, revisa tus pagos y consulta tus entregas desde el portal.</p>
+          </div>
         </div>
       </section>
       <section class="panel-acceso" aria-labelledby="titulo-registro">
         <div class="formulario">
-          <div class="marca"><span>A</span><strong>Control de Áridos</strong></div>
+          <div class="marca marca--movil"><span aria-hidden="true">A</span><strong>Control de Áridos</strong></div>
           <div class="formulario__titulo">
             <h2 id="titulo-registro">{{ esConfirmacion ? 'Activa tu cuenta' : 'Crea tu cuenta' }}</h2>
             @if (resultado() === 'pendiente' && habilitado()) {
@@ -55,18 +58,24 @@ import { mensajeError } from '../../core/errores';
                 </label>
               }
               @if (esConfirmacion || modo() === 'directo') {
-                <label class="campo">
-                  <span class="campo__etiqueta">Contraseña</span>
-                  <input type="password" formControlName="contrasena" autocomplete="new-password" aria-describedby="requisito-clave"
-                    minlength="12" maxlength="256" required>
+                <div class="campo">
+                  <label for="registro-contrasena">Contraseña</label>
+                  <div class="control-clave">
+                    <input id="registro-contrasena" [type]="mostrarClaves() ? 'text' : 'password'" formControlName="contrasena"
+                      autocomplete="new-password" aria-describedby="requisito-clave" minlength="12" maxlength="256" required>
+                    <button type="button" aria-controls="registro-contrasena registro-clave-repetida"
+                      [attr.aria-label]="mostrarClaves() ? 'Ocultar contraseñas' : 'Mostrar contraseñas'"
+                      (click)="mostrarClaves.set(!mostrarClaves())">{{ mostrarClaves() ? 'Ocultar' : 'Mostrar' }}</button>
+                  </div>
                   <small id="requisito-clave">Usa al menos 12 caracteres.</small>
-                </label>
+                </div>
                 <label class="campo">
                   <span class="campo__etiqueta">Repite la contraseña</span>
-                  <input type="password" formControlName="repetida" autocomplete="new-password" maxlength="256" required>
+                  <input id="registro-clave-repetida" [type]="mostrarClaves() ? 'text' : 'password'" formControlName="repetida"
+                    autocomplete="new-password" maxlength="256" required>
                 </label>
               }
-              <button class="boton boton--acceso" type="submit" [disabled]="guardando()">{{ textoBoton() }}</button>
+              <button class="boton boton--principal" type="submit" [disabled]="guardando()">{{ textoBoton() }}</button>
             </form>
             @if (esConfirmacion) {
               <p class="ayuda"><button class="boton boton--texto" type="button" (click)="volverAlRegistro()" [disabled]="guardando()">Volver al registro</button></p>
@@ -76,7 +85,11 @@ import { mensajeError } from '../../core/errores';
           } @else {
             <p class="alerta alerta--info">El registro en línea no está disponible. Puedes solicitar áridos en Atención municipal.</p>
           }
-          <p class="ayuda"><a routerLink="/portal">{{ resultado() === 'activado' ? 'Ingresar al portal' : 'Volver al portal de clientes' }}</a></p>
+          @if (resultado() === 'activado') {
+            <a class="boton boton--principal registro-listo" routerLink="/portal">Ingresar al portal</a>
+          } @else {
+            <p class="ayuda"><a routerLink="/portal">Volver al portal de clientes</a></p>
+          }
         </div>
       </section>
     </main>
@@ -93,6 +106,7 @@ export class RegistroComponent {
   readonly habilitado = signal<boolean | null>(null);
   readonly modo = signal<'directo' | 'correo'>('correo');
   readonly guardando = signal(false);
+  readonly mostrarClaves = signal(false);
   readonly error = signal('');
   readonly resultado = signal<'pendiente' | 'enviado' | 'activado'>('pendiente');
   readonly formulario = this.fb.nonNullable.group({
@@ -130,6 +144,7 @@ export class RegistroComponent {
     ).subscribe({
       next: () => {
         this.formulario.reset();
+        this.mostrarClaves.set(false);
         this.resultado.set(directo ? 'activado' : 'enviado');
       },
       error: (err) => this.error.set(mensajeError(err, directo
@@ -151,6 +166,7 @@ export class RegistroComponent {
       next: () => {
         this.token = '';
         this.formulario.reset();
+        this.mostrarClaves.set(false);
         this.resultado.set('activado');
       },
       error: (err) => this.error.set(mensajeError(err, 'No se pudo activar la cuenta. Vuelve al registro para continuar.')),
@@ -169,6 +185,7 @@ export class RegistroComponent {
     this.esConfirmacion = false;
     this.error.set('');
     this.formulario.reset();
+    this.mostrarClaves.set(false);
     this.comprobarHabilitacion();
   }
 

@@ -14,15 +14,16 @@ import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core
     <main class="acceso">
       <section class="presentacion" aria-labelledby="titulo-presentacion">
         <div class="presentacion__contenido">
-          <span class="sello">Control operacional</span>
-          <h1 id="titulo-presentacion">Cada entrega,<br><em>bajo control.</em></h1>
-          <p>Administra solicitudes, materiales y despachos de áridos en un solo lugar, con información clara y trazable.</p>
-          <div class="linea"><span></span><small>Gestión municipal · 2026</small></div>
+          <div class="marca marca--presentacion"><span aria-hidden="true">A</span><strong>Control de Áridos</strong></div>
+          <div class="presentacion__texto">
+            <h1 id="titulo-presentacion">Gestión de áridos<br><em>en Rapa Nui</em></h1>
+            <p>Gestiona solicitudes, pagos y despachos desde tu módulo de trabajo.</p>
+          </div>
         </div>
       </section>
       <section class="panel-acceso" aria-labelledby="titulo-acceso">
         <div class="formulario">
-          <div class="marca"><span>A</span><strong>Control de Áridos</strong></div>
+          <div class="marca marca--movil"><span aria-hidden="true">A</span><strong>Control de Áridos</strong></div>
           @if (error()) { <div class="alerta alerta--error" role="alert">{{ error() }}</div> }
           @if (comprobandoSesion() || continuando()) {
             <div class="formulario__titulo">
@@ -73,14 +74,18 @@ import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core
               </div>
               <div class="campo">
                 <label for="contrasena">Contraseña</label>
-                <input id="contrasena" type="password" formControlName="contrasena" autocomplete="current-password"
-                  [class.invalido]="enviado() && formulario.controls.contrasena.invalid" />
+                <div class="control-clave">
+                  <input id="contrasena" [type]="mostrarClave() ? 'text' : 'password'" formControlName="contrasena"
+                    autocomplete="current-password" [class.invalido]="enviado() && formulario.controls.contrasena.invalid" />
+                  <button type="button" aria-controls="contrasena" [attr.aria-label]="mostrarClave() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                    (click)="mostrarClave.set(!mostrarClave())">{{ mostrarClave() ? 'Ocultar' : 'Mostrar' }}</button>
+                </div>
                 @if (enviado() && formulario.controls.contrasena.invalid) { <small class="error-campo">Ingresa tu contraseña.</small> }
               </div>
-              <button class="boton boton--acceso" type="submit" [disabled]="guardando()">{{ guardando() ? 'Ingresando…' : 'Ingresar al sistema' }}</button>
+              <button class="boton boton--principal" type="submit" [disabled]="guardando()">{{ guardando() ? 'Ingresando…' : 'Ingresar al sistema' }}</button>
             </form>
           }
-          <p class="ayuda">¿Buscas comprar áridos? <a class="enlace-registro" routerLink="/portal">Portal de clientes</a></p>
+          <p class="ayuda">¿Buscas comprar áridos? <a routerLink="/portal">Portal de clientes</a></p>
         </div>
       </section>
     </main>
@@ -100,6 +105,7 @@ export class AccesoComponent {
   readonly comprobandoSesion = signal(true);
   readonly continuando = signal(false);
   readonly guardando = signal(false);
+  readonly mostrarClave = signal(false);
   readonly enviado = signal(false);
   readonly error = signal('');
   readonly formulario = this.fb.nonNullable.group({ usuario: ['', Validators.required], contrasena: ['', Validators.required] });
@@ -129,6 +135,7 @@ export class AccesoComponent {
     ).subscribe({
       next: () => {
         this.formulario.controls.contrasena.reset();
+        this.mostrarClave.set(false);
         this.continuar();
       },
       error: (error) => this.error.set(mensajeError(error, 'Usuario o contraseña incorrectos.')),
@@ -143,6 +150,7 @@ export class AccesoComponent {
       finalize(() => this.guardando.set(false)),
     ).subscribe(() => {
       this.formulario.reset();
+      this.mostrarClave.set(false);
       this.enviado.set(false);
       this.error.set('');
     });

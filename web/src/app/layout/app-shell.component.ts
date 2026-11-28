@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { ModuloPersonal, modulosDisponibles } from '../core/modulos';
@@ -8,26 +8,22 @@ import { IconoComponent } from '../shared/icono.component';
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, IconoComponent],
   template: `
-    <div class="shell" [class.shell--abierto]="menuAbierto()">
-      <a class="saltar" href="#contenido">Saltar al contenido</a>
-      <header class="barra-movil">
-        <button class="boton-icono" type="button" (click)="alternarMenu()" aria-label="Abrir navegación"><app-icono nombre="menu" /></button>
-        <a [routerLink]="inicio()" class="marca marca--movil" (click)="cerrarMenu()"><span class="marca__simbolo">A</span><span>{{ nombreArea() }}</span></a>
-      </header>
-      <aside class="lateral" aria-label="Navegación principal">
+    <div class="shell" [class.shell--abierto]="menuAbierto()" (keydown.escape)="cerrarMenu(true)">
+      <a class="saltar" href="#contenido" [attr.tabindex]="menuAbierto() ? -1 : null">Saltar al contenido</a>
+      <aside class="lateral" id="menu-principal" aria-label="Menú de Áridos" [attr.role]="menuAbierto() ? 'dialog' : null" [attr.aria-modal]="menuAbierto() ? 'true' : null">
         <div class="lateral__cabecera">
           <a [routerLink]="inicio()" class="marca" (click)="cerrarMenu()">
-            <span class="marca__simbolo">A</span><span><strong>Control de Áridos</strong><small>{{ nombreArea() }}</small></span>
+            <span class="marca__simbolo" aria-hidden="true">A</span><strong>Control de Áridos</strong>
           </a>
-          <button class="boton-icono lateral__cerrar" type="button" (click)="cerrarMenu()" aria-label="Cerrar navegación"><app-icono nombre="cerrar" /></button>
+          <button #cierreMenu class="boton-icono lateral__cerrar" type="button" (click)="cerrarMenu(true)" aria-label="Cerrar navegación"><app-icono nombre="cerrar" /></button>
         </div>
-        <nav class="navegacion">
+        <nav class="navegacion" aria-label="Navegación principal">
           @if (auth.esCliente()) {
             <a routerLink="/portal/cuenta" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Mi portal</span></a>
           } @else {
             <span class="navegacion__etiqueta">Módulos</span>
             @for (item of modulos(); track item.ruta) {
-              <a [routerLink]="['/', item.ruta]" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="catalogos" /><span>{{ item.nombre }}</span></a>
+              <a [routerLink]="['/', item.ruta]" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono [nombre]="iconosModulos[item.ruta] ?? 'catalogos'" /><span>{{ item.nombre }}</span></a>
             }
           }
           @if (historico()) {
@@ -41,13 +37,20 @@ import { IconoComponent } from '../shared/icono.component';
           }
         </nav>
         <div class="usuario">
-          <span class="usuario__avatar">{{ inicialUsuario() }}</span>
+          <span class="usuario__avatar" aria-hidden="true">{{ inicialUsuario() }}</span>
           <span class="usuario__datos"><strong>{{ auth.sesion()?.nombre || auth.sesion()?.usuario || 'Usuario' }}</strong><small>Sesión activa</small></span>
-          <button class="boton-icono" type="button" (click)="salir()" aria-label="Cerrar sesión"><app-icono nombre="salir" /></button>
+          <button class="boton-icono" type="button" (click)="salir()" aria-label="Cerrar sesión" title="Cerrar sesión"><app-icono nombre="salir" /></button>
         </div>
       </aside>
-      @if (menuAbierto()) { <button class="velo" type="button" (click)="cerrarMenu()" aria-label="Cerrar navegación"></button> }
-      <main id="contenido" class="contenido" tabindex="-1"><router-outlet /></main>
+      @if (menuAbierto()) { <button class="velo" type="button" (click)="cerrarMenu(true)" tabindex="-1" aria-hidden="true"></button> }
+      <div class="espacio" [attr.inert]="menuAbierto() ? '' : null">
+        <header class="barra-superior barra-movil">
+          <button #aperturaMenu class="boton-icono barra-superior__menu" type="button" (click)="abrirMenu()" aria-label="Abrir navegación" [attr.aria-expanded]="menuAbierto()" aria-controls="menu-principal"><app-icono nombre="menu" /></button>
+          <a [routerLink]="inicio()" class="barra-superior__area">{{ nombreArea() }}</a>
+          <span class="usuario__avatar barra-superior__avatar" aria-hidden="true">{{ inicialUsuario() }}</span>
+        </header>
+        <main #contenido id="contenido" class="contenido" tabindex="-1"><router-outlet /></main>
+      </div>
     </div>
   `,
   styleUrl: './app-shell.component.scss',
@@ -56,8 +59,15 @@ import { IconoComponent } from '../shared/icono.component';
 export class AppShellComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
   private readonly modulo = inject(ActivatedRoute).snapshot.data['modulo'] as ModuloPersonal | undefined;
+  private readonly aperturaMenu = viewChild<ElementRef<HTMLButtonElement>>('aperturaMenu');
+  private readonly cierreMenu = viewChild<ElementRef<HTMLButtonElement>>('cierreMenu');
+  private readonly contenido = viewChild<ElementRef<HTMLElement>>('contenido');
   readonly menuAbierto = signal(false);
+  readonly iconosModulos: Record<string, string> = {
+    atencion: 'solicitudes', tesoreria: 'cheque', chancadora: 'camion', mop: 'inicio', administracion: 'catalogos',
+  };
   readonly modulos = computed(() => modulosDisponibles(this.auth.sesion()?.roles ?? []));
   readonly nombreArea = computed(() => this.modulo?.nombre ?? (this.auth.esCliente() ? 'Portal de clientes' : 'Gestión de áridos'));
   readonly historico = computed(() => {
@@ -68,13 +78,34 @@ export class AppShellComponent {
   });
   readonly catalogos = computed(() => (!this.modulo || this.modulo.rol === 'administrador')
     && this.auth.sesion()?.roles.includes('administrador') === true);
+
+  constructor() {
+    const vistaMovil = window.matchMedia('(max-width: 900px)');
+    const cerrarAlAmpliar = () => { if (!vistaMovil.matches) this.cerrarMenu(); };
+    vistaMovil.addEventListener('change', cerrarAlAmpliar);
+    inject(DestroyRef).onDestroy(() => vistaMovil.removeEventListener('change', cerrarAlAmpliar));
+  }
+
   inicio(): string {
     if (this.auth.esCliente()) return '/portal/cuenta';
     return this.modulo ? '/' + this.modulo.ruta : '/acceso';
   }
   inicialUsuario(): string { return (this.auth.sesion()?.nombre || this.auth.sesion()?.usuario || 'U').trim().charAt(0).toUpperCase(); }
-  alternarMenu(): void { this.menuAbierto.update((valor) => !valor); }
-  cerrarMenu(): void { this.menuAbierto.set(false); }
+
+  abrirMenu(): void {
+    this.menuAbierto.set(true);
+    afterNextRender(() => this.cierreMenu()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+  }
+
+  cerrarMenu(restaurarFoco = false): void {
+    if (!this.menuAbierto()) return;
+    this.menuAbierto.set(false);
+    afterNextRender(() => {
+      const destino = restaurarFoco ? this.aperturaMenu() : this.contenido();
+      destino?.nativeElement.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
   salir(): void {
     const entrada = this.auth.esCliente() ? '/portal' : this.inicio();
     this.auth.salir().subscribe(() => void this.router.navigateByUrl(entrada, { onSameUrlNavigation: 'reload', replaceUrl: true }));

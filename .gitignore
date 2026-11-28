@@ -26,6 +26,7 @@ __pycache__/
 *.pyc
 
 # Proyectos usados solo como referencia arquitectónica
+/crm/
 /crm-api/
 /crm-web/
 

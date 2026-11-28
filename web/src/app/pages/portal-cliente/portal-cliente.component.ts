@@ -20,9 +20,9 @@ import { mensajeError } from '../../core/errores';
           Control de Áridos
         </a>
         @if (sesionPersonal()) {
-          <a class="enlace-personal" routerLink="/acceso">Ir a mis módulos</a>
+          <a class="boton boton--secundario enlace-personal" routerLink="/acceso">Ir a mis módulos</a>
         } @else {
-          <a class="enlace-personal" routerLink="/acceso">Acceso del personal</a>
+          <a class="boton boton--secundario enlace-personal" routerLink="/acceso">Acceso del personal</a>
         }
       </div>
     </header>
@@ -46,14 +46,19 @@ import { mensajeError } from '../../core/errores';
               <small class="error-campo">Escribe un correo válido.</small>
             }
           </label>
-          <label class="campo">
-            <span class="campo__etiqueta">Contraseña</span>
-            <input type="password" formControlName="contrasena" autocomplete="current-password" maxlength="256" required>
+          <div class="campo">
+            <label for="portal-contrasena">Contraseña</label>
+            <div class="control-clave">
+              <input id="portal-contrasena" [type]="mostrarClave() ? 'text' : 'password'" formControlName="contrasena"
+                autocomplete="current-password" maxlength="256" required>
+              <button type="button" aria-controls="portal-contrasena" [attr.aria-label]="mostrarClave() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                (click)="mostrarClave.set(!mostrarClave())">{{ mostrarClave() ? 'Ocultar' : 'Mostrar' }}</button>
+            </div>
             @if (formulario.controls.contrasena.touched && formulario.controls.contrasena.invalid) {
               <small class="error-campo">Escribe tu contraseña.</small>
             }
-          </label>
-          <button class="boton" type="submit" [disabled]="comprobandoSesion() || ingresando()">
+          </div>
+          <button class="boton boton--principal" type="submit" [disabled]="comprobandoSesion() || ingresando()">
             {{ ingresando() ? 'Ingresando…' : 'Ingresar' }}
           </button>
         </form>
@@ -100,6 +105,7 @@ export class PortalClienteComponent {
 
   readonly comprobandoSesion = signal(true);
   readonly ingresando = signal(false);
+  readonly mostrarClave = signal(false);
   readonly error = signal('');
   readonly registroHabilitado = signal<boolean | null>(null);
   readonly sesionPersonal = computed(() =>

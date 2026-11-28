@@ -1,0 +1,106 @@
+@mixin panel-morado {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff;
+  background: radial-gradient(circle at 86% 10%, #786aff 0, transparent 32%),
+    linear-gradient(145deg, #17142b 0%, #26205b 52%, #4d41c8 100%);
+
+  &::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, .13) 1px, transparent 1px);
+    background-size: 24px 24px;
+    mask-image: linear-gradient(to bottom, black, transparent 85%);
+    opacity: .55;
+    content: '';
+  }
+
+  h1 em {
+    color: #bcb5ff;
+    font-style: normal;
+  }
+}
+
+@mixin marca($fondo: var(--primario), $letra: #fff) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 760;
+
+  > span {
+    display: grid;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border-radius: 11px;
+    background: $fondo;
+    color: $letra;
+    font-size: 19px;
+    font-weight: 820;
+  }
+}
+
+@mixin controles {
+  .campo { gap: 6px; }
+
+  .campo input {
+    min-height: 44px;
+    padding-inline: 13px;
+  }
+
+  .control-clave {
+    position: relative;
+
+    input { padding-inline-end: 92px; }
+
+    button {
+      position: absolute;
+      inset-block: 3px;
+      inset-inline-end: 4px;
+      min-width: 76px;
+      padding-inline: 8px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--primario);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+
+      &:hover { background: var(--primario-suave); }
+    }
+  }
+
+  .boton--principal {
+    position: relative;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 48px;
+    padding-inline: 17px 42px;
+    border-color: transparent;
+    background: var(--texto);
+    color: var(--superficie);
+    text-align: start;
+
+    &::after {
+      position: absolute;
+      inset-inline-end: 21px;
+      width: 7px;
+      height: 7px;
+      border-block-start: 2px solid currentColor;
+      border-inline-end: 2px solid currentColor;
+      content: '';
+      transform: rotate(45deg);
+    }
+
+    &:hover {
+      background: var(--texto);
+      box-shadow: 0 8px 24px rgba(32, 27, 62, .14);
+    }
+  }
+}

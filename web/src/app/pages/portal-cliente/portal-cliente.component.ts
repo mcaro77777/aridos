@@ -109,7 +109,7 @@ export class PortalClienteComponent {
   readonly error = signal('');
   readonly registroHabilitado = signal<boolean | null>(null);
   readonly sesionPersonal = computed(() =>
-    this.auth.sesion()?.autenticado === true && !this.auth.esCliente(),
+    this.auth.sesion()?.autenticado === true && !this.auth.tienePerfilCliente(),
   );
   readonly formulario = this.fb.nonNullable.group({
     correo: ['', [Validators.required, Validators.email]],
@@ -121,7 +121,7 @@ export class PortalClienteComponent {
       takeUntilDestroyed(),
       finalize(() => this.comprobandoSesion.set(false)),
     ).subscribe((autenticado) => {
-      if (autenticado && this.auth.esCliente()) this.abrirCuenta();
+      if (autenticado && this.auth.tienePerfilCliente()) this.abrirCuenta();
     });
 
     this.http.get<{ habilitado: boolean }>('/api/auth/registro').pipe(takeUntilDestroyed()).subscribe({
@@ -145,7 +145,7 @@ export class PortalClienteComponent {
       finalize(() => this.ingresando.set(false)),
     ).subscribe({
       next: () => {
-        if (this.auth.esCliente()) {
+        if (this.auth.tienePerfilCliente()) {
           this.abrirCuenta();
         } else {
           void this.router.navigateByUrl('/acceso', { replaceUrl: true });

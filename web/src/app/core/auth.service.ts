@@ -8,6 +8,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   readonly sesion = signal<Sesion | null>(null);
   readonly comprobada = signal(false);
+  readonly tienePerfilCliente = computed(() => this.sesion()?.roles.includes('cliente') === true);
   readonly esCliente = computed(() => {
     const roles = this.sesion()?.roles ?? [];
     return roles.length === 1 && roles[0] === 'cliente';

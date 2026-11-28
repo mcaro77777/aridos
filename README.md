@@ -79,10 +79,12 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 
 El personal también puede entrar por `/acceso`. Una cuenta con un perfil de personal va a su módulo. Con varios perfiles, puede elegir desde esa entrada. Administración puede acceder a los módulos del personal.
 
-1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion` y crea una cuenta de perfil **Administrador** en **Usuarios y roles**.
+1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. En **Usuarios y roles**, crea una cuenta de perfil **Administrador** o usa **Editar perfiles** en la cuenta que ya tiene ese correo. Puedes agregar o quitar perfiles desde la misma fila y usar **Cambiar contraseña** para las cuentas registradas.
 2. Entra con esa cuenta individual. Registra las plantas y las cuentas recaudadoras autorizadas. Crea las cuentas del personal en **Usuarios y roles** y asigna a cada operador su planta. En **Clientes**, busca la ficha para crearla, editarla o habilitar el acceso al portal. Atención municipal también puede registrar una ficha desde **Nueva solicitud** para atender en ventanilla.
 3. El operador ingresa el stock inicial y los movimientos por planta y material. Atención municipal emite las cotizaciones y las órdenes. Tesorería coteja el pago con la cartola antes de autorizar el retiro. El despacho se hace desde **Viajes y despachos**. En la autorización se registra la referencia CIM o de centro de costo para enlazar con el historial.
 4. El MOP puede revisar las rendiciones, comparar períodos de igual duración y exportar los registros. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
+
+Si una cuenta tiene **Cliente** y perfiles de personal, usa el mismo correo y contraseña en `/portal` y en sus módulos de trabajo. En **Mi portal** ve solo los registros vinculados a su ficha de cliente.
 
 Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, monta almacenamiento persistente de escritura para el usuario del contenedor, por ejemplo en `/app/documentos-privados`, y usa esa ruta en la variable. Mantén ese directorio fuera de `ClientApp`. Los comprobantes se adjuntan desde el detalle de un pago bancario en revisión.
 

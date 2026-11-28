@@ -96,6 +96,7 @@ func (s *Servidor) rutas() http.Handler {
 	mux.Handle("POST /api/flujo/comprobantes/{id}", s.autenticar(http.HandlerFunc(s.adjuntarComprobante)))
 	mux.Handle("GET /api/flujo/comprobantes/{id}", s.autenticar(http.HandlerFunc(s.comprobantesPago)))
 	mux.Handle("GET /api/flujo/archivo/{id}", s.autenticar(http.HandlerFunc(s.descargarComprobante)))
+	s.registrarRutasPortal(mux)
 	mux.HandleFunc("POST /api/flow/confirmacion", s.confirmarFlow)
 	mux.HandleFunc("POST /api/flow/retorno", s.retornoFlow)
 

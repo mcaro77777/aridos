@@ -29,8 +29,8 @@ type consultaAsignacionUsuario interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func leerAsignacionUsuario(ctx context.Context, db consultaAsignacionUsuario, id int64, editable bool) (perfilesUsuario, error) {
-	actual := perfilesUsuario{PuedeEditar: editable}
+func leerAsignacionUsuario(ctx context.Context, db consultaAsignacionUsuario, id int64) (perfilesUsuario, error) {
+	actual := perfilesUsuario{PuedeEditar: true}
 	var roles, plantas []byte
 	err := db.QueryRowContext(ctx, `SELECT
 		COALESCE((SELECT JSON_ARRAYAGG(rol_codigo) FROM usuarios_roles WHERE usuario_id=u.id), JSON_ARRAY()),
@@ -61,7 +61,7 @@ func (s *Servidor) obtenerPerfilesUsuario(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	actual, err := leerAsignacionUsuario(r.Context(), s.db, id, p.ID != 0)
+	actual, err := leerAsignacionUsuario(r.Context(), s.db, id)
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
@@ -74,10 +74,6 @@ func (s *Servidor) actualizarPerfilesUsuario(w http.ResponseWriter, r *http.Requ
 	p := perfilActual(r)
 	if !p.permite() {
 		s.errorFlujo(w, errSinPermiso)
-		return
-	}
-	if p.ID == 0 {
-		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual de administrador para cambiar perfiles"))
 		return
 	}
 	id, ok := idRuta(w, r)
@@ -125,10 +121,6 @@ func (s *Servidor) cambiarClaveUsuario(w http.ResponseWriter, r *http.Request) {
 	p := perfilActual(r)
 	if !p.permite() {
 		s.errorFlujo(w, errSinPermiso)
-		return
-	}
-	if p.ID == 0 {
-		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual de administrador para cambiar contraseñas"))
 		return
 	}
 	id, ok := idRuta(w, r)
@@ -179,9 +171,7 @@ func guardarClaveUsuario(ctx context.Context, tx *sql.Tx, actor, id int64, hash 
 	if err := revocarSesionesUsuario(ctx, tx, id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion)
-		VALUES(?,'usuario','usuario',?,'cambiar_clave')`, actor, id)
-	return err
+	return auditarEdicionUsuario(ctx, tx, actor, id, "cambiar_clave", nil)
 }
 
 func validarAsignacion(e asignacionPerfiles) error {
@@ -192,9 +182,6 @@ func validarAsignacion(e asignacionPerfiles) error {
 		if rol == "" || (i > 0 && rol == e.Perfiles[i-1]) {
 			return errors.New("Cada perfil seleccionado debe ser válido y aparecer una sola vez")
 		}
-	}
-	if slices.Contains(e.Perfiles, "cliente") && len(e.Perfiles) != 1 {
-		return errors.New("Cliente es un perfil exclusivo del portal y se asigna por separado")
 	}
 	if slices.Contains(e.Perfiles, "operador_chancadora") != (len(e.Plantas) > 0) {
 		return errors.New("Selecciona al menos una planta para Operador de chancadora y deja las plantas vacías para los demás perfiles")
@@ -211,19 +198,12 @@ func guardarAsignacionUsuario(ctx context.Context, tx *sql.Tx, actor, id int64, 
 	if err := bloquearEdicionUsuario(ctx, tx, actor, id); err != nil {
 		return perfilesUsuario{}, err
 	}
-	actual, err := leerAsignacionUsuario(ctx, tx, id, true)
+	actual, err := leerAsignacionUsuario(ctx, tx, id)
 	if err != nil {
 		return actual, err
 	}
 	if actor == id && !slices.Contains(entrada.Perfiles, "administrador") {
 		return actual, conflicto("Conserva el perfil Administrador del sistema en tu propia cuenta")
-	}
-	if slices.Contains(entrada.Perfiles, "cliente") {
-		if !actual.VinculadoCliente {
-			return actual, conflicto("Para usar el portal de clientes esta cuenta necesita una ficha vinculada")
-		}
-	} else if slices.Contains(actual.Perfiles, "cliente") && !entrada.ConfirmarCambioCliente {
-		return actual, conflicto("Confirma que verificaste a quién pertenece esta cuenta antes de darle acceso al personal")
 	}
 	for _, rol := range entrada.Perfiles {
 		var codigo string
@@ -234,29 +214,58 @@ func guardarAsignacionUsuario(ctx context.Context, tx *sql.Tx, actor, id int64, 
 		if err != nil {
 			return actual, err
 		}
+		if !entrada.ConfirmarCambioCliente && requiereConfirmacionPerfil(actual.Perfiles, rol) {
+			return actual, conflicto("Confirma que verificaste a quién pertenece esta cuenta antes de darle acceso al personal")
+		}
 	}
 	for _, planta := range entrada.Plantas {
 		if err := comprobarPlantaActiva(ctx, tx, planta); err != nil {
 			return actual, err
 		}
 	}
-	if slices.Equal(actual.Perfiles, entrada.Perfiles) && slices.Equal(actual.Plantas, entrada.Plantas) {
+	crearFicha := slices.Contains(entrada.Perfiles, "cliente") && !actual.VinculadoCliente
+	if !crearFicha && slices.Equal(actual.Perfiles, entrada.Perfiles) && slices.Equal(actual.Plantas, entrada.Plantas) {
 		return actual, nil
+	}
+	if crearFicha {
+		var nombre string
+		if err := tx.QueryRowContext(ctx, "SELECT nombre FROM usuarios WHERE id=?", id).Scan(&nombre); err != nil {
+			return actual, err
+		}
+		if _, err := crearFichaClienteParaUsuario(ctx, tx, id, nombre); err != nil {
+			return actual, err
+		}
+		actual.VinculadoCliente = true
 	}
 	if err := reemplazarAsignacionUsuario(ctx, tx, id, entrada.asignacionPerfiles); err != nil {
 		return actual, err
 	}
 	detalle, err := json.Marshal(struct {
-		Antes   asignacionPerfiles `json:"antes"`
-		Despues asignacionPerfiles `json:"despues"`
-	}{Antes: actual.asignacionPerfiles, Despues: entrada.asignacionPerfiles})
+		Antes       asignacionPerfiles `json:"antes"`
+		Despues     asignacionPerfiles `json:"despues"`
+		FichaCreada bool               `json:"ficha_creada,omitempty"`
+	}{Antes: actual.asignacionPerfiles, Despues: entrada.asignacionPerfiles, FichaCreada: crearFicha})
 	if err != nil {
 		return actual, err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion,detalle)
-		VALUES(?,'usuario','usuario',?,'actualizar_perfiles',?)`, actor, id, string(detalle))
+	err = auditarEdicionUsuario(ctx, tx, actor, id, "actualizar_perfiles", string(detalle))
 	actual.asignacionPerfiles = entrada.asignacionPerfiles
 	return actual, err
+}
+
+func requiereConfirmacionPerfil(actuales []string, nuevo string) bool {
+	return nuevo != "cliente" && slices.Contains(actuales, "cliente") && !slices.Contains(actuales, nuevo)
+}
+
+func auditarEdicionUsuario(ctx context.Context, tx *sql.Tx, actor, objetivo int64, accion string, detalle any) error {
+	usuario := sql.NullInt64{Int64: actor, Valid: actor > 0}
+	origen := "usuario"
+	if !usuario.Valid {
+		origen = "sistema"
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion,detalle)
+		VALUES(?,?,'usuario',?,?,?)`, usuario, origen, objetivo, accion, detalle)
+	return err
 }
 
 func reemplazarAsignacionUsuario(ctx context.Context, tx *sql.Tx, id int64, e asignacionPerfiles) error {
@@ -280,9 +289,9 @@ func reemplazarAsignacionUsuario(ctx context.Context, tx *sql.Tx, id int64, e as
 }
 
 func bloquearEdicionUsuario(ctx context.Context, tx *sql.Tx, actor, objetivo int64) error {
-	ids := []int64{actor}
-	if actor != objetivo {
-		ids = append(ids, objetivo)
+	ids := []int64{objetivo}
+	if actor != 0 && actor != objetivo {
+		ids = append(ids, actor)
 		slices.Sort(ids)
 	}
 	for _, id := range ids {
@@ -294,6 +303,9 @@ func bloquearEdicionUsuario(ctx context.Context, tx *sql.Tx, actor, objetivo int
 		if err != nil {
 			return err
 		}
+	}
+	if actor == 0 {
+		return nil
 	}
 	var esAdministrador bool
 	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM usuarios_roles WHERE usuario_id=? AND rol_codigo='administrador')", actor).Scan(&esAdministrador)
@@ -321,12 +333,13 @@ func agregarPerfilFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFluj
 	if err := bloquearEdicionUsuario(ctx, tx, p.ID, e.ID); err != nil {
 		return nil, err
 	}
-	actual, err := leerAsignacionUsuario(ctx, tx, e.ID, true)
+	actual, err := leerAsignacionUsuario(ctx, tx, e.ID)
 	if err != nil {
 		return nil, err
 	}
-	if len(actual.Perfiles) > 0 && slices.Contains(actual.Perfiles, "cliente") != (e.Rol == "cliente") {
-		return nil, conflicto("Usa Cambiar perfil para mover una cuenta entre el portal de clientes y el acceso del personal")
+	if requiereConfirmacionPerfil(actual.Perfiles, e.Rol) ||
+		(e.Rol == "cliente" && len(actual.Perfiles) > 0 && !slices.Contains(actual.Perfiles, "cliente")) {
+		return nil, conflicto("Usa Cambiar perfiles para asignar el nuevo perfil a esta cuenta")
 	}
 	if e.Rol == "operador_chancadora" && e.Planta > 0 {
 		if err := comprobarPlantaActiva(ctx, tx, e.Planta); err != nil {

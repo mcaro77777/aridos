@@ -356,22 +356,28 @@ func crearCuentaClientePublica(ctx context.Context, tx *sql.Tx, correo, nombre, 
 	if err != nil {
 		return err
 	}
-	solicitante, err := insertarID(ctx, tx, "INSERT INTO solicitantes(nombre,tipo) VALUES(?,'persona')", nombre)
-	if err != nil {
-		return err
-	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO usuarios_roles(usuario_id,rol_codigo) VALUES(?,'cliente')", usuario); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `
-		INSERT INTO usuarios_solicitantes(usuario_id,solicitante_id,vinculado_por) VALUES(?,?,?)`,
-		usuario, solicitante, usuario); err != nil {
+	solicitante, err := crearFichaClienteParaUsuario(ctx, tx, usuario, nombre)
+	if err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion)
 		VALUES(?,'usuario','cliente',?,?)`, usuario, solicitante, accion)
 	return err
+}
+
+func crearFichaClienteParaUsuario(ctx context.Context, tx *sql.Tx, usuario int64, nombre string) (int64, error) {
+	solicitante, err := insertarID(ctx, tx, "INSERT INTO solicitantes(nombre,tipo) VALUES(?,'persona')", nombre)
+	if err != nil {
+		return 0, err
+	}
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO usuarios_solicitantes(usuario_id,solicitante_id,vinculado_por) VALUES(?,?,?)`,
+		usuario, solicitante, usuario)
+	return solicitante, err
 }
 
 func duplicadoRegistro(err error) bool {

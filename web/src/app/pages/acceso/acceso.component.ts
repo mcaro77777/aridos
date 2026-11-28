@@ -87,7 +87,7 @@ import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core
               <button class="boton boton--principal" type="submit" [disabled]="guardando()">{{ guardando() ? 'Ingresando…' : 'Ingresar al sistema' }}</button>
             </form>
           }
-          @if (sesionActiva() && esCliente()) {
+          @if (sesionActiva() && tienePerfilCliente()) {
             <p class="ayuda"><a routerLink="/portal/cuenta">Ir a mi portal</a></p>
           } @else {
             <p class="ayuda">¿Buscas comprar áridos? <a routerLink="/portal">Portal de clientes</a></p>
@@ -107,6 +107,7 @@ export class AccesoComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly modulo = this.route.snapshot.data['modulo'] as ModuloPersonal | undefined;
   readonly esCliente = this.auth.esCliente;
+  readonly tienePerfilCliente = this.auth.tienePerfilCliente;
   readonly sesionActiva = computed(() => this.auth.sesion()?.autenticado === true);
   readonly asignados = computed(() => modulosAsignados(this.auth.sesion()?.roles ?? []));
   readonly comprobandoSesion = signal(true);

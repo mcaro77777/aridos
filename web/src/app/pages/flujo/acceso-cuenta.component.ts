@@ -37,7 +37,7 @@ const longitudClave = { minima: 12, maxima: 256 };
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form id="editor-acceso-cuenta" class="tarjeta editor-perfiles" aria-labelledby="titulo-acceso-cuenta" (ngSubmit)="guardar()">
-      <h2 id="titulo-acceso-cuenta" #titulo tabindex="-1">{{ cambiaClave() ? 'Cambiar contraseña' : 'Cambiar perfil' }}</h2>
+      <h2 id="titulo-acceso-cuenta" #titulo tabindex="-1">{{ cambiaClave() ? 'Cambiar contraseña' : 'Editar perfiles' }}</h2>
       <p class="editor-perfiles__cuenta"><strong>{{ cuenta().nombre }}</strong> <span>{{ cuenta().correo }}</span></p>
 
       @if (cargando()) { <p role="status">Cargando datos de la cuenta…</p> }
@@ -47,7 +47,7 @@ const longitudClave = { minima: 12, maxima: 256 };
       }
       @if (asignacion(); as actual) {
         @if (!actual.puede_editar) {
-          <p class="alerta alerta--info">Para editar esta cuenta, inicia sesión con una cuenta personal de Administrador. Puedes crearla con el botón Crear cuenta.</p>
+          <p class="alerta alerta--info">Para editar esta cuenta, inicia sesión como administrador.</p>
         } @else if (cambiaClave()) {
           <div class="rejilla-formulario">
             <label class="campo">
@@ -75,19 +75,21 @@ const longitudClave = { minima: 12, maxima: 256 };
         } @else {
           <fieldset class="seleccion-perfiles" [disabled]="guardando()">
             <legend>Perfiles de la cuenta</legend>
-            <p>Marca los perfiles que tendrá esta cuenta. El perfil Cliente se usa por separado.</p>
-            @if (!perfilesCompatibles()) { <p>Para guardar, deja solo Cliente o conserva los perfiles de personal.</p> }
+            <p>Marca los perfiles que quieres agregar y desmarca los que quieras quitar.</p>
             <div class="opciones-perfiles">
               @for (rol of roles(); track rol.codigo) {
                 <label class="opcion-perfil" [class.seleccionada]="perfiles().includes(rol.codigo)">
                   <input type="checkbox" #perfil [checked]="perfiles().includes(rol.codigo)"
-                    [disabled]="cuentaPropia() && (rol.codigo === 'administrador' || (rol.codigo === 'cliente' && !perfiles().includes('cliente')))"
+                    [disabled]="cuentaPropia() && rol.codigo === 'administrador'"
                     (change)="alternarPerfil(rol.codigo, perfil.checked)">
                   {{ rol.nombre }}
                 </label>
               }
             </div>
           </fieldset>
+          @if (perfiles().includes('cliente') && !actual.vinculado_cliente && !actual.perfiles.includes('cliente')) {
+            <p class="ayuda-clave">Se creará una ficha para que esta cuenta pueda comprar en el portal.</p>
+          }
           @if (requierePlantas()) {
             <fieldset class="seleccion-perfiles" [disabled]="guardando()">
               <legend>Plantas asignadas</legend>
@@ -108,7 +110,7 @@ const longitudClave = { minima: 12, maxima: 256 };
               @if (plantasInactivas()) { <p>Las plantas inactivas se quitarán al guardar.</p> }
             </fieldset>
           }
-          @if (cambiaCliente()) {
+          @if (requiereConfirmarIdentidad()) {
             <label class="verificar-cuenta">
               <input type="checkbox" #verificada [checked]="confirmado()" [disabled]="guardando()" (change)="confirmado.set(verificada.checked)">
               Verifiqué la identidad de la persona y que esta cuenta le pertenece.
@@ -138,7 +140,7 @@ export class AccesoCuentaComponent {
   private readonly http = inject(HttpClient);
   private readonly titulo = viewChild<ElementRef<HTMLElement>>('titulo');
   private carga?: Subscription;
-  private readonly opcionesPerfil = signal<OpcionPerfil[]>([]);
+  readonly roles = signal<OpcionPerfil[]>([]);
   readonly cuenta = input.required<CuentaAcceso>();
   readonly operacion = input.required<OperacionCuenta>();
   readonly cuentaPropia = input(false);
@@ -161,11 +163,10 @@ export class AccesoCuentaComponent {
   readonly claveMuyLarga = computed(() => new TextEncoder().encode(this.clave()).length > longitudClave.maxima);
   readonly cargando = signal(false);
   readonly errorCarga = signal('');
-  readonly roles = computed(() => this.opcionesPerfil().filter((rol) => rol.codigo !== 'cliente'
-    || this.asignacion()?.vinculado_cliente || this.asignacion()?.perfiles.includes('cliente')));
-  readonly perfilesCompatibles = computed(() => this.perfiles().length === 1 || !this.perfiles().includes('cliente'));
-  readonly cambiaCliente = computed(() => Boolean(this.asignacion()?.perfiles.includes('cliente'))
-    && this.perfiles().some((rol) => rol !== 'cliente'));
+  readonly requiereConfirmarIdentidad = computed(() => {
+    const actuales = this.asignacion()?.perfiles ?? [];
+    return actuales.includes('cliente') && this.perfiles().some((rol) => rol !== 'cliente' && !actuales.includes(rol));
+  });
   readonly requierePlantas = computed(() => this.perfiles().includes('operador_chancadora'));
   readonly plantasInactivas = computed(() => this.asignacion()?.plantas.some((id) => !this.plantas().some((planta) => planta.id === id)));
   readonly hayCambios = computed(() => {
@@ -182,9 +183,9 @@ export class AccesoCuentaComponent {
       return this.clave().length >= longitudClave.minima && this.clave().trim().length > 0
         && this.clave() === this.confirmacionClave() && !this.claveMuyLarga();
     }
-    return this.hayCambios() && this.perfiles().length > 0 && this.perfilesCompatibles()
+    return this.hayCambios() && this.perfiles().length > 0
       && (!this.requierePlantas() || this.seleccionPlantas().length > 0)
-      && (!this.cambiaCliente() || this.confirmado());
+      && (!this.requiereConfirmarIdentidad() || this.confirmado());
   });
 
   constructor() {
@@ -213,7 +214,7 @@ export class AccesoCuentaComponent {
       plantas: operacion === 'perfiles' ? this.http.get<Opciones<OpcionPlanta>>('/api/flujo/plantas') : of({ filas: [] }),
     }).subscribe({
       next: ({ asignacion, roles, plantas }) => {
-        this.opcionesPerfil.set(roles.filas);
+        this.roles.set(roles.filas);
         this.plantas.set(plantas.filas);
         this.perfiles.set(asignacion.perfiles);
         this.seleccionPlantas.set(asignacion.plantas.filter((id) => plantas.filas.some((planta) => planta.id === id)));
@@ -228,14 +229,7 @@ export class AccesoCuentaComponent {
   }
 
   alternarPerfil(codigo: string, marcado: boolean): void {
-    if (marcado && codigo === 'cliente') {
-      this.perfiles.set(['cliente']);
-      this.confirmado.set(false);
-    } else {
-      this.perfiles.update((perfiles) => marcado
-        ? [...perfiles.filter((rol) => rol !== 'cliente'), codigo]
-        : perfiles.filter((rol) => rol !== codigo));
-    }
+    this.perfiles.update((perfiles) => marcado ? [...perfiles, codigo] : perfiles.filter((rol) => rol !== codigo));
   }
 
   alternarPlanta(id: number, marcada: boolean): void {

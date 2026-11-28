@@ -47,13 +47,27 @@ type accionFlujo struct {
 
 func conflicto(mensaje string) error { return &conflictoError{mensaje: mensaje} }
 
+type correoExistenteError struct {
+	id             int64
+	nombre, correo string
+}
+
+func (*correoExistenteError) Error() string {
+	return "Ese correo ya tiene una cuenta. Abre sus perfiles para agregar o quitar accesos."
+}
+
 func (s *Servidor) errorFlujo(w http.ResponseWriter, err error) {
 	var regla *conflictoError
+	var existente *correoExistenteError
 	switch {
 	case errors.Is(err, errSinPermiso):
 		escribirError(w, 403, "sin_permiso", "Sin acceso a este registro u operación", nil)
 	case errors.As(err, &regla):
 		escribirError(w, 409, "regla_flujo", regla.Error(), nil)
+	case errors.As(err, &existente):
+		escribirError(w, 409, "correo_existente", existente.Error(), map[string]any{
+			"id": existente.id, "nombre": existente.nombre, "correo": existente.correo,
+		})
 	default:
 		errorBaseDatos(w, s.logger, err)
 	}
@@ -193,6 +207,13 @@ func crearUsuarioFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo
 	}
 	id, err := insertarID(ctx, tx, "INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", e.Correo, strings.TrimSpace(e.Nombre), hash)
 	if err != nil {
+		if duplicadoRegistro(err) {
+			var existente correoExistenteError
+			if consultaErr := tx.QueryRowContext(ctx, "SELECT id,nombre,correo FROM usuarios WHERE correo=?", e.Correo).
+				Scan(&existente.id, &existente.nombre, &existente.correo); consultaErr == nil {
+				return nil, &existente
+			}
+		}
 		return nil, err
 	}
 	e.ID = id

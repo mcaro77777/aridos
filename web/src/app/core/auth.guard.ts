@@ -56,7 +56,7 @@ export const portalGuard: CanActivateFn = (route, state) => {
   return auth.comprobar().pipe(
     map((autenticado) => {
       if (!autenticado) return router.createUrlTree(['/portal'], { queryParams: { retorno: state.url } });
-      if (auth.esCliente()) return true;
+      if (auth.tienePerfilCliente()) return true;
       return router.createUrlTree(['/gestion'], { queryParams: { seccion: route.queryParamMap.get('seccion') } });
     }),
   );

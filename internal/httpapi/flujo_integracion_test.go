@@ -343,10 +343,9 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	rutaOperador := rutaCuenta("planta@example.test")
 	llamada("GET", rutaOperador, "", nil, 401)
 	llamada("GET", rutaOperador, "", muni, 403)
-	comprobarPerfiles(llamada("GET", rutaOperador, "", bootstrap, 200), []string{"operador_chancadora"}, []int64{planta}, false, false)
+	comprobarPerfiles(llamada("GET", rutaOperador, "", bootstrap, 200), []string{"operador_chancadora"}, []int64{planta}, false, true)
 	const soloMOP = `{"perfiles":["mop"],"plantas":[]}`
 	llamada("PUT", rutaOperador, soloMOP, muni, 403)
-	llamada("PUT", rutaOperador, soloMOP, bootstrap, 409)
 	llamada("PUT", rutaCuenta("admin@example.test"), soloMOP, admin, 409)
 	llamada("GET", "/api/flujo/usuarios/9223372036854775807/perfiles", "", admin, 404)
 
@@ -356,7 +355,6 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		`{"perfiles":[],"plantas":[]}`,
 		`{"perfiles":["sin_registrar"],"plantas":[]}`,
 		`{"perfiles":["mop","mop"],"plantas":[]}`,
-		`{"perfiles":["mop","cliente"],"plantas":[]}`,
 		`{"perfiles":["operador_chancadora"],"plantas":[]}`,
 		fmt.Sprintf(`{"perfiles":["mop"],"plantas":[%d]}`, planta),
 	} {
@@ -402,28 +400,51 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	}
 
 	const soloCliente = `{"perfiles":["cliente"],"plantas":[]}`
-	llamada("PUT", rutaOperador, soloCliente, admin, 409)
 	rutaVecino := rutaCuenta(nuevoCorreo)
 	comprobarPerfiles(llamada("GET", rutaVecino, "", admin, 200), []string{"cliente"}, nil, true, true)
+	duplicada := llamada("POST", "/api/flujo/usuario", fmt.Sprintf(`{"nombre":"Cliente duplicado","correo":%q,"clave":%q,"rol":"administrador"}`, nuevoCorreo, clave), bootstrap, 409)
+	var resDuplicada struct {
+		Error struct {
+			Codigo   string
+			Detalles struct{ ID int64 }
+		}
+	}
+	if err := json.Unmarshal(duplicada.Body.Bytes(), &resDuplicada); err != nil || resDuplicada.Error.Codigo != "correo_existente" || resDuplicada.Error.Detalles.ID != idCuenta(nuevoCorreo) {
+		t.Fatalf("El correo existente no identifica la cuenta a editar: %s (%v)", duplicada.Body.String(), err)
+	}
 	llamada("POST", "/api/flujo/rol", fmt.Sprintf(`{"id":%d,"rol":"mop"}`, idCuenta(nuevoCorreo)), admin, 409)
-	llamada("PUT", rutaVecino, soloMOP, admin, 409)
+	const clienteAdmin = `{"perfiles":["cliente","administrador"],"plantas":[]}`
+	llamada("PUT", rutaVecino, clienteAdmin, bootstrap, 409)
 	llamada("GET", "/api/auth/session", "", vecino, 200)
-	confirmado := `{"perfiles":["mop"],"plantas":[],"confirmar_cambio_cliente":true}`
-	comprobarPerfiles(llamada("PUT", rutaVecino, confirmado, admin, 200), []string{"mop"}, nil, true, true)
+	confirmado := `{"perfiles":["cliente","administrador"],"plantas":[],"confirmar_cambio_cliente":true}`
+	comprobarPerfiles(llamada("PUT", rutaVecino, confirmado, bootstrap, 200), []string{"administrador", "cliente"}, nil, true, true)
 	llamada("GET", "/api/auth/session", "", vecino, 401)
-	comprobarPerfiles(llamada("PUT", rutaVecino, soloCliente, admin, 200), []string{"cliente"}, nil, true, true)
+	mixto := iniciar(nuevoCorreo, clave)
+	llamada("GET", "/api/flujo/usuarios", "", mixto, 200)
+	llamada("GET", "/api/portal/flujo/pedidos", "", nil, 401)
+	llamada("GET", "/api/portal/flujo/pedidos", "", admin, 403)
+	llamada("GET", "/api/portal/flujo/usuarios", "", mixto, 404)
+	if pedidosPortal := llamada("GET", "/api/portal/flujo/pedidos", "", mixto, 200); !strings.Contains(pedidosPortal.Body.String(), "Otro cliente de pruebas") || strings.Contains(pedidosPortal.Body.String(), "Cliente de ventanilla QA") {
+		t.Fatalf("El portal mixto debe mostrar los pedidos propios: %s", pedidosPortal.Body.String())
+	}
+	if detalleAjeno := llamada("GET", fmt.Sprintf("/api/portal/flujo/pedido-lineas/%d", pedidoVentanilla), "", mixto, 200); !strings.Contains(detalleAjeno.Body.String(), `"filas":[]`) {
+		t.Fatalf("El portal mixto expone un pedido ajeno: %s", detalleAjeno.Body.String())
+	}
+	llamada("POST", "/api/portal/flujo/pedido", fmt.Sprintf(`{"cliente":%d,"lineas":[{"material":%d,"cantidad":1}]}`, ventanilla, material), mixto, 403)
+	llamada("POST", "/api/portal/flujo/confirmar-pago", `{}`, mixto, 404)
+	comprobarPerfiles(llamada("PUT", rutaVecino, soloCliente, bootstrap, 200), []string{"cliente"}, nil, true, true)
+	llamada("GET", "/api/auth/session", "", mixto, 401)
 
 	const claveNueva = "Otra clave exclusiva QA!"
 	rutaClave := fmt.Sprintf("/api/flujo/usuarios/%d/clave", idCuenta("planta@example.test"))
 	cuerpoClave := func(clave string) string { return fmt.Sprintf(`{"clave":%q}`, clave) }
 	llamada("PUT", rutaClave, cuerpoClave(claveNueva), nil, 401)
 	llamada("PUT", rutaClave, cuerpoClave(claveNueva), operador, 403)
-	llamada("PUT", rutaClave, cuerpoClave(claveNueva), bootstrap, 409)
 	llamada("PUT", "/api/flujo/usuarios/9223372036854775807/clave", cuerpoClave(claveNueva), admin, 404)
 	llamada("PUT", rutaClave, cuerpoClave("corta"), admin, 400)
 	llamada("PUT", rutaClave, cuerpoClave(strings.Repeat("a", 257)), admin, 400)
 	llamada("GET", "/api/auth/session", "", operador, 200)
-	if respuesta := llamada("PUT", rutaClave, cuerpoClave(claveNueva), admin, 204); respuesta.Body.Len() != 0 {
+	if respuesta := llamada("PUT", rutaClave, cuerpoClave(claveNueva), bootstrap, 204); respuesta.Body.Len() != 0 {
 		t.Fatal("El cambio de contraseña devolvió contenido")
 	}
 	llamada("GET", "/api/auth/session", "", operador, 401)
@@ -432,10 +453,22 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	llamada("GET", "/api/auth/session", "", operador, 200)
 	comprobarPerfiles(llamada("GET", rutaOperador, "", admin, 200), perfilesOperador, plantasOperador, false, true)
 	var detalleClave sql.NullString
-	if err := db.QueryRow("SELECT detalle FROM auditoria_aridos WHERE entidad='usuario' AND entidad_id=? AND accion='cambiar_clave'", idCuenta("planta@example.test")).Scan(&detalleClave); err != nil {
+	var actorClave sql.NullInt64
+	var origenClave string
+	if err := db.QueryRow("SELECT detalle,usuario_id,origen FROM auditoria_aridos WHERE entidad='usuario' AND entidad_id=? AND accion='cambiar_clave'", idCuenta("planta@example.test")).Scan(&detalleClave, &actorClave, &origenClave); err != nil {
 		t.Fatalf("El cambio de contraseña no quedó auditado: %v", err)
 	}
-	if detalleClave.Valid {
-		t.Fatal("La auditoría guardó información de la contraseña")
+	if detalleClave.Valid || actorClave.Valid || origenClave != "sistema" {
+		t.Fatal("El cambio del administrador configurado debe quedar auditado como sistema, sin datos de contraseña")
+	}
+
+	operadorConCliente := fmt.Sprintf(`{"perfiles":["cliente","operador_chancadora","mop"],"plantas":[%d,%d]}`, planta, segundaPlanta)
+	perfilesMixtos := []string{"cliente", "mop", "operador_chancadora"}
+	comprobarPerfiles(llamada("PUT", rutaOperador, operadorConCliente, bootstrap, 200), perfilesMixtos, plantasOperador, true, true)
+	comprobarPerfiles(llamada("PUT", rutaOperador, cambioOperador, admin, 200), perfilesOperador, plantasOperador, true, true)
+	comprobarPerfiles(llamada("PUT", rutaOperador, operadorConCliente, admin, 200), perfilesMixtos, plantasOperador, true, true)
+	var fichas int
+	if err := db.QueryRow("SELECT COUNT(*) FROM usuarios_solicitantes WHERE usuario_id=?", idCuenta("planta@example.test")).Scan(&fichas); err != nil || fichas != 1 {
+		t.Fatalf("El perfil Cliente debe vincular una sola ficha: %d (%v)", fichas, err)
 	}
 }

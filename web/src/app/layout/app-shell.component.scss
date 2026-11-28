@@ -135,6 +135,7 @@
 .usuario__datos strong, .usuario__datos small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .usuario__datos strong { font-size: 12px; }
 .usuario__datos small { margin-top: 2px; color: var(--texto-suave); font-size: 11px; }
+.usuario__datos .usuario__perfiles { white-space: normal; overflow-wrap: anywhere; }
 
 .boton-icono {
   display: grid;

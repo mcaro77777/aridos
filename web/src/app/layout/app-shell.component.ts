@@ -18,12 +18,18 @@ import { IconoComponent } from '../shared/icono.component';
           <button #cierreMenu class="boton-icono lateral__cerrar" type="button" (click)="cerrarMenu(true)" aria-label="Cerrar navegación"><app-icono nombre="cerrar" /></button>
         </div>
         <nav class="navegacion" aria-label="Navegación principal">
-          @if (auth.esCliente()) {
+          @if (enPortal) {
             <a routerLink="/portal/cuenta" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Mi portal</span></a>
+            @if (modulos().length) {
+              <a routerLink="/acceso" (click)="cerrarMenu()"><app-icono nombre="catalogos" /><span>Ir a mis módulos</span></a>
+            }
           } @else {
             <span class="navegacion__etiqueta">Módulos</span>
             @for (item of modulos(); track item.ruta) {
               <a [routerLink]="['/', item.ruta]" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono [nombre]="iconosModulos[item.ruta] ?? 'catalogos'" /><span>{{ item.nombre }}</span></a>
+            }
+            @if (auth.tienePerfilCliente()) {
+              <a routerLink="/portal/cuenta" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Ir a mi portal</span></a>
             }
           }
           @if (historico()) {
@@ -38,7 +44,10 @@ import { IconoComponent } from '../shared/icono.component';
         </nav>
         <div class="usuario">
           <span class="usuario__avatar" aria-hidden="true">{{ inicialUsuario() }}</span>
-          <span class="usuario__datos"><strong>{{ auth.sesion()?.nombre || auth.sesion()?.usuario || 'Usuario' }}</strong><small>Sesión activa</small></span>
+          <span class="usuario__datos">
+            <strong>{{ auth.sesion()?.nombre || auth.sesion()?.usuario || 'Usuario' }}</strong>
+            <small class="usuario__perfiles">{{ perfilesSesion() ? 'Perfiles: ' + perfilesSesion() : 'Sesión activa' }}</small>
+          </span>
           <button class="boton-icono" type="button" (click)="salir()" aria-label="Cerrar sesión" title="Cerrar sesión"><app-icono nombre="salir" /></button>
         </div>
       </aside>
@@ -46,7 +55,7 @@ import { IconoComponent } from '../shared/icono.component';
       <div class="espacio" [attr.inert]="menuAbierto() ? '' : null">
         <header class="barra-superior barra-movil">
           <button #aperturaMenu class="boton-icono barra-superior__menu" type="button" (click)="abrirMenu()" aria-label="Abrir navegación" [attr.aria-expanded]="menuAbierto()" aria-controls="menu-principal"><app-icono nombre="menu" /></button>
-          <a [routerLink]="inicio()" class="barra-superior__area">{{ nombreArea() }}</a>
+          <a [routerLink]="inicio()" class="barra-superior__area">{{ nombreArea }}</a>
           <span class="usuario__avatar barra-superior__avatar" aria-hidden="true">{{ inicialUsuario() }}</span>
         </header>
         <main #contenido id="contenido" class="contenido" tabindex="-1"><router-outlet /></main>
@@ -60,7 +69,9 @@ export class AppShellComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
-  private readonly modulo = inject(ActivatedRoute).snapshot.data['modulo'] as ModuloPersonal | undefined;
+  private readonly datosRuta = inject(ActivatedRoute).snapshot.data;
+  private readonly modulo = this.datosRuta['modulo'] as ModuloPersonal | undefined;
+  readonly enPortal = this.datosRuta['portalCliente'] === true;
   private readonly aperturaMenu = viewChild<ElementRef<HTMLButtonElement>>('aperturaMenu');
   private readonly cierreMenu = viewChild<ElementRef<HTMLButtonElement>>('cierreMenu');
   private readonly contenido = viewChild<ElementRef<HTMLElement>>('contenido');
@@ -69,14 +80,21 @@ export class AppShellComponent {
     atencion: 'solicitudes', tesoreria: 'cheque', chancadora: 'camion', mop: 'inicio', administracion: 'catalogos',
   };
   readonly modulos = computed(() => modulosDisponibles(this.auth.sesion()?.roles ?? []));
-  readonly nombreArea = computed(() => this.modulo?.nombre ?? (this.auth.esCliente() ? 'Portal de clientes' : 'Gestión de áridos'));
+  readonly nombreArea = this.modulo?.nombre ?? (this.enPortal ? 'Portal de clientes' : 'Gestión de áridos');
+  readonly perfilesSesion = computed(() => {
+    const etiquetas: Record<string, string> = {
+      administrador: 'Administrador', cliente: 'Cliente', atencion_municipal: 'Atención municipal',
+      tesoreria: 'Tesorería', operador_chancadora: 'Operador de chancadora', mop: 'MOP',
+    };
+    return (this.auth.sesion()?.roles ?? []).map((rol) => etiquetas[rol] ?? rol).join(', ');
+  });
   readonly historico = computed(() => {
     const roles = this.auth.sesion()?.roles ?? [];
     const rolModulo = this.modulo?.rol;
-    return (!rolModulo || rolModulo === 'mop' || rolModulo === 'administrador')
+    return !this.enPortal && (!rolModulo || rolModulo === 'mop' || rolModulo === 'administrador')
       && (roles.includes('administrador') || roles.includes('mop'));
   });
-  readonly catalogos = computed(() => (!this.modulo || this.modulo.rol === 'administrador')
+  readonly catalogos = computed(() => !this.enPortal && (!this.modulo || this.modulo.rol === 'administrador')
     && this.auth.sesion()?.roles.includes('administrador') === true);
 
   constructor() {
@@ -87,7 +105,7 @@ export class AppShellComponent {
   }
 
   inicio(): string {
-    if (this.auth.esCliente()) return '/portal/cuenta';
+    if (this.enPortal) return '/portal/cuenta';
     return this.modulo ? '/' + this.modulo.ruta : '/acceso';
   }
   inicialUsuario(): string { return (this.auth.sesion()?.nombre || this.auth.sesion()?.usuario || 'U').trim().charAt(0).toUpperCase(); }
@@ -107,7 +125,7 @@ export class AppShellComponent {
   }
 
   salir(): void {
-    const entrada = this.auth.esCliente() ? '/portal' : this.inicio();
+    const entrada = this.enPortal ? '/portal' : this.inicio();
     this.auth.salir().subscribe(() => void this.router.navigateByUrl(entrada, { onSameUrlNavigation: 'reload', replaceUrl: true }));
   }
 }

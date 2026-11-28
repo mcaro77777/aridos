@@ -101,7 +101,7 @@ export const secciones: Seccion[] = [
       ['id', 'Rendición', 'rendiciones', true], ['tipo', 'Resultado', 'revisada|observada', true], ['nota', 'Observación', 'text'],
     ] },
   ] },
-  { clave: 'usuarios', titulo: 'Usuarios y roles', ayuda: 'Consulta los perfiles de cada cuenta y cámbialos desde su fila.', roles: [], acciones: [
+  { clave: 'usuarios', titulo: 'Usuarios y roles', ayuda: 'Consulta, agrega o quita perfiles desde la fila de cada cuenta.', roles: [], acciones: [
     { clave: 'usuario', titulo: 'Crear cuenta', roles: [], campos: [
       ['nombre', 'Nombre', 'text', true], ['correo', 'Correo', 'email', true], ['clave', 'Contraseña inicial de 12 caracteres o más', 'password', true],
       ['rol', 'Perfil', 'roles', true], ['planta', 'Planta asignada', 'plantas', true],

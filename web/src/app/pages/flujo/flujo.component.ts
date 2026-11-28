@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -6,6 +6,7 @@ import { debounceTime, finalize, Subject, Subscription, switchMap } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
+import { ErrorApi } from '../../core/modelos';
 import { ModuloPersonal } from '../../core/modulos';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
@@ -38,13 +39,13 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           <h1>{{ tituloSeccion(pantalla) }}</h1>
           <p>{{ descripcionSeccion(pantalla) }}</p>
         </div>
-        @if (accionesVisibles().length || (cliente() && pantalla.clave !== 'pedidos')) {
+        @if (accionesVisibles().length || (enPortal && pantalla.clave !== 'pedidos')) {
           <div class="acciones acciones-pagina">
-            @if (cliente() && pantalla.clave !== 'pedidos') {
+            @if (enPortal && pantalla.clave !== 'pedidos') {
               <button class="boton" type="button" (click)="nuevaSolicitud()" [disabled]="guardando()"><app-icono nombre="mas" /> Nueva solicitud</button>
             }
             @for (accion of accionesVisibles(); track accion.clave; let primera = $first) {
-              <button class="boton" [class.boton--secundario]="!primera || (cliente() && pantalla.clave !== 'pedidos')" type="button"
+              <button class="boton" [class.boton--secundario]="!primera || (enPortal && pantalla.clave !== 'pedidos')" type="button"
                 (click)="preparar(accion)" [disabled]="guardando()">
                 @if (accion.clave === 'pedido') { <app-icono nombre="mas" /> }
                 {{ accion.titulo }}
@@ -68,6 +69,12 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
         </label>
       </nav>
       @if (error() && !edicionCuenta() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
+      @if (accionActual()?.clave === 'usuario' && cuentaExistente(); as existente) {
+        <div class="alerta alerta--info">
+          <p role="status">Ese correo ya tiene una cuenta. Puedes agregarle perfiles desde su ficha.</p>
+          <button class="boton boton--secundario" type="button" (click)="mostrarCuentaExistente(existente)">Editar perfiles de esa cuenta</button>
+        </div>
+      }
       @if (aviso()) { <p class="alerta alerta--exito" #mensajeExito tabindex="-1" role="status">{{ aviso() }}</p> }
       @if (edicionCuenta(); as edicion) {
         <app-acceso-cuenta [cuenta]="edicion.cuenta" [operacion]="edicion.operacion" [cuentaPropia]="cuentaPropia()"
@@ -294,11 +301,11 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                       <td role="cell" class="celda-acciones">
                         <div class="acciones acciones-cuenta">
                           <button class="boton boton--secundario boton-cuenta" type="button" [disabled]="guardando()"
-                            [attr.aria-label]="'Cambiar perfil de ' + fila['nombre']"
+                            [attr.aria-label]="'Editar perfiles de ' + fila['nombre']"
                             [attr.aria-expanded]="edicionCuenta()?.cuenta.id === fila['id'] && edicionCuenta()?.operacion === 'perfiles'"
                             [attr.aria-controls]="edicionCuenta()?.cuenta.id === fila['id'] && edicionCuenta()?.operacion === 'perfiles' ? 'editor-acceso-cuenta' : null"
                             (click)="abrirEditorCuenta(fila, 'perfiles', $event.currentTarget)">
-                            <app-icono nombre="editar" /> Cambiar perfil
+                            <app-icono nombre="editar" /> Editar perfiles
                           </button>
                           <button class="boton boton--secundario boton-cuenta" type="button" [disabled]="guardando()"
                             [attr.aria-label]="'Cambiar contraseña de ' + fila['nombre']"
@@ -333,7 +340,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
             @if (seccion() === 'pagos') {
               <ul>
                 @for (archivo of ficha.datos.filas; track archivo['id']) {
-                  <li><a [href]="'/api/flujo/archivo/' + archivo['id']">{{ archivo['nombre_archivo'] }}</a></li>
+                  <li><a [href]="apiFlujo + 'archivo/' + archivo['id']">{{ archivo['nombre_archivo'] }}</a></li>
                 }
               </ul>
               @if (ficha.datos.permiteCarga && ficha.pagoPendiente && puede(['cliente', 'tesoreria'])) {
@@ -376,12 +383,11 @@ export class FlujoComponent {
   private origenDetalle?: HTMLElement;
   private origenEditorCuenta?: HTMLElement;
   readonly modulo = (this.ruta.snapshot.data['modulo'] ?? this.ruta.parent?.snapshot.data['modulo']) as ModuloPersonal | undefined;
-  readonly cliente = this.auth.esCliente;
+  readonly enPortal = this.ruta.parent?.snapshot.data['portalCliente'] === true;
+  readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
   readonly disponibles = computed(() => {
-    if (!this.modulo) return secciones.filter((s) => s.clave === 'historico-cliente'
-      ? this.auth.esCliente()
-      : this.puede(s.roles));
+    if (!this.modulo) return secciones.filter((s) => this.puede(s.roles));
     const { rol, seccionInicial } = this.modulo;
     const permitidas = secciones.filter((s) => rol === 'administrador' ? s.roles.length === 0 : s.roles.includes(rol));
     const inicial = permitidas.find((s) => s.clave === seccionInicial);
@@ -400,6 +406,7 @@ export class FlujoComponent {
     const cuenta = this.edicionCuenta()?.cuenta;
     return !!cuenta && cuenta.correo.toLowerCase() === this.auth.sesion()?.usuario.toLowerCase();
   });
+  readonly cuentaExistente = signal<CuentaAcceso | null>(null);
   readonly error = signal('');
   readonly aviso = signal('');
   readonly guardando = signal(false);
@@ -442,6 +449,7 @@ export class FlujoComponent {
   }
 
   puede(roles: string[]): boolean {
+    if (this.enPortal) return this.auth.tienePerfilCliente() && roles.includes('cliente');
     const propios = this.auth.sesion()?.roles ?? [];
     const admin = propios.includes('administrador');
     if (!this.modulo) return admin || roles.some((rol) => propios.includes(rol));
@@ -475,11 +483,11 @@ export class FlujoComponent {
   }
 
   tituloSeccion(seccion: Seccion): string {
-    return (this.cliente() && seccionesCliente[seccion.clave]?.titulo) || seccion.titulo;
+    return (this.enPortal && seccionesCliente[seccion.clave]?.titulo) || seccion.titulo;
   }
 
   descripcionSeccion(seccion: Seccion): string {
-    return (this.cliente() && seccionesCliente[seccion.clave]?.ayuda) || seccion.ayuda;
+    return (this.enPortal && seccionesCliente[seccion.clave]?.ayuda) || seccion.ayuda;
   }
 
   estadoVacio(clave: string): { titulo: string; detalle: string; icono: string } {
@@ -493,7 +501,7 @@ export class FlujoComponent {
     if (this.filtraPendientes(clave) && this.soloPendientes) {
       return { titulo: 'No hay pendientes para mostrar', detalle: 'Desmarca Solo pendientes para ver también los registros que ya revisaste.', icono: 'cheque' };
     }
-    const presentacion = this.cliente() ? seccionesCliente[clave] : undefined;
+    const presentacion = this.enPortal ? seccionesCliente[clave] : undefined;
     return presentacion
       ? { titulo: presentacion.vacio, detalle: presentacion.detalle, icono: presentacion.icono }
       : { titulo: 'Aún no hay registros', detalle: 'Los datos de esta sección aparecerán aquí cuando estén disponibles.', icono: 'solicitudes' };
@@ -543,7 +551,7 @@ export class FlujoComponent {
     this.errorCarga.set(false);
     this.cargando.set(true);
     this.peticionDatos?.unsubscribe();
-    this.peticionDatos = this.http.get<Datos>('/api/flujo/' + seccion, { params: this.filtros() }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+    this.peticionDatos = this.http.get<Datos>(this.apiFlujo + seccion, { params: this.filtros() }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (d) => { if (seccion === this.seccion()) { this.datos.set(d); this.cargando.set(false); } },
       error: (err) => {
         if (seccion !== this.seccion()) return;
@@ -583,7 +591,7 @@ export class FlujoComponent {
   }
 
   enlaceCsv(): string {
-    return '/api/flujo/' + this.seccion() + '?' + this.filtros().set('formato','csv').toString();
+    return this.apiFlujo + this.seccion() + '?' + this.filtros().set('formato','csv').toString();
   }
 
   tieneDetalle(clave: string): boolean {
@@ -593,7 +601,7 @@ export class FlujoComponent {
   verDetalle(fila: Fila, origen?: EventTarget | null): void {
     const seccion = this.seccion();
     const recursos: Record<string,string> = { pedidos:'pedido-lineas', cotizaciones:'cotizacion-lineas', ordenes:'orden-materiales', pagos:'comprobantes' };
-    this.http.get<Datos>('/api/flujo/' + recursos[seccion] + '/' + fila['id']).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+    this.http.get<Datos>(this.apiFlujo + recursos[seccion] + '/' + fila['id']).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (datos) => {
         if (seccion === this.seccion()) {
           if (origen instanceof HTMLElement) this.origenDetalle = origen;
@@ -630,7 +638,7 @@ export class FlujoComponent {
     const archivo = (evento.target as HTMLInputElement).files?.[0];
     if (!archivo) return;
     this.guardando.set(true);
-    this.http.post('/api/flujo/comprobantes/' + id, archivo).pipe(finalize(() => this.guardando.set(false))).subscribe({
+    this.http.post(this.apiFlujo + 'comprobantes/' + id, archivo).pipe(finalize(() => this.guardando.set(false))).subscribe({
       next: () => {
         const fila = this.datos().filas.find((f) => Number(f['id']) === id);
         if (fila) this.verDetalle(fila);
@@ -644,6 +652,7 @@ export class FlujoComponent {
 
   preparar(accion: Accion, pedidoCotizar: number | null = null): void {
     if (this.guardando()) return;
+    this.cuentaExistente.set(null);
     this.cerrarEditorCuenta(false);
     this.peticionClientes?.unsubscribe();
     this.opciones.update(({ clientes, ...resto }) => resto);
@@ -688,10 +697,16 @@ export class FlujoComponent {
     }
     this.origenEditorCuenta = origen instanceof HTMLElement ? origen : undefined;
     this.accionActual.set(null);
+    this.valores = {};
+    this.cuentaExistente.set(null);
     this.error.set('');
     this.aviso.set('');
     this.edicionCuenta.set({ cuenta, operacion });
     afterNextRender(() => this.editorCuenta()?.enfocar(), { injector: this.inyector });
+  }
+
+  mostrarCuentaExistente(cuenta: CuentaAcceso): void {
+    this.abrirEditorCuenta({ id: cuenta.id, nombre: cuenta.nombre, correo: cuenta.correo }, 'perfiles', null);
   }
 
   cerrarEditorCuenta(restaurarFoco = true): void {
@@ -778,7 +793,7 @@ export class FlujoComponent {
   textoGuardar(accion: Accion): string {
     const etiquetas: Record<string, string> = {
       pedido: 'Enviar solicitud', cliente: 'Guardar cliente', 'editar-cliente': 'Guardar cambios',
-      'habilitar-portal': 'Habilitar acceso', 'vincular-historial': 'Vincular historial',
+      'habilitar-portal': 'Habilitar acceso', 'vincular-historial': 'Vincular historial', usuario: 'Crear cuenta',
     };
     return etiquetas[accion.clave] ?? 'Continuar';
   }
@@ -787,7 +802,7 @@ export class FlujoComponent {
     const esCliente = recurso === 'clientes';
     const params = esCliente ? new HttpParams().set('buscar', this.busquedaCliente.trim()) : new HttpParams();
     if (esCliente) this.peticionClientes?.unsubscribe();
-    const peticion = this.http.get<Datos>('/api/flujo/' + recurso, { params }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+    const peticion = this.http.get<Datos>(this.apiFlujo + recurso, { params }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (d) => this.opciones.update((actuales) => {
         const seleccionado = esCliente ? actuales[recurso]?.find((f) => Number(f['id']) === this.valores['cliente']) : undefined;
         const filas = seleccionado && !d.filas.some((f) => Number(f['id']) === Number(seleccionado['id']))
@@ -852,6 +867,7 @@ export class FlujoComponent {
   guardar(): void {
     const accion = this.accionActual();
     if (!accion || !this.puedeGuardar(accion)) return;
+    this.cuentaExistente.set(null);
     this.error.set('');
     this.aviso.set('');
     const payload: Record<string, unknown> = {};
@@ -879,7 +895,7 @@ export class FlujoComponent {
     if (accion.lineas) payload['lineas'] = this.lineas;
     if (accion.lineas === 'comision') payload['ids'] = this.lineas.map((l) => l.material);
     const flow = accion.clave === 'flow';
-    const ruta = '/api/flujo/' + accion.clave + (flow ? '/' + Number(payload['id']) : '');
+    const ruta = this.apiFlujo + accion.clave + (flow ? '/' + Number(payload['id']) : '');
     const enviar = () => accion.clave === 'editar-cliente'
       ? this.http.patch<{ url?: string }>('/api/solicitantes/' + payload['id'], { nombre: String(payload['nombre']).trim(), tipo: payload['tipo'] })
       : this.http.post<{ url?: string }>(ruta, flow ? {} : payload);
@@ -914,7 +930,17 @@ export class FlujoComponent {
         if (accion.clave === 'cliente' || accion.clave === 'editar-cliente') this.filtroClientes = String(payload['nombre']).trim();
         this.cargar();
       },
-      error: (err) => this.error.set(mensajeError(err, 'La operación no se pudo guardar.')),
+      error: (err: unknown) => {
+        const api = err instanceof HttpErrorResponse ? (err.error as ErrorApi | null)?.error : null;
+        if (accion.clave === 'usuario' && api && typeof api === 'object' && api.codigo === 'correo_existente') {
+          const cuenta = api.detalles as Partial<CuentaAcceso> | null | undefined;
+          if (cuenta?.id && typeof cuenta.nombre === 'string' && typeof cuenta.correo === 'string') {
+            this.cuentaExistente.set({ id: cuenta.id, nombre: cuenta.nombre, correo: cuenta.correo });
+            return;
+          }
+        }
+        this.error.set(mensajeError(err, 'La operación no se pudo guardar.'));
+      },
     });
   }
 

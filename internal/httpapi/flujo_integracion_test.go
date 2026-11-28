@@ -85,6 +85,10 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	if err = db.QueryRow("SELECT id FROM materiales WHERE codigo='arena'").Scan(&material); err != nil {
 		t.Fatal(err)
 	}
+	if _, err = db.Exec("UPDATE materiales SET precio_unitario_actual_clp=NULL WHERE id=?", material); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec("UPDATE materiales SET precio_unitario_actual_clp=NULL,activo=1 WHERE id=?", material)
 
 	const clave = "Clave exclusiva QA!"
 	bootstrap := iniciar("admin-qa", "clave-local-qa")
@@ -125,7 +129,8 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	}
 	llamada("POST", "/api/flujo/pedido", fmt.Sprintf(`{"cliente":%d,"lineas":[{"material":%d,"cantidad":12}]}`, otro, material), cliente, 403)
 	pedidoSinFicha := fmt.Sprintf(`{"lineas":[{"material":%d,"cantidad":12}]}`, material)
-	pedido := accion(cliente, "pedido", pedidoSinFicha)
+	const notaSolicitante = "Indicación del cliente QA"
+	pedido := accion(cliente, "pedido", fmt.Sprintf(`{"nota":%q,"lineas":[{"material":%d,"cantidad":12}]}`, notaSolicitante, material))
 	if pedidos := llamada("GET", "/api/flujo/pedidos?pendientes=1", "", muni, 200); !strings.Contains(pedidos.Body.String(), `"estado":"recibido"`) {
 		t.Fatalf("La solicitud nueva no aparece entre las pendientes: %s", pedidos.Body.String())
 	}
@@ -140,7 +145,81 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatal("Se filtró un pedido de otro cliente")
 	}
 	llamada("GET", "/api/solicitantes", "", cliente, 403)
-	cotizacion := accion(muni, "cotizar", fmt.Sprintf("{\"id\":%d,\"hasta\":\"2099-01-01\",\"lineas\":[{\"material\":%d,\"cantidad\":12,\"precio\":10000}]}", pedido, material))
+	rutaPropuesta := fmt.Sprintf("/api/flujo/cotizacion-propuesta/%d", pedido)
+	llamada("GET", rutaPropuesta, "", nil, 401)
+	llamada("GET", rutaPropuesta, "", cliente, 403)
+	llamada("GET", rutaPropuesta, "", teso, 403)
+	llamada("GET", "/api/flujo/cotizacion-propuesta/9223372036854775807", "", muni, 404)
+	leerPropuesta := func(cookie *http.Cookie) propuestaCotizacion {
+		t.Helper()
+		respuesta := llamada("GET", rutaPropuesta, "", cookie, 200)
+		var propuesta propuestaCotizacion
+		if err := json.Unmarshal(respuesta.Body.Bytes(), &propuesta); err != nil {
+			t.Fatal(err)
+		}
+		if len(propuesta.Lineas) != 1 {
+			t.Fatalf("Materiales de propuesta incorrectos: %s", respuesta.Body.String())
+		}
+		return propuesta
+	}
+	sinTarifa := leerPropuesta(muni)
+	if !sinTarifa.Lineas[0].MaterialActivo || sinTarifa.Lineas[0].Precio != nil {
+		t.Fatal("Una tarifa sin configurar debe quedar vacía")
+	}
+	if _, err = db.Exec("UPDATE materiales SET precio_unitario_actual_clp=9800,activo=0 WHERE id=?", material); err != nil {
+		t.Fatal(err)
+	}
+	if inactiva := leerPropuesta(muni); inactiva.Lineas[0].MaterialActivo || inactiva.Lineas[0].Precio != nil {
+		t.Fatal("Un material inactivo debe quedar identificado y sin precio sugerido")
+	}
+	if _, err = db.Exec("UPDATE materiales SET activo=1 WHERE id=?", material); err != nil {
+		t.Fatal(err)
+	}
+	vigenciaAntes := time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly)
+	propuesta := leerPropuesta(admin)
+	vigenciaDespues := time.Now().UTC().AddDate(0, 0, 7).Format(time.DateOnly)
+	linea := propuesta.Lineas[0]
+	if propuesta.PedidoID != pedido || propuesta.Cliente != "Cliente aislado de pruebas" ||
+		propuesta.Observaciones != notaSolicitante || !propuesta.AccesoPortal ||
+		(propuesta.Hasta != vigenciaAntes && propuesta.Hasta != vigenciaDespues) ||
+		linea.MaterialID != material || linea.Material == "" || linea.CantidadM3 != 12 || !linea.MaterialActivo || linea.Precio == nil || *linea.Precio != 9800 {
+		t.Fatalf("Propuesta incorrecta: %+v, material: %+v", propuesta, linea)
+	}
+	if previo := llamada("GET", "/api/flujo/cotizaciones", "", cliente, 200); !strings.Contains(previo.Body.String(), `"filas":[]`) {
+		t.Fatalf("Preparar una propuesta no debe publicar una cotización: %s", previo.Body.String())
+	}
+	const notaCotizacion = "Condiciones revisadas QA"
+	armarCotizacion := func(hasta string) string {
+		return fmt.Sprintf(`{"id":%d,"hasta":%q,"nota":%q,"lineas":[{"material":%d,"cantidad":12,"precio":10000}]}`, pedido, hasta, notaCotizacion, material)
+	}
+	llamada("POST", "/api/flujo/cotizar", armarCotizacion("2000-01-01"), muni, 409)
+	cuerpoCotizacion := armarCotizacion(propuesta.Hasta)
+	cotizacion := accion(muni, "cotizar", cuerpoCotizacion)
+	llamada("POST", "/api/flujo/cotizar", cuerpoCotizacion, admin, 409)
+	llamada("GET", rutaPropuesta, "", muni, 409)
+	publicada := llamada("GET", "/api/flujo/cotizaciones", "", cliente, 200)
+	var publicadas struct {
+		Filas []struct {
+			ID            int64
+			Estado        string
+			Observaciones string
+			Monto         json.Number `json:"monto_clp"`
+		}
+	}
+	if err = json.Unmarshal(publicada.Body.Bytes(), &publicadas); err != nil || len(publicadas.Filas) != 1 ||
+		publicadas.Filas[0].ID != cotizacion || publicadas.Filas[0].Estado != "emitida" || publicadas.Filas[0].Observaciones != notaCotizacion || publicadas.Filas[0].Monto.String() != "120000" {
+		t.Fatalf("Cotización publicada incorrecta: %s (%v)", publicada.Body.String(), err)
+	}
+	detalle := llamada("GET", fmt.Sprintf("/api/flujo/cotizacion-lineas/%d", cotizacion), "", cliente, 200)
+	var detallePublicado struct {
+		Filas []struct{ Precio json.Number }
+	}
+	if err = json.Unmarshal(detalle.Body.Bytes(), &detallePublicado); err != nil || len(detallePublicado.Filas) != 1 || detallePublicado.Filas[0].Precio.String() != "10000" {
+		t.Fatalf("El precio editado no llegó al cliente: %s (%v)", detalle.Body.String(), err)
+	}
+	if ajena := llamada("GET", "/api/flujo/cotizaciones", "", tercero, 200); !strings.Contains(ajena.Body.String(), `"filas":[]`) {
+		t.Fatalf("Se filtró la cotización de otro cliente: %s", ajena.Body.String())
+	}
 	if pedidos := llamada("GET", "/api/flujo/pedidos?pendientes=1", "", muni, 200); !strings.Contains(pedidos.Body.String(), `"filas":[]`) {
 		t.Fatalf("La solicitud cotizada sigue entre las pendientes: %s", pedidos.Body.String())
 	}
@@ -223,4 +302,11 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("El alta directa recibió historial ajeno: %s", historico.Body.String())
 	}
 	accion(vecino, "pedido", pedidoSinFicha)
+	ventanilla := accion(muni, "cliente", `{"nombre":"Cliente de ventanilla QA"}`)
+	pedidoVentanilla := accion(muni, "pedido", fmt.Sprintf(`{"cliente":%d,"lineas":[{"material":%d,"cantidad":1}]}`, ventanilla, material))
+	respuestaVentanilla := llamada("GET", fmt.Sprintf("/api/flujo/cotizacion-propuesta/%d", pedidoVentanilla), "", muni, 200)
+	var propuestaVentanilla propuestaCotizacion
+	if err = json.Unmarshal(respuestaVentanilla.Body.Bytes(), &propuestaVentanilla); err != nil || propuestaVentanilla.AccesoPortal {
+		t.Fatalf("Una ficha de ventanilla sin cuenta no tiene acceso al portal: %s (%v)", respuestaVentanilla.Body.String(), err)
+	}
 }

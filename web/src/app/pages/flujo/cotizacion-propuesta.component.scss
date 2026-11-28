@@ -1,0 +1,65 @@
+:host { display: block; }
+
+.cotizacion { margin-bottom: 1rem; padding: 1.25rem; }
+.cotizacion:focus-within { border-color: var(--primario-borde); }
+.cotizacion h2 { margin-bottom: 1rem; scroll-margin-top: 6rem; }
+.cotizacion h3 { margin-block: 1.15rem .5rem; }
+.cotizacion__estado { margin-block: .75rem 0; }
+
+.cotizacion__aviso {
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-block: .75rem;
+}
+
+.cotizacion__aviso p { margin: 0; }
+.cotizacion__nota {
+  margin-top: .85rem;
+  padding: .75rem .9rem;
+  border-radius: var(--radio-control);
+  background: var(--superficie-2);
+  overflow-wrap: anywhere;
+}
+
+.cotizacion__nota p { margin: .25rem 0 0; white-space: pre-wrap; }
+.cotizacion__nota-cliente { margin-block: 1rem; }
+.cotizacion__nota-cliente textarea { min-height: 5rem; }
+
+.cotizacion__linea {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1.6fr) repeat(2, minmax(7rem, 1fr)) minmax(6rem, max-content) auto;
+  gap: .7rem;
+  margin-bottom: .55rem;
+  padding: .65rem 0;
+  border-bottom: 1px solid var(--borde-suave);
+}
+
+.cotizacion__importe { display: flex; flex-direction: column; gap: .35rem; text-align: right; }
+.cotizacion__importe strong { min-height: 42px; padding-top: .65rem; font-variant-numeric: tabular-nums; }
+.cotizacion__quitar { align-self: start; margin-top: 1.6rem; }
+.cotizacion__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .75rem .9rem;
+  border: 1px solid var(--primario-borde);
+  border-radius: var(--radio-control);
+  background: var(--primario-suave);
+}
+.cotizacion__total strong { color: var(--primario-oscuro); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.cotizacion__total + .alerta, .cotizacion__estado + .alerta, .cotizacion__acciones, .cotizacion__cancelar { margin-top: 1rem; }
+
+@media (max-width: 850px) {
+  .cotizacion__linea { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cotizacion__linea > :first-child { grid-column: 1 / -1; }
+  .cotizacion__importe { grid-column: 1; text-align: left; }
+  .cotizacion__importe strong { min-height: 0; padding-top: 0; }
+  .cotizacion__quitar { justify-self: end; margin-top: 0; }
+}
+
+@media (max-width: 450px) {
+  .cotizacion__acciones .boton { flex: 1 1 auto; }
+}

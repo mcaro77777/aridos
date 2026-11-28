@@ -86,6 +86,7 @@ func (s *Servidor) rutas() http.Handler {
 	mux.HandleFunc("POST /api/auth/registro/confirmar", s.confirmarRegistroPublico)
 	mux.Handle("GET /api/flujo/{recurso}", s.autenticar(http.HandlerFunc(s.listarFlujo)))
 	mux.Handle("GET /api/flujo/panel", s.autenticar(http.HandlerFunc(s.resumenFlujo)))
+	mux.Handle("GET /api/flujo/cotizacion-propuesta/{id}", s.autenticar(http.HandlerFunc(s.proponerCotizacionFlujo)))
 	mux.Handle("GET /api/flujo/{recurso}/{id}", s.autenticar(http.HandlerFunc(s.listarFlujo)))
 	mux.Handle("POST /api/flujo/{accion}", s.autenticar(http.HandlerFunc(s.ejecutarFlujo)))
 	mux.Handle("POST /api/flujo/flow/{id}", s.autenticar(http.HandlerFunc(s.iniciarFlow)))

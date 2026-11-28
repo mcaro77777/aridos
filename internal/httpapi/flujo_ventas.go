@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 )
+
+const precioMaximoCotizacion = 1_000_000_000
 
 func validarLineasFlujo(lineas []lineaFlujo, cotizacion bool) error {
 	if len(lineas) == 0 || len(lineas) > 100 {
@@ -13,7 +16,7 @@ func validarLineasFlujo(lineas []lineaFlujo, cotizacion bool) error {
 	}
 	vistos := make(map[int64]bool)
 	for _, l := range lineas {
-		if l.Material <= 0 || vistos[l.Material] || !cantidadValida(l.Cantidad) || (cotizacion && (l.Precio <= 0 || l.Precio > 1000000000)) {
+		if l.Material <= 0 || vistos[l.Material] || !cantidadValida(l.Cantidad) || (cotizacion && (l.Precio <= 0 || l.Precio > precioMaximoCotizacion)) {
 			return conflicto("Revisa las cantidades, precios y materiales repetidos")
 		}
 		vistos[l.Material] = true
@@ -84,6 +87,9 @@ func cotizarFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (an
 	}
 	if !fechaValida(e.Hasta) {
 		return nil, conflicto("Indica la fecha de vigencia")
+	}
+	if e.Hasta < time.Now().UTC().Format(time.DateOnly) {
+		return nil, conflicto("La vigencia no puede terminar antes de hoy")
 	}
 	if err := cambioRequerido(tx.ExecContext(ctx, "UPDATE pedidos_aridos SET estado='cotizado' WHERE id=? AND estado IN ('recibido','en_revision')", e.ID)); err != nil {
 		return nil, err

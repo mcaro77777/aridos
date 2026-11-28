@@ -86,6 +86,12 @@ El personal también puede entrar por `/acceso`. Una cuenta con un perfil de per
 
 Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, monta almacenamiento persistente de escritura para el usuario del contenedor, por ejemplo en `/app/documentos-privados`, y usa esa ruta en la variable. Mantén ese directorio fuera de `ClientApp`. Los comprobantes se adjuntan desde el detalle de un pago bancario en revisión.
 
+### Preparar y enviar una cotización
+
+En **Atención municipal → Solicitudes**, usa **Preparar cotización** en la fila pendiente. La propuesta trae los materiales, las cantidades y los precios vigentes del catálogo. La fecha de vigencia sugerida es de siete días corridos y se puede editar junto con los materiales, cantidades y precios. Si falta una tarifa, indícala en la propuesta o actualízala en **Administración → Catálogos → Materiales**.
+
+Al pulsar **Enviar al cliente**, se valida el stock y la cotización aparece en **Cotizaciones** del portal. Si el solicitante se atiende en ventanilla y aún no tiene acceso al portal, usa **Emitir cotización** y abre su detalle en **Cotizaciones** para imprimirla.
+
 ### Registro de clientes
 
 Los clientes empiezan en `/portal` y revisan sus solicitudes, pagos y retiros en `/portal/cuenta` tras iniciar sesión.

@@ -9,6 +9,7 @@ import { mensajeError } from '../../core/errores';
 import { ModuloPersonal } from '../../core/modulos';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, Seccion, secciones, tiposCliente } from './flujo-menus';
 
 type Valor = string | number | boolean | null;
@@ -27,7 +28,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
 
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, EstadoVacioComponent, IconoComponent],
+  imports: [FormsModule, EstadoVacioComponent, IconoComponent, CotizacionPropuestaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
@@ -65,9 +66,13 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           </select>
         </label>
       </nav>
-      @if (error() && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
+      @if (error() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
-      @if (accionActual(); as accion) {
+      @if (accionActual()?.clave === 'cotizar') {
+        <app-cotizacion-propuesta [pedidoInicial]="pedidoCotizar()" [guardando]="guardando()" [errorEnvio]="error()"
+          (enviar)="enviarCotizacion($event)" (cancelar)="accionActual.set(null)" (preparado)="error.set('')" />
+      }
+      @if (accionActual()?.clave !== 'cotizar' ? accionActual() : null; as accion) {
         <form class="tarjeta formulario-flujo" (ngSubmit)="guardar()" aria-labelledby="titulo-operacion">
           <h2 id="titulo-operacion" #tituloOperacion tabindex="-1">{{ accion.titulo }}</h2>
           @if (clienteGestion; as ficha) {
@@ -102,7 +107,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                     }
                   </select>
                 } @else if (esOpcion(campo[2])) {
-                  <select [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]" (ngModelChange)="cambioCampo(campo, $event)">
+                  <select [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]">
                     <option [ngValue]="null">Selecciona</option>
                     @for (opcion of opcionesCampo(campo, accion); track opcion.id) {
                       <option [ngValue]="opcion.id">{{ opcion.nombre }}</option>
@@ -146,7 +151,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
             @for (linea of lineas; track $index; let i = $index) {
               <div class="linea-flujo">
                 <label class="campo"><span class="campo__etiqueta">{{ modo === 'comision' ? 'Pago confirmado' : 'Material' }}</span>
-                  <select [name]="'material'+i" [(ngModel)]="linea.material" (ngModelChange)="elegirMaterial(linea, modo)" required>
+                  <select [name]="'material'+i" [(ngModel)]="linea.material" required>
                     <option [ngValue]="0">Selecciona</option>
                     @for (item of opcionesLinea(modo); track item.id) {
                       <option [ngValue]="item.id">{{ item.nombre }}</option>
@@ -158,8 +163,8 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                     <input type="number" [min]="modo === 'stock' ? null : 0.001" step="0.001" [name]="'cantidad'+i" [(ngModel)]="linea.cantidad" required>
                   </label>
                 }
-                @if (modo === 'precio' || modo === 'comision') {
-                  <label class="campo"><span class="campo__etiqueta">{{ modo === 'comision' ? 'Comisión en pesos' : 'Precio por m³ en pesos' }}</span>
+                @if (modo === 'comision') {
+                  <label class="campo"><span class="campo__etiqueta">Comisión en pesos</span>
                     <input type="number" min="0" [name]="'precio'+i" [(ngModel)]="linea.precio" required>
                   </label>
                 }
@@ -249,7 +254,18 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                         }
                       </td>
                     }
-                    @if (tieneDetalle(pantalla.clave)) { <td role="cell" class="celda-acciones"><button class="boton boton--texto" type="button" (click)="verDetalle(fila, $event.currentTarget)">Ver detalle</button></td> }
+                    @if (tieneDetalle(pantalla.clave)) {
+                      <td role="cell" class="celda-acciones">
+                        <div class="acciones">
+                          @if (accionCotizar(); as cotizar) {
+                            @if (fila['estado'] === 'recibido' || fila['estado'] === 'en_revision') {
+                              <button class="boton boton--texto" type="button" (click)="preparar(cotizar, idSolicitud(fila))" [disabled]="guardando()">Preparar cotización</button>
+                            }
+                          }
+                          <button class="boton boton--texto" type="button" (click)="verDetalle(fila, $event.currentTarget)">Ver detalle</button>
+                        </div>
+                      </td>
+                    }
                     @if (pantalla.clave === 'clientes' && puede([])) {
                       <td role="cell" class="celda-acciones">
                         <div class="acciones acciones-cliente">
@@ -319,6 +335,7 @@ export class FlujoComponent {
   private readonly inyector = inject(Injector);
   private readonly tituloOperacion = viewChild<ElementRef<HTMLElement>>('tituloOperacion');
   private readonly tituloDetalle = viewChild<ElementRef<HTMLElement>>('tituloDetalle');
+  private readonly formularioCotizacion = viewChild(CotizacionPropuestaComponent);
   private readonly parametros = toSignal(this.ruta.queryParamMap, { initialValue: this.ruta.snapshot.queryParamMap });
   private readonly filtrarClientes = new Subject<void>();
   private readonly filtrarClientePedido = new Subject<void>();
@@ -340,6 +357,8 @@ export class FlujoComponent {
   readonly actual = computed(() => this.disponibles().find((s) => s.clave === this.seccion()));
   readonly accionesVisibles = computed(() => (this.actual()?.acciones ?? []).filter((accion) =>
     this.puede(accion.roles) && !this.accionesClienteFila.includes(accion.clave)));
+  readonly accionCotizar = computed(() => this.accionesVisibles().find((accion) => accion.clave === 'cotizar'));
+  readonly pedidoCotizar = signal<number | null>(null);
   readonly datos = signal<Datos>({ columnas: [], filas: [] });
   readonly detalle = signal<{ id: number; titulo: string; cliente: string; instrucciones: string; monto: Valor; datos: Datos; pagoPendiente: boolean; memo: string } | null>(null);
   readonly accionActual = signal<Accion | null>(null);
@@ -582,10 +601,13 @@ export class FlujoComponent {
     });
   }
 
-  preparar(accion: Accion): void {
+  idSolicitud(fila: Fila): number { return Number(fila['id']); }
+
+  preparar(accion: Accion, pedidoCotizar: number | null = null): void {
     if (this.guardando()) return;
     this.peticionClientes?.unsubscribe();
     this.opciones.update(({ clientes, ...resto }) => resto);
+    this.pedidoCotizar.set(pedidoCotizar);
     this.accionActual.set(accion);
     this.valores = {};
     this.clienteGestion = null;
@@ -606,7 +628,10 @@ export class FlujoComponent {
     }
     if (accion.clave === 'cliente') this.valores['tipo'] = 'persona';
     if (accion.lineas) this.cargarOpciones(accion.lineas === 'comision' ? 'pagos' : 'materiales');
-    afterNextRender(() => this.tituloOperacion()?.nativeElement.focus(), { injector: this.inyector });
+    afterNextRender(() => {
+      if (accion.clave === 'cotizar') this.formularioCotizacion()?.enfocar();
+      else this.tituloOperacion()?.nativeElement.focus();
+    }, { injector: this.inyector });
   }
 
   gestionarCliente(clave: string, ficha: Fila): void {
@@ -664,27 +689,6 @@ export class FlujoComponent {
     return etiquetas[accion.clave] ?? 'Continuar';
   }
 
-  cambioCampo(campo: Campo, id: unknown): void {
-    if (campo[0] !== 'id' || !Number(id) || this.accionActual()?.clave !== 'cotizar') return;
-    this.http.get<Datos>('/api/flujo/pedido-lineas/' + Number(id)).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
-      next: (datos) => {
-        if (this.accionActual()?.clave !== 'cotizar' || this.valores['id'] !== id) return;
-        this.lineas = datos.filas.map((f) => {
-          const linea = { material: Number(f['material_id']), cantidad: Number(f['cantidad_m3']), precio: 0 };
-          this.elegirMaterial(linea, 'precio');
-          return linea;
-        });
-      },
-      error: (err) => this.error.set(mensajeError(err, 'No se pudieron cargar los materiales solicitados.')),
-    });
-  }
-
-  elegirMaterial(linea: Linea, modo: string): void {
-    if (modo === 'precio') {
-      linea.precio = Number(this.opciones()['materiales']?.find((m) => Number(m['id']) === linea.material)?.['precio'] ?? 0);
-    }
-  }
-
   cargarOpciones(recurso: string): void {
     const esCliente = recurso === 'clientes';
     const params = esCliente ? new HttpParams().set('buscar', this.busquedaCliente.trim()) : new HttpParams();
@@ -709,7 +713,7 @@ export class FlujoComponent {
     const tipo = campo[2].replace('multi:','');
     if (tipo.includes('|')) return tipo.split('|').map((id) => ({ id, nombre: this.etiqueta(id) }));
     const estado: Record<string, string[]> = {
-      cotizar: ['recibido','en_revision'], aceptar: ['emitida'], rechazar: ['emitida'], orden: ['aceptada'],
+      aceptar: ['emitida'], rechazar: ['emitida'], orden: ['aceptada'],
       'confirmar-pago': ['en_revision'], 'rechazar-pago': ['en_revision'], coordinar: ['autorizado'],
       despachar: ['programado'], 'revertir-despacho': ['despachado'], rendir: ['conciliado'], 'revisar-rendicion': ['emitida','observada'],
     };
@@ -732,6 +736,24 @@ export class FlujoComponent {
   }
 
   agregarLinea(): void { this.lineas.push({ material: 0, cantidad: 0, precio: 0 }); }
+
+  enviarCotizacion({ datos, accesoPortal }: EnvioCotizacion): void {
+    if (this.accionActual()?.clave !== 'cotizar' || this.guardando()) return;
+    this.error.set('');
+    this.aviso.set('');
+    this.guardando.set(true);
+    this.http.post('/api/flujo/cotizar', datos).pipe(
+      takeUntilDestroyed(this.destruccion),
+      finalize(() => this.guardando.set(false)),
+    ).subscribe({
+      next: () => {
+        this.accionActual.set(null);
+        this.aviso.set(accesoPortal ? 'Cotización enviada al portal del cliente.' : 'Cotización emitida. Puedes imprimirla desde Cotizaciones.');
+        this.cargar();
+      },
+      error: (err) => this.error.set(mensajeError(err, 'La cotización no se pudo emitir.')),
+    });
+  }
 
   guardar(): void {
     const accion = this.accionActual();

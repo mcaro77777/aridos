@@ -17,24 +17,28 @@ type consultaFlujo struct {
 	tiempo  string
 }
 
+const accesoPortalSolicitanteSQL = `EXISTS(SELECT 1 FROM usuarios_solicitantes us JOIN usuarios u ON u.id=us.usuario_id
+	JOIN usuarios_roles ur ON ur.usuario_id=u.id AND ur.rol_codigo='cliente'
+	WHERE us.solicitante_id=s.id AND u.activo=1)`
+
 var consultasFlujo = map[string]consultaFlujo{
 	"usuarios": {nil, "SELECT id,nombre,correo,activo FROM usuarios", "", "", ""},
 	"roles":    {nil, "SELECT codigo,nombre FROM roles", "", "", ""},
-	"clientes": {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, `SELECT s.id,s.nombre,s.tipo,s.activo,
-		EXISTS(SELECT 1 FROM usuarios_solicitantes us JOIN usuarios u ON u.id=us.usuario_id
-			JOIN usuarios_roles ur ON ur.usuario_id=u.id AND ur.rol_codigo='cliente'
-			WHERE us.solicitante_id=s.id AND u.activo=1) AS acceso_portal
+	"clientes": {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, `SELECT s.id,s.nombre,s.tipo,s.activo,` + accesoPortalSolicitanteSQL + ` AS acceso_portal
 		FROM solicitantes s WHERE (s.activo=1 OR ?=1)`, "s.id", "", ""},
 	"historico-cliente": {[]string{"cliente"}, `SELECT r.codigo_referencia AS numero_referencia,r.tipo_referencia,r.nombre_solicitante,r.fecha_compra,
 		r.cantidad_total_comprada AS total_comprado,r.cantidad_total_entregada AS total_entregado,r.cantidad_total_pendiente AS total_pendiente,r.estado_cumplimiento
 		FROM vista_resumen_solicitudes r WHERE NOT EXISTS(SELECT 1 FROM ordenes_pago_aridos o WHERE o.solicitud_id=r.solicitud_id)`, "r.solicitante_id", "", "r.fecha_compra"},
-	"materiales":        {[]string{"cliente", "atencion_municipal", "operador_chancadora", "tesoreria", "mop"}, "SELECT id,nombre,precio_unitario_actual_clp AS precio FROM materiales WHERE activo=1 AND unidad_medida='m3'", "", "", ""},
-	"plantas":           {[]string{"operador_chancadora", "atencion_municipal", "tesoreria", "mop"}, "SELECT p.id,p.nombre,p.codigo,p.ubicacion FROM plantas p WHERE p.activa=1", "", "p.id", ""},
-	"cuentas":           {[]string{"atencion_municipal", "tesoreria"}, "SELECT id,titular,banco,activa,admite_flow FROM cuentas_recaudadoras", "", "", ""},
-	"pedidos":           {[]string{"cliente", "atencion_municipal"}, "SELECT p.id,s.nombre AS cliente,p.estado,p.origen,p.contacto,p.observaciones,p.creado_en FROM pedidos_aridos p JOIN solicitantes s ON s.id=p.solicitante_id", "s.id", "", "p.creado_en"},
-	"pedido-lineas":     {[]string{"cliente", "atencion_municipal"}, "SELECT l.pedido_id,l.material_id,m.nombre AS material,l.cantidad_m3 FROM pedidos_aridos_materiales l JOIN pedidos_aridos p ON p.id=l.pedido_id JOIN materiales m ON m.id=l.material_id WHERE p.id=?", "p.solicitante_id", "", ""},
-	"cotizaciones":      {[]string{"cliente", "atencion_municipal"}, "SELECT c.id,c.folio,c.pedido_id,s.nombre AS cliente,c.estado,c.vence_en,c.observaciones FROM cotizaciones_aridos c JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN solicitantes s ON s.id=p.solicitante_id", "s.id", "", "c.emitida_en"},
-	"cotizacion-lineas": {[]string{"cliente", "atencion_municipal"}, "SELECT l.material_id,m.nombre AS material,l.cantidad_m3,l.precio_unitario_clp AS precio,ROUND(l.cantidad_m3*l.precio_unitario_clp) AS total_clp FROM cotizaciones_aridos_materiales l JOIN cotizaciones_aridos c ON c.id=l.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN materiales m ON m.id=l.material_id WHERE c.id=?", "p.solicitante_id", "", ""},
+	"materiales":    {[]string{"cliente", "atencion_municipal", "operador_chancadora", "tesoreria", "mop"}, "SELECT id,nombre,precio_unitario_actual_clp AS precio FROM materiales WHERE activo=1 AND unidad_medida='m3'", "", "", ""},
+	"plantas":       {[]string{"operador_chancadora", "atencion_municipal", "tesoreria", "mop"}, "SELECT p.id,p.nombre,p.codigo,p.ubicacion FROM plantas p WHERE p.activa=1", "", "p.id", ""},
+	"cuentas":       {[]string{"atencion_municipal", "tesoreria"}, "SELECT id,titular,banco,activa,admite_flow FROM cuentas_recaudadoras", "", "", ""},
+	"pedidos":       {[]string{"cliente", "atencion_municipal"}, "SELECT p.id,s.nombre AS cliente,p.estado,p.origen,p.contacto,p.observaciones,p.creado_en FROM pedidos_aridos p JOIN solicitantes s ON s.id=p.solicitante_id", "s.id", "", "p.creado_en"},
+	"pedido-lineas": {[]string{"cliente", "atencion_municipal"}, "SELECT l.pedido_id,l.material_id,m.nombre AS material,l.cantidad_m3 FROM pedidos_aridos_materiales l JOIN pedidos_aridos p ON p.id=l.pedido_id JOIN materiales m ON m.id=l.material_id WHERE p.id=?", "p.solicitante_id", "", ""},
+	"cotizaciones": {[]string{"cliente", "atencion_municipal"}, `SELECT c.id,c.folio,c.pedido_id,s.nombre AS cliente,c.estado,
+		COALESCE((SELECT SUM(ROUND(l.cantidad_m3*l.precio_unitario_clp,0)) FROM cotizaciones_aridos_materiales l WHERE l.cotizacion_id=c.id),0) AS monto_clp,
+		c.vence_en,c.observaciones FROM cotizaciones_aridos c JOIN pedidos_aridos p ON p.id=c.pedido_id
+		JOIN solicitantes s ON s.id=p.solicitante_id WHERE c.estado<>'borrador'`, "s.id", "", "c.emitida_en"},
+	"cotizacion-lineas": {[]string{"cliente", "atencion_municipal"}, "SELECT l.material_id,m.nombre AS material,l.cantidad_m3,l.precio_unitario_clp AS precio,ROUND(l.cantidad_m3*l.precio_unitario_clp) AS total_clp FROM cotizaciones_aridos_materiales l JOIN cotizaciones_aridos c ON c.id=l.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN materiales m ON m.id=l.material_id WHERE c.id=? AND c.estado<>'borrador'", "p.solicitante_id", "", ""},
 	"ordenes":           {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, "SELECT o.id,o.folio,s.nombre AS cliente,o.estado,o.monto_clp,b.pagado_clp,b.saldo_clp,o.emitida_en,o.instrucciones_pago,sl.numero_memo,sl.numero_cea FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN solicitantes s ON s.id=p.solicitante_id JOIN vista_saldo_cobro_aridos b ON b.orden_id=o.id LEFT JOIN solicitudes sl ON sl.id=o.solicitud_id", "s.id", "", "o.emitida_en"},
 	"orden-materiales":  {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, "SELECT m.nombre AS material,cm.cantidad_m3 AS comprado_m3,COALESCE(v.cantidad_entregada,0) AS entregado_m3,cm.cantidad_m3-COALESCE(v.cantidad_entregada,0) AS pendiente_m3 FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN cotizaciones_aridos_materiales cm ON cm.cotizacion_id=c.id JOIN materiales m ON m.id=cm.material_id LEFT JOIN vista_saldos_solicitud_material v ON v.solicitud_id=o.solicitud_id AND v.material_id=cm.material_id WHERE o.id=?", "p.solicitante_id", "", ""},
 	"pagos":             {[]string{"cliente", "tesoreria", "mop"}, "SELECT pa.id,o.folio,pa.canal,pa.medio,pa.estado,pa.monto_clp,pa.pagado_en,CASE WHEN pa.canal='flow' AND pa.estado='pendiente' THEN NULL ELSE pa.observaciones END AS observaciones FROM pagos_aridos pa JOIN ordenes_pago_aridos o ON o.id=pa.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id", "p.solicitante_id", "", "pa.pagado_en"},

@@ -4,7 +4,7 @@ export interface Accion {
   titulo: string;
   roles: string[];
   campos: Campo[];
-  lineas?: 'pedido' | 'precio' | 'stock' | 'despacho' | 'comision';
+  lineas?: 'pedido' | 'stock' | 'despacho' | 'comision';
 }
 export interface Seccion {
   clave: string;
@@ -27,9 +27,7 @@ export const secciones: Seccion[] = [
     { clave: 'pedido', titulo: 'Nueva solicitud', roles: [cliente, atencion], lineas: 'pedido', campos: [
       ['cliente', 'Cliente', 'clientes', true], ['referencia', 'Datos de contacto', 'text'], ['nota', 'Observaciones', 'text'],
     ] },
-    { clave: 'cotizar', titulo: 'Emitir cotización', roles: [atencion], lineas: 'precio', campos: [
-      ['id', 'Solicitud', 'pedidos', true], ['hasta', 'Fecha de vigencia', 'date', true], ['nota', 'Observaciones', 'text'],
-    ] },
+    { clave: 'cotizar', titulo: 'Preparar cotización', roles: [atencion], campos: [] },
   ] },
   { clave: 'clientes', titulo: 'Clientes', ayuda: 'Consulta las fichas que se usan para las solicitudes y el acceso al portal.', roles: [atencion, mop], acciones: [
     { clave: 'cliente', titulo: 'Registrar cliente', roles: [atencion], campos: [

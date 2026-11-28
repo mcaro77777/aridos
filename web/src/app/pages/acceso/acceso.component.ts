@@ -33,12 +33,14 @@ import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core
           } @else if (sesionActiva()) {
             <div class="formulario__titulo">
               <h2 id="titulo-acceso">{{ modulo ? 'Acceso a ' + modulo.nombre : 'Elige un módulo' }}</h2>
-              @if (modulo) {
+              @if (modulo && esCliente()) {
+                <p class="alerta alerta--info" role="status">Ingresaste con una cuenta de cliente. Para entrar a {{ modulo.nombre }}, cambia a una cuenta del personal con acceso a esta área.</p>
+              } @else if (modulo) {
                 <p class="alerta alerta--info">Este módulo requiere el perfil de {{ modulo.nombre }}.</p>
               } @else if (asignados().length) {
                 <p>Selecciona el área en la que quieres trabajar.</p>
               }
-              @if (!asignados().length) {
+              @if (!esCliente() && !asignados().length) {
                 <p>Contacta a Administración para que asigne un perfil a tu cuenta.</p>
               }
             </div>
@@ -85,7 +87,11 @@ import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core
               <button class="boton boton--principal" type="submit" [disabled]="guardando()">{{ guardando() ? 'Ingresando…' : 'Ingresar al sistema' }}</button>
             </form>
           }
-          <p class="ayuda">¿Buscas comprar áridos? <a routerLink="/portal">Portal de clientes</a></p>
+          @if (sesionActiva() && esCliente()) {
+            <p class="ayuda"><a routerLink="/portal/cuenta">Ir a mi portal</a></p>
+          } @else {
+            <p class="ayuda">¿Buscas comprar áridos? <a routerLink="/portal">Portal de clientes</a></p>
+          }
         </div>
       </section>
     </main>
@@ -100,6 +106,7 @@ export class AccesoComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   readonly modulo = this.route.snapshot.data['modulo'] as ModuloPersonal | undefined;
+  readonly esCliente = this.auth.esCliente;
   readonly sesionActiva = computed(() => this.auth.sesion()?.autenticado === true);
   readonly asignados = computed(() => modulosAsignados(this.auth.sesion()?.roles ?? []));
   readonly comprobandoSesion = signal(true);
@@ -166,11 +173,11 @@ export class AccesoComponent {
   }
 
   private destino(): string | UrlTree | undefined {
-    if (this.auth.esCliente()) return '/portal/cuenta';
+    const modulo = this.modulo;
+    if (this.esCliente()) return modulo ? undefined : '/portal/cuenta';
 
     const roles = this.auth.sesion()?.roles ?? [];
     const disponibles = modulosDisponibles(roles);
-    const modulo = this.modulo;
     if (modulo) {
       if (!disponibles.some((area) => area.ruta === modulo.ruta)) return undefined;
       const retorno = this.retornoPermitido([modulo], []);

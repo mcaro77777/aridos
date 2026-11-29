@@ -95,6 +95,17 @@ export interface SolicitudResumen {
   valorTotalCompradoClp?: number | null;
 }
 
+export type SolicitudFila = Pick<SolicitudResumen,
+  'id' | 'tipoReferencia' | 'codigoReferencia' | 'nombreSolicitante' | 'fechaCompra'
+  | 'cantidadTotalComprada' | 'cantidadTotalEntregada' | 'porcentajeEntregado' | 'estadoCumplimiento'>;
+
+export interface PaginaSolicitudes {
+  items: SolicitudFila[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+}
+
 export interface SolicitudDetalle extends SolicitudResumen {
   materiales: SolicitudMaterial[];
   entregas: Entrega[];

@@ -478,4 +478,69 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	if err := db.QueryRow("SELECT COUNT(*) FROM usuarios_solicitantes WHERE usuario_id=?", idCuenta("planta@example.test")).Scan(&fichas); err != nil || fichas != 1 {
 		t.Fatalf("El perfil Cliente debe vincular una sola ficha: %d (%v)", fichas, err)
 	}
+
+	const rutaSolicitudes = "/api/solicitudes"
+	const filtrosPagina = "anio=2046&buscar=PAGINA-QA"
+	paginaSinEntrega := semilla(fmt.Sprintf(`INSERT INTO solicitudes
+		(tipo_referencia,codigo_referencia,anio,solicitante_id,fecha_compra,observaciones)
+		VALUES('cim','PAGINA-QA-1',2046,%d,'2046-05-02','Observación solo del listado original')`, otro))
+	paginaAnulada := semilla(fmt.Sprintf(`INSERT INTO solicitudes
+		(tipo_referencia,codigo_referencia,anio,solicitante_id,fecha_compra,estado)
+		VALUES('cim','PAGINA-QA-2',2046,%d,'2046-05-02','anulada')`, otro))
+	paginaSobre := semilla(fmt.Sprintf(`INSERT INTO solicitudes
+		(tipo_referencia,codigo_referencia,anio,solicitante_id,fecha_compra)
+		VALUES('cim','PAGINA-QA-3',2046,%d,'2046-05-01')`, otro))
+	lineaPagina := semilla(fmt.Sprintf(`INSERT INTO solicitudes_materiales
+		(solicitud_id,material_id,cantidad_comprada) VALUES(%d,%d,12)`, paginaSobre, material))
+	entregaPagina := semilla(fmt.Sprintf(`INSERT INTO entregas
+		(solicitud_id,fecha_entrega) VALUES(%d,'2046-05-02')`, paginaSobre))
+	semilla(fmt.Sprintf(`INSERT INTO entregas_materiales
+		(entrega_id,solicitud_material_id,cantidad_entregada) VALUES(%d,%d,15)`, entregaPagina, lineaPagina))
+
+	original := llamada("GET", rutaSolicitudes+"?"+filtrosPagina, "", admin, 200)
+	var sinPaginar []ResumenSolicitud
+	if err := json.Unmarshal(original.Body.Bytes(), &sinPaginar); err != nil || len(sinPaginar) != 3 ||
+		sinPaginar[1].Observaciones == nil || sinPaginar[0].ID != paginaAnulada || sinPaginar[1].ID != paginaSinEntrega {
+		t.Fatalf("El listado original cambió su forma u orden: %s (%v)", original.Body.String(), err)
+	}
+	comprobarPagina := func(query string, numero, tamano, total int, esperados ...int64) []ResumenSolicitud {
+		t.Helper()
+		recibida := llamada("GET", rutaSolicitudes+"?"+query, "", mop, 200)
+		var pagina struct {
+			Items                    []ResumenSolicitud
+			Total, Pagina, PorPagina int
+		}
+		if err := json.Unmarshal(recibida.Body.Bytes(), &pagina); err != nil || pagina.Pagina != numero ||
+			pagina.PorPagina != tamano || pagina.Total != total || pagina.Items == nil || len(pagina.Items) != len(esperados) {
+			t.Fatalf("Página inválida: %s (%v)", recibida.Body.String(), err)
+		}
+		for i, id := range esperados {
+			if pagina.Items[i].ID != id {
+				t.Fatalf("Orden incorrecto en página %d: %s", numero, recibida.Body.String())
+			}
+		}
+		if strings.Contains(recibida.Body.String(), `"observaciones":`) {
+			t.Fatalf("La página debe entregar solo campos usados por la tabla: %s", recibida.Body.String())
+		}
+		return pagina.Items
+	}
+	comprobarPagina(filtrosPagina+"&porPagina=1", 1, 1, 3, paginaAnulada)
+	comprobarPagina(filtrosPagina+"&porPagina=1&pagina=2", 2, 1, 3, paginaSinEntrega)
+	comprobarPagina(filtrosPagina+"&porPagina=2&pagina=3", 3, 2, 3)
+	comprobarPagina(filtrosPagina+"&pagina=1", 1, 25, 3, paginaAnulada, paginaSinEntrega, paginaSobre)
+	filtradas := comprobarPagina(filtrosPagina+"&pagina=1&porPagina=1&estado=sobreentrega", 1, 1, 1, paginaSobre)
+	if filtradas[0].EstadoCumplimiento != "sobreentrega" || filtradas[0].CantidadTotalEntregada != 15 || filtradas[0].PorcentajeEntregado != 125 {
+		t.Fatalf("El listado paginado cambió el cálculo de la entrega: %+v", filtradas[0])
+	}
+	comprobarPagina(fmt.Sprintf("%s&pagina=1&solicitanteId=%d", filtrosPagina, solicitante), 1, 25, 0)
+	llamada("GET", rutaSolicitudes+"?pagina=0", "", mop, 400)
+	llamada("GET", rutaSolicitudes+"?porPagina=101", "", mop, 400)
+	llamada("GET", rutaSolicitudes+"?pagina=1", "", cliente, 403)
+	llamada("GET", rutaSolicitudes+"/solicitantes", "", cliente, 403)
+	listaSolicitantes := llamada("GET", rutaSolicitudes+"/solicitantes", "", mop, 200)
+	if !strings.Contains(listaSolicitantes.Body.String(), "Otro cliente de pruebas") ||
+		strings.Contains(listaSolicitantes.Body.String(), "Ficha inactiva QA") ||
+		strings.Contains(listaSolicitantes.Body.String(), "creadoEn") {
+		t.Fatalf("El selector devolvió registros o campos incorrectos: %s", listaSolicitantes.Body.String())
+	}
 }

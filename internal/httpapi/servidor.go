@@ -115,6 +115,7 @@ func (s *Servidor) rutas() http.Handler {
 	mux.Handle("PATCH /api/vehiculos/{id}", s.autenticar(s.soloHistorico(s.editarVehiculo)))
 
 	mux.Handle("GET /api/solicitudes", s.autenticar(s.soloHistorico(s.listarSolicitudes)))
+	mux.Handle("GET /api/solicitudes/solicitantes", s.autenticar(s.soloHistorico(s.listarSolicitantesConSolicitudes)))
 	mux.Handle("POST /api/solicitudes", s.autenticar(s.soloHistorico(s.crearSolicitud)))
 	mux.Handle("GET /api/solicitudes/{id}", s.autenticar(s.soloHistorico(s.obtenerSolicitud)))
 	mux.Handle("PATCH /api/solicitudes/{id}", s.autenticar(s.soloHistorico(s.editarSolicitud)))

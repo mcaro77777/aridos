@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -129,45 +130,19 @@ func escanearResumen(fila escaner) (ResumenSolicitud, error) {
 }
 
 func (s *Servidor) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
-	consulta := `SELECT ` + columnasResumenSolicitud + ` FROM vista_resumen_solicitudes WHERE 1 = 1`
-	args := make([]any, 0, 4)
-	busqueda := strings.TrimSpace(r.URL.Query().Get("busqueda"))
-	if busqueda == "" {
-		busqueda = strings.TrimSpace(r.URL.Query().Get("buscar"))
+	parametros := r.URL.Query()
+	filtros, invalido := leerFiltrosSolicitudes(parametros)
+	if invalido != "" {
+		escribirError(w, http.StatusBadRequest, "filtro_invalido", invalido, nil)
+		return
 	}
-	if buscar := busqueda; buscar != "" {
-		consulta += ` AND (codigo_referencia LIKE ? OR nombre_solicitante LIKE ? OR numero_memo LIKE ? OR numero_cea LIKE ?)`
-		patron := "%" + buscar + "%"
-		args = append(args, patron, patron, patron, patron)
+	if parametros.Has("pagina") || parametros.Has("porPagina") {
+		s.listarSolicitudesPaginadas(w, r, filtros, parametros)
+		return
 	}
-	if anioTexto := strings.TrimSpace(r.URL.Query().Get("anio")); anioTexto != "" {
-		anio, err := strconv.Atoi(anioTexto)
-		if err != nil || anio < 2000 || anio > 2200 {
-			escribirError(w, http.StatusBadRequest, "filtro_invalido", "El filtro anio no es valido", nil)
-			return
-		}
-		consulta += ` AND anio = ?`
-		args = append(args, anio)
-	}
-	if solicitanteTexto := strings.TrimSpace(r.URL.Query().Get("solicitanteId")); solicitanteTexto != "" {
-		solicitanteID, err := strconv.ParseInt(solicitanteTexto, 10, 64)
-		if err != nil || solicitanteID <= 0 {
-			escribirError(w, http.StatusBadRequest, "filtro_invalido", "El filtro solicitanteId no es valido", nil)
-			return
-		}
-		consulta += ` AND solicitante_id = ?`
-		args = append(args, solicitanteID)
-	}
-	if estado := strings.TrimSpace(r.URL.Query().Get("estado")); estado != "" {
-		if estado != "sin_entrega" && estado != "parcial" && estado != "completa" && estado != "sobreentrega" && estado != "anulada" {
-			escribirError(w, http.StatusBadRequest, "filtro_invalido", "El filtro estado no es valido", nil)
-			return
-		}
-		consulta += ` AND estado_cumplimiento = ?`
-		args = append(args, estado)
-	}
-	consulta += ` ORDER BY fecha_compra DESC, solicitud_id DESC LIMIT 1000`
-	rows, err := s.db.QueryContext(r.Context(), consulta, args...)
+
+	consulta := `SELECT ` + columnasResumenSolicitud + ` FROM vista_resumen_solicitudes` + filtros.condiciones + ordenSolicitudes + ` LIMIT 1000`
+	rows, err := s.db.QueryContext(r.Context(), consulta, filtros.args...)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
@@ -187,6 +162,52 @@ func (s *Servidor) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	escribirJSON(w, http.StatusOK, items)
+}
+
+type filtrosSolicitudes struct {
+	condiciones string
+	args        []any
+	estado      string
+}
+
+const ordenSolicitudes = ` ORDER BY fecha_compra DESC, solicitud_id DESC`
+
+func leerFiltrosSolicitudes(parametros url.Values) (filtrosSolicitudes, string) {
+	filtros := filtrosSolicitudes{condiciones: ` WHERE 1 = 1`}
+	busqueda := strings.TrimSpace(parametros.Get("busqueda"))
+	if busqueda == "" {
+		busqueda = strings.TrimSpace(parametros.Get("buscar"))
+	}
+	if busqueda != "" {
+		filtros.condiciones += ` AND (codigo_referencia LIKE ? OR nombre_solicitante LIKE ? OR numero_memo LIKE ? OR numero_cea LIKE ?)`
+		patron := "%" + busqueda + "%"
+		filtros.args = append(filtros.args, patron, patron, patron, patron)
+	}
+	if anioTexto := strings.TrimSpace(parametros.Get("anio")); anioTexto != "" {
+		anio, err := strconv.Atoi(anioTexto)
+		if err != nil || anio < 2000 || anio > 2200 {
+			return filtros, "El filtro anio no es valido"
+		}
+		filtros.condiciones += ` AND anio = ?`
+		filtros.args = append(filtros.args, anio)
+	}
+	if solicitanteTexto := strings.TrimSpace(parametros.Get("solicitanteId")); solicitanteTexto != "" {
+		solicitanteID, err := strconv.ParseInt(solicitanteTexto, 10, 64)
+		if err != nil || solicitanteID <= 0 {
+			return filtros, "El filtro solicitanteId no es valido"
+		}
+		filtros.condiciones += ` AND solicitante_id = ?`
+		filtros.args = append(filtros.args, solicitanteID)
+	}
+	if estado := strings.TrimSpace(parametros.Get("estado")); estado != "" {
+		if estado != "sin_entrega" && estado != "parcial" && estado != "completa" && estado != "sobreentrega" && estado != "anulada" {
+			return filtros, "El filtro estado no es valido"
+		}
+		filtros.estado = estado
+		filtros.condiciones += ` AND estado_cumplimiento = ?`
+		filtros.args = append(filtros.args, estado)
+	}
+	return filtros, ""
 }
 
 func (s *Servidor) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {

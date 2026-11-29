@@ -6,6 +6,7 @@ import {
   Entrega,
   EntregaEntrada,
   Material,
+  PaginaSolicitudes,
   ResumenDashboard,
   Solicitante,
   SolicitudDetalle,
@@ -15,6 +16,7 @@ import {
 } from './modelos';
 
 type RespuestaLista<T> = T[] | { datos: T[] } | { items: T[]; total?: number };
+type Filtros = Record<string, string | number | boolean | null | undefined>;
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -25,10 +27,20 @@ export class ApiService {
     return this.http.get<ResumenDashboard>(`${this.base}/resumen`);
   }
 
-  solicitudes(filtros: Record<string, string | number | boolean | null | undefined> = {}): Observable<SolicitudResumen[]> {
+  solicitudes(filtros: Filtros = {}): Observable<SolicitudResumen[]> {
     return this.http
       .get<RespuestaLista<SolicitudResumen>>(`${this.base}/solicitudes`, { params: this.parametros(filtros) })
       .pipe(map((respuesta) => this.extraerLista(respuesta)));
+  }
+
+  solicitudesPaginadas(pagina: number, porPagina: number, filtros: Filtros): Observable<PaginaSolicitudes> {
+    return this.http.get<PaginaSolicitudes>(`${this.base}/solicitudes`, {
+      params: this.parametros({ ...filtros, pagina, porPagina }),
+    });
+  }
+
+  solicitantesDeSolicitudes(): Observable<Pick<Solicitante, 'id' | 'nombre'>[]> {
+    return this.http.get<Pick<Solicitante, 'id' | 'nombre'>[]>(`${this.base}/solicitudes/solicitantes`);
   }
 
   solicitud(id: number): Observable<SolicitudDetalle> {
@@ -91,7 +103,7 @@ export class ApiService {
     return respuesta.items;
   }
 
-  private parametros(filtros: Record<string, string | number | boolean | null | undefined>): HttpParams {
+  private parametros(filtros: Filtros): HttpParams {
     let params = new HttpParams();
     for (const [clave, valor] of Object.entries(filtros)) {
       if (valor !== null && valor !== undefined && valor !== '') params = params.set(clave, String(valor));

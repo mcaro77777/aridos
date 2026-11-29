@@ -349,7 +349,14 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	llamada("PUT", rutaCuenta("admin@example.test"), soloMOP, admin, 409)
 	llamada("GET", "/api/flujo/usuarios/9223372036854775807/perfiles", "", admin, 404)
 
-	segundaPlanta := accion(admin, "planta", `{"nombre":"Segunda planta QA","codigo":"QA2"}`)
+	nuevaPlanta := `{"nombre":"Segunda planta QA","codigo":"QA2"}`
+	llamada("POST", "/api/flujo/planta", nuevaPlanta, muni, 403)
+	segundaPlanta := accion(bootstrap, "planta", nuevaPlanta)
+	var altaAuditada bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM auditoria_aridos
+		WHERE entidad='flujo' AND entidad_id=? AND accion='planta' AND origen='sistema' AND usuario_id IS NULL)`, segundaPlanta).Scan(&altaAuditada); err != nil || !altaAuditada {
+		t.Fatalf("El alta de planta desde el administrador configurado debe quedar auditada: %t (%v)", altaAuditada, err)
+	}
 	plantaInactiva := semilla("INSERT INTO plantas(codigo,nombre,activa) VALUES('QA3','Planta inactiva QA',0)")
 	for _, invalida := range []string{
 		`{"perfiles":[],"plantas":[]}`,

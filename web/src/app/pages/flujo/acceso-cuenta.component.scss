@@ -16,6 +16,9 @@
 .verificar-cuenta { display: flex; align-items: flex-start; gap: .6rem; margin: .75rem 0; }
 .verificar-cuenta input { margin-top: .2rem; }
 .editor-perfiles__acciones { margin-top: .8rem; }
+.registro-planta .acciones { margin-top: .65rem; }
+.seleccion-perfiles .registro-planta .error-campo { margin-top: .5rem; }
+.seleccion-perfiles [role='status'] { margin-top: .5rem; }
 
 @media (max-width: 700px) {
   .editor-perfiles { padding: .85rem; }

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, of, Subscription } from 'rxjs';
+import { finalize, forkJoin, of, Subscription } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 
 export interface CuentaAcceso {
@@ -73,7 +73,7 @@ const longitudClave = { minima: 12, maxima: 256 };
           </label>
           <p class="alerta alerta--info">{{ cuentaPropia() ? 'Al guardar, tendrás que volver a iniciar sesión.' : 'Al guardar, se cerrarán las sesiones abiertas de esta cuenta.' }}</p>
         } @else {
-          <fieldset class="seleccion-perfiles" [disabled]="guardando()">
+          <fieldset class="seleccion-perfiles" [disabled]="ocupado()">
             <legend>Perfiles de la cuenta</legend>
             <p>Marca los perfiles que quieres agregar y desmarca los que quieras quitar.</p>
             <div class="opciones-perfiles">
@@ -91,8 +91,8 @@ const longitudClave = { minima: 12, maxima: 256 };
             <p class="ayuda-clave">Se creará una ficha para que esta cuenta pueda comprar en el portal.</p>
           }
           @if (requierePlantas()) {
-            <fieldset class="seleccion-perfiles" [disabled]="guardando()">
-              <legend>Plantas asignadas</legend>
+            <fieldset class="seleccion-perfiles" [disabled]="ocupado()">
+              <legend>Plantas del operador</legend>
               @if (plantas().length) {
                 <p>Selecciona al menos una planta para el operador.</p>
                 <div class="opciones-perfiles">
@@ -105,14 +105,41 @@ const longitudClave = { minima: 12, maxima: 256 };
                   }
                 </div>
               } @else {
-                <p>Registra una planta activa en la sección Plantas para asignar este perfil.</p>
+                <p>El operador debe tener una planta asignada. Todavía no hay plantas activas.</p>
+                @if (nuevaPlanta(); as planta) {
+                  <div class="registro-planta">
+                    <div class="rejilla-formulario">
+                      <label class="campo">
+                        <span class="campo__etiqueta">Nombre de la planta</span>
+                        <input #nombrePlanta name="nombrePlanta" [ngModel]="planta.nombre" maxlength="160"
+                          (ngModelChange)="editarNuevaPlanta('nombre', $event)"
+                          (keydown.enter)="$event.preventDefault(); registrarPlanta()">
+                      </label>
+                      <label class="campo">
+                        <span class="campo__etiqueta">Código de la planta</span>
+                        <input name="codigoPlanta" [ngModel]="planta.codigo" maxlength="32" placeholder="Ej. CH-01"
+                          (ngModelChange)="editarNuevaPlanta('codigo', $event)"
+                          (keydown.enter)="$event.preventDefault(); registrarPlanta()">
+                      </label>
+                    </div>
+                    <div class="acciones">
+                      <button class="boton boton--secundario" type="button" (click)="registrarPlanta()"
+                        [disabled]="!puedeRegistrarPlanta()">{{ registrandoPlanta() ? 'Registrando…' : 'Registrar y seleccionar' }}</button>
+                      <button class="boton boton--texto" type="button" (click)="nuevaPlanta.set(null)">Cancelar alta</button>
+                    </div>
+                    @if (errorPlanta()) { <p class="error-campo" role="alert">{{ errorPlanta() }}</p> }
+                  </div>
+                } @else {
+                  <button class="boton boton--secundario" type="button" (click)="abrirRegistroPlanta()">Registrar planta</button>
+                }
               }
+              @if (plantaRegistrada()) { <p role="status">Planta registrada. Pulsa Guardar perfiles para asignarla.</p> }
               @if (plantasInactivas()) { <p>Las plantas inactivas se quitarán al guardar.</p> }
             </fieldset>
           }
           @if (requiereConfirmarIdentidad()) {
             <label class="verificar-cuenta">
-              <input type="checkbox" #verificada [checked]="confirmado()" [disabled]="guardando()" (change)="confirmado.set(verificada.checked)">
+              <input type="checkbox" #verificada [checked]="confirmado()" [disabled]="ocupado()" (change)="confirmado.set(verificada.checked)">
               Verifiqué la identidad de la persona y que esta cuenta le pertenece.
             </label>
           }
@@ -128,7 +155,7 @@ const longitudClave = { minima: 12, maxima: 256 };
             {{ guardando() ? 'Guardando…' : cambiaClave() ? 'Guardar contraseña' : 'Guardar perfiles' }}
           </button>
         }
-        <button class="boton boton--secundario" type="button" [disabled]="guardando()" (click)="cancelar.emit()">
+        <button class="boton boton--secundario" type="button" [disabled]="ocupado()" (click)="cancelar.emit()">
           {{ asignacion()?.puede_editar ? 'Cancelar' : 'Cerrar' }}
         </button>
       </div>
@@ -138,8 +165,11 @@ const longitudClave = { minima: 12, maxima: 256 };
 })
 export class AccesoCuentaComponent {
   private readonly http = inject(HttpClient);
+  private readonly inyector = inject(Injector);
   private readonly titulo = viewChild<ElementRef<HTMLElement>>('titulo');
+  private readonly nombrePlanta = viewChild<ElementRef<HTMLInputElement>>('nombrePlanta');
   private carga?: Subscription;
+  private altaPlanta?: Subscription;
   readonly roles = signal<OpcionPerfil[]>([]);
   readonly cuenta = input.required<CuentaAcceso>();
   readonly operacion = input.required<OperacionCuenta>();
@@ -153,6 +183,10 @@ export class AccesoCuentaComponent {
   readonly perfiles = signal<string[]>([]);
   readonly plantas = signal<OpcionPlanta[]>([]);
   readonly seleccionPlantas = signal<number[]>([]);
+  readonly nuevaPlanta = signal<{ nombre: string; codigo: string } | null>(null);
+  readonly registrandoPlanta = signal(false);
+  readonly plantaRegistrada = signal(false);
+  readonly errorPlanta = signal('');
   readonly confirmado = signal(false);
   readonly longitudClave = longitudClave;
   readonly clave = signal('');
@@ -168,6 +202,11 @@ export class AccesoCuentaComponent {
     return actuales.includes('cliente') && this.perfiles().some((rol) => rol !== 'cliente' && !actuales.includes(rol));
   });
   readonly requierePlantas = computed(() => this.perfiles().includes('operador_chancadora'));
+  readonly ocupado = computed(() => this.guardando() || this.registrandoPlanta());
+  readonly puedeRegistrarPlanta = computed(() => {
+    const planta = this.nuevaPlanta();
+    return !!planta?.nombre.trim() && !!planta.codigo.trim() && !this.ocupado();
+  });
   readonly plantasInactivas = computed(() => this.asignacion()?.plantas.some((id) => !this.plantas().some((planta) => planta.id === id)));
   readonly hayCambios = computed(() => {
     const actual = this.asignacion();
@@ -178,7 +217,7 @@ export class AccesoCuentaComponent {
       || plantas.length !== actual.plantas.length || actual.plantas.some((planta) => !plantas.includes(planta));
   });
   readonly puedeGuardar = computed(() => {
-    if (!this.asignacion()?.puede_editar || this.guardando()) return false;
+    if (!this.asignacion()?.puede_editar || this.ocupado()) return false;
     if (this.cambiaClave()) {
       return this.clave().length >= longitudClave.minima && this.clave().trim().length > 0
         && this.clave() === this.confirmacionClave() && !this.claveMuyLarga();
@@ -193,7 +232,10 @@ export class AccesoCuentaComponent {
       const id = this.cuenta().id;
       const operacion = this.operacion();
       untracked(() => this.cargar(id, operacion));
-      limpiar(() => this.carga?.unsubscribe());
+      limpiar(() => {
+        this.carga?.unsubscribe();
+        this.altaPlanta?.unsubscribe();
+      });
     });
   }
 
@@ -203,6 +245,9 @@ export class AccesoCuentaComponent {
     this.carga?.unsubscribe();
     this.asignacion.set(null);
     this.confirmado.set(false);
+    this.nuevaPlanta.set(null);
+    this.plantaRegistrada.set(false);
+    this.errorPlanta.set('');
     this.clave.set('');
     this.confirmacionClave.set('');
     this.mostrarClave.set(false);
@@ -233,7 +278,37 @@ export class AccesoCuentaComponent {
   }
 
   alternarPlanta(id: number, marcada: boolean): void {
+    this.plantaRegistrada.set(false);
     this.seleccionPlantas.update((plantas) => marcada ? [...plantas, id] : plantas.filter((planta) => planta !== id));
+  }
+
+  abrirRegistroPlanta(): void {
+    this.nuevaPlanta.set({ nombre: '', codigo: '' });
+    this.errorPlanta.set('');
+    afterNextRender(() => this.nombrePlanta()?.nativeElement.focus(), { injector: this.inyector });
+  }
+
+  editarNuevaPlanta(campo: 'nombre' | 'codigo', valor: string): void {
+    this.nuevaPlanta.update((planta) => planta && { ...planta, [campo]: valor });
+  }
+
+  registrarPlanta(): void {
+    const planta = this.nuevaPlanta();
+    if (!planta || !this.puedeRegistrarPlanta() || !this.requierePlantas()) return;
+    const nombre = planta.nombre.trim();
+    this.errorPlanta.set('');
+    this.registrandoPlanta.set(true);
+    this.altaPlanta = this.http.post<{ resultado: number }>('/api/flujo/planta', {
+      nombre, codigo: planta.codigo.trim(),
+    }).pipe(finalize(() => this.registrandoPlanta.set(false))).subscribe({
+      next: ({ resultado: id }) => {
+        this.plantas.set([{ id, nombre }]);
+        this.seleccionPlantas.set([id]);
+        this.nuevaPlanta.set(null);
+        this.plantaRegistrada.set(true);
+      },
+      error: (err) => this.errorPlanta.set(mensajeError(err, 'No se pudo registrar la planta.')),
+    });
   }
 
   guardar(): void {

@@ -171,7 +171,7 @@ func guardarClaveUsuario(ctx context.Context, tx *sql.Tx, actor, id int64, hash 
 	if err := revocarSesionesUsuario(ctx, tx, id); err != nil {
 		return err
 	}
-	return auditarEdicionUsuario(ctx, tx, actor, id, "cambiar_clave", nil)
+	return auditarAccionFlujo(ctx, tx, actor, id, "usuario", "cambiar_clave", nil)
 }
 
 func validarAsignacion(e asignacionPerfiles) error {
@@ -248,24 +248,13 @@ func guardarAsignacionUsuario(ctx context.Context, tx *sql.Tx, actor, id int64, 
 	if err != nil {
 		return actual, err
 	}
-	err = auditarEdicionUsuario(ctx, tx, actor, id, "actualizar_perfiles", string(detalle))
+	err = auditarAccionFlujo(ctx, tx, actor, id, "usuario", "actualizar_perfiles", string(detalle))
 	actual.asignacionPerfiles = entrada.asignacionPerfiles
 	return actual, err
 }
 
 func requiereConfirmacionPerfil(actuales []string, nuevo string) bool {
 	return nuevo != "cliente" && slices.Contains(actuales, "cliente") && !slices.Contains(actuales, nuevo)
-}
-
-func auditarEdicionUsuario(ctx context.Context, tx *sql.Tx, actor, objetivo int64, accion string, detalle any) error {
-	usuario := sql.NullInt64{Int64: actor, Valid: actor > 0}
-	origen := "usuario"
-	if !usuario.Valid {
-		origen = "sistema"
-	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion,detalle)
-		VALUES(?,?,'usuario',?,?,?)`, usuario, origen, objetivo, accion, detalle)
-	return err
 }
 
 func reemplazarAsignacionUsuario(ctx context.Context, tx *sql.Tx, id int64, e asignacionPerfiles) error {

@@ -100,7 +100,8 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		"rendir":             {[]string{"tesoreria"}, rendirFlujo},
 		"revisar-rendicion":  {[]string{"mop"}, revisarRendicionFlujo},
 	}
-	accion, ok := acciones[r.PathValue("accion")]
+	nombreAccion := r.PathValue("accion")
+	accion, ok := acciones[nombreAccion]
 	if !ok {
 		escribirError(w, 404, "accion_inexistente", "Acción no disponible", nil)
 		return
@@ -115,8 +116,8 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor := p
-	if actor.ID == 0 && r.PathValue("accion") != "usuario" {
-		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual. El acceso de configuración permite crear la primera cuenta."))
+	if actor.ID == 0 && nombreAccion != "usuario" && nombreAccion != "planta" {
+		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual para realizar esta operación."))
 		return
 	}
 	ctx := r.Context()
@@ -127,12 +128,12 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	resultado, err := accion.ejecutar(ctx, tx, actor, entrada)
-	if err == nil && actor.ID != 0 {
+	if err == nil && (actor.ID != 0 || nombreAccion == "planta") {
 		id := entrada.ID
 		if nuevo, ok := resultado.(int64); ok && nuevo > 0 {
 			id = nuevo
 		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion) VALUES(?,'usuario','flujo',?,?)", actor.ID, id, r.PathValue("accion"))
+		err = auditarAccionFlujo(ctx, tx, actor.ID, id, "flujo", nombreAccion, nil)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -142,6 +143,17 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	escribirJSON(w, 200, map[string]any{"resultado": resultado})
+}
+
+func auditarAccionFlujo(ctx context.Context, tx *sql.Tx, actor, objetivo int64, entidad, accion string, detalle any) error {
+	usuario := sql.NullInt64{Int64: actor, Valid: actor > 0}
+	origen := "usuario"
+	if !usuario.Valid {
+		origen = "sistema"
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO auditoria_aridos(usuario_id,origen,entidad,entidad_id,accion,detalle)
+		VALUES(?,?,?,?,?,?)`, usuario, origen, entidad, objetivo, accion, detalle)
+	return err
 }
 
 func insertarID(ctx context.Context, tx *sql.Tx, q string, args ...any) (int64, error) {
@@ -259,6 +271,8 @@ func desactivarUsuarioFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entrada
 }
 
 func crearPlantaFlujo(ctx context.Context, tx *sql.Tx, _ perfil, e entradaFlujo) (any, error) {
+	e.Codigo = strings.TrimSpace(e.Codigo)
+	e.Nombre = strings.TrimSpace(e.Nombre)
 	if validarLargo("Código", e.Codigo, 1, 32) != nil || validarLargo("Nombre", e.Nombre, 1, 160) != nil {
 		return nil, conflicto("Indica código y nombre de la planta")
 	}

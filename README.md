@@ -168,6 +168,8 @@ go build -trimpath -o aridos-api.exe ./cmd/api
 
 `npm run build` recrea `ClientApp`. Esa carpeta se conserva en el repositorio para que el binario Go también pueda ejecutarse fuera de Docker; el Dockerfile siempre vuelve a compilarla desde `web`.
 
+El listado de Solicitudes utiliza `primeng/scroller` de PrimeNG 21.1.10 (MIT). Esta edición declara Angular 21 como dependencia compatible. Los `overrides` de `web/package.json` se limitan a esa versión de PrimeNG y permiten resolverla con Angular 22.3, versión usada por la aplicación.
+
 Para ejecutar el binario local, define las variables anteriores y luego usa:
 
 ```powershell

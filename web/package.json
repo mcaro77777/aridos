@@ -13,14 +13,26 @@
     "node": ">=20.19.0 <21 || >=22.12.0 <23 || >=24"
   },
   "dependencies": {
+    "@angular/cdk": "22.3.0",
     "@angular/common": "22.3.0",
     "@angular/compiler": "22.3.0",
     "@angular/core": "22.3.0",
     "@angular/forms": "22.3.0",
     "@angular/platform-browser": "22.3.0",
     "@angular/router": "22.3.0",
+    "primeng": "21.1.10",
     "rxjs": "7.8.1",
     "tslib": "2.6.2"
+  },
+  "overrides": {
+    "primeng@21.1.10": {
+      "@angular/cdk": "$@angular/cdk",
+      "@angular/common": "$@angular/common",
+      "@angular/core": "$@angular/core",
+      "@angular/forms": "$@angular/forms",
+      "@angular/platform-browser": "$@angular/platform-browser",
+      "@angular/router": "$@angular/router"
+    }
   },
   "devDependencies": {
     "@angular/build": "22.3.0",

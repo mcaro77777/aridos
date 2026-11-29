@@ -1,8 +1,10 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { DatePipe, DecimalPipe, DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { Scroller } from 'primeng/scroller';
+import type { ScrollerLazyLoadEvent } from 'primeng/types/scroller';
 import { debounceTime, finalize, Subscription, tap } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { mensajeError } from '../../core/errores';
@@ -12,7 +14,7 @@ import { IconoComponent } from '../../shared/icono.component';
 
 @Component({
   selector: 'app-solicitudes',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, DecimalPipe, EstadoVacioComponent, IconoComponent],
+  imports: [ReactiveFormsModule, RouterLink, DatePipe, DecimalPipe, Scroller, EstadoVacioComponent, IconoComponent],
   template: `
     <header class="encabezado-pagina">
       <div><h1>Solicitudes</h1><p>Consulta las compras y controla cuánto falta por entregar.</p></div>
@@ -36,55 +38,60 @@ import { IconoComponent } from '../../shared/icono.component';
       <div class="campo"><label for="anio">Año</label><input id="anio" type="number" min="2000" max="2100" formControlName="anio" /></div>
       <button class="boton boton--secundario limpiar" type="button" (click)="limpiar()">Limpiar</button>
     </section>
-    @if (error()) { <div class="alerta alerta--error separacion" role="alert">{{ error() }} <button class="boton boton--texto" type="button" (click)="cargar()">Reintentar</button></div> }
+    @if (error()) { <div class="alerta alerta--error separacion" role="alert">{{ error() }} <button class="boton boton--texto" type="button" (click)="reintentar()">Reintentar</button></div> }
     <section class="tarjeta listado" [attr.aria-busy]="cargando()" aria-labelledby="titulo-registros">
       <div class="tarjeta__cabecera">
         <div>
           <h2 id="titulo-registros">Registros</h2>
-          @if (!cargando() && !error()) {
-            <small class="texto-suave" role="status">
-              @if (total() > 0) { Mostrando {{ desde() }}–{{ hasta() }} de {{ total() | number:'1.0-0' }} {{ total() === 1 ? 'solicitud' : 'solicitudes' }} }
-              @else { 0 solicitudes }
-            </small>
+          @if (!cargando() && (!error() || total() > 0)) {
+            <small class="texto-suave" role="status">{{ total() | number:'1.0-0' }} {{ total() === 1 ? 'solicitud' : 'solicitudes' }}</small>
           }
         </div>
-        @if (paginas() > 1 && !error()) {
-          <nav class="acciones paginacion" aria-label="Paginación de solicitudes">
-            <button class="boton boton--secundario" type="button" (click)="cambiarPagina(-1)" [disabled]="cargando() || pagina() === 1">Anterior</button>
-            <span class="texto-suave">Página {{ pagina() }} de {{ paginas() }}</span>
-            <button class="boton boton--secundario" type="button" (click)="cambiarPagina(1)" [disabled]="cargando() || pagina() >= paginas()">Siguiente</button>
-          </nav>
-        }
       </div>
       @if (cargando()) { <div class="cargando" role="status">Buscando solicitudes…</div> }
-      @else if (!error() && solicitudes().length === 0) { <app-estado-vacio titulo="No encontramos solicitudes" detalle="Prueba con otros filtros o registra una solicitud nueva." /> }
-      @else if (!error()) {
-        <div class="tabla-contenedor">
-          <table class="tabla tabla--adaptable">
-            <thead><tr><th>Referencia</th><th>Solicitante</th><th>Compra</th><th class="numero">Comprado</th><th class="numero">Entregado</th><th>Avance</th><th>Estado</th></tr></thead>
-            <tbody>
-              @for (solicitud of solicitudes(); track solicitud.id) {
-                <tr>
-                  <td data-etiqueta="Referencia">
+      @else if (total() > 0) {
+        <div class="tabla-virtual" role="table" aria-label="Solicitudes" aria-colcount="7"
+          [attr.aria-rowcount]="total() + 1" [style.--alto-fila]="altoFila() + 'px'">
+          <div class="encabezado-tabla" role="row" aria-rowindex="1">
+            <div role="columnheader">Referencia</div>
+            <div role="columnheader">Solicitante</div>
+            <div role="columnheader">Compra</div>
+            <div role="columnheader" class="numero">Comprado</div>
+            <div role="columnheader" class="numero">Entregado</div>
+            <div role="columnheader">Avance</div>
+            <div role="columnheader">Estado</div>
+          </div>
+          <p-virtualscroller [items]="solicitudes()" [itemSize]="altoFila()" [scrollHeight]="altoVista()"
+            [unstyled]="true" [tabindex]="0" [pt]="atributosScroller" [lazy]="true" [delay]="60"
+            [numToleratedItems]="3" (onLazyLoad)="cargarRango($event)">
+            <ng-template #item let-solicitud let-opciones="options">
+              @if (solicitud) {
+                <div class="fila-solicitud" role="row" [attr.aria-rowindex]="opciones.index + 2">
+                  <div class="celda-referencia" role="cell">
                     <div class="referencia-contenido">
                       <a class="referencia-enlace" [routerLink]="['/solicitudes', solicitud.id]" [attr.aria-label]="'Abrir detalle de la solicitud ' + solicitud.codigoReferencia">
-                        <span>{{ solicitud.codigoReferencia }}</span><span class="referencia-accion">Ver detalle <b aria-hidden="true">→</b></span>
+                        <span class="codigo-referencia" [title]="solicitud.codigoReferencia">{{ solicitud.codigoReferencia }}</span><span class="referencia-accion">Ver detalle <b aria-hidden="true">→</b></span>
                       </a>
                       <small>{{ etiquetaTipo(solicitud.tipoReferencia) }}</small>
                     </div>
-                  </td>
-                  <td data-etiqueta="Solicitante">{{ solicitud.nombreSolicitante }}</td>
-                  <td data-etiqueta="Compra">{{ solicitud.fechaCompra | date:'dd/MM/yyyy' }}</td>
-                  <td data-etiqueta="Comprado" class="numero">{{ solicitud.cantidadTotalComprada | number:'1.0-2' }}</td>
-                  <td data-etiqueta="Entregado" class="numero">{{ solicitud.cantidadTotalEntregada | number:'1.0-2' }}</td>
-                  <td data-etiqueta="Avance"><div class="avance"><span>{{ solicitud.porcentajeEntregado | number:'1.0-0' }}%</span><div class="barra-progreso"><i [style.width.%]="solicitud.porcentajeEntregado"></i></div></div></td>
-                  <td data-etiqueta="Estado"><span [class]="'insignia insignia--' + solicitud.estadoCumplimiento">{{ etiquetaEstado(solicitud.estadoCumplimiento) }}</span></td>
-                </tr>
+                  </div>
+                  <div class="celda-solicitante" role="cell" [title]="solicitud.nombreSolicitante">{{ solicitud.nombreSolicitante }}</div>
+                  <div class="celda-compra" data-etiqueta="Compra" role="cell">{{ solicitud.fechaCompra | date:'dd/MM/yyyy' }}</div>
+                  <div class="celda-comprado numero" data-etiqueta="Comprado" role="cell">{{ solicitud.cantidadTotalComprada | number:'1.0-2' }}</div>
+                  <div class="celda-entregado numero" data-etiqueta="Entregado" role="cell">{{ solicitud.cantidadTotalEntregada | number:'1.0-2' }}</div>
+                  <div class="celda-avance" data-etiqueta="Avance" role="cell">
+                    <div class="avance"><span>{{ solicitud.porcentajeEntregado | number:'1.0-0' }}%</span><div class="barra-progreso" aria-hidden="true"><i [style.width.%]="solicitud.porcentajeEntregado"></i></div></div>
+                  </div>
+                  <div class="celda-estado" role="cell"><span [class]="'insignia insignia--' + solicitud.estadoCumplimiento">{{ etiquetaEstado(solicitud.estadoCumplimiento) }}</span></div>
+                </div>
+              } @else {
+                <div class="fila-solicitud fila-pendiente" aria-hidden="true"><span></span><span></span><span></span></div>
               }
-            </tbody>
-          </table>
+            </ng-template>
+          </p-virtualscroller>
         </div>
       }
+      @else if (!error()) { <app-estado-vacio titulo="No encontramos solicitudes" detalle="Prueba con otros filtros o registra una solicitud nueva." /> }
     </section>
   `,
   styleUrl: './solicitudes.component.scss',
@@ -95,65 +102,104 @@ export class SolicitudesComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly destruccion = inject(DestroyRef);
   private readonly porPagina = 25;
-  private peticion?: Subscription;
-  readonly solicitudes = signal<SolicitudFila[]>([]);
+  private readonly scroller = viewChild(Scroller);
+  private readonly medioCompacto = inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 1050px)');
+  private readonly vistaCompacta = signal(this.medioCompacto?.matches ?? false);
+  private peticiones = new Subscription();
+  private readonly solicitados = new Set<number>();
+  private readonly completados = new Set<number>();
+  private readonly fallidos = new Set<number>();
+  readonly solicitudes = signal<(SolicitudFila | undefined)[]>([]);
   readonly solicitantes = signal<Pick<Solicitante, 'id' | 'nombre'>[] | null>(null);
   readonly cargando = signal(true);
   readonly error = signal('');
   readonly cargandoSolicitantes = signal(false);
   readonly errorSolicitantes = signal(false);
-  readonly pagina = signal(1);
-  readonly total = signal(0);
-  readonly paginas = computed(() => this.cantidadPaginas(this.total()));
-  readonly desde = computed(() => (this.pagina() - 1) * this.porPagina + 1);
-  readonly hasta = computed(() => this.desde() + this.solicitudes().length - 1);
+  readonly total = computed(() => this.solicitudes().length);
+  readonly altoFila = computed(() => this.vistaCompacta() ? 132 : 54);
+  readonly altoVista = computed(() => {
+    const disponible = this.vistaCompacta() ? 'calc(100dvh - 24rem)' : 'calc(100dvh - 17rem)';
+    return `min(${this.total() * this.altoFila()}px, max(224px, ${disponible}))`;
+  });
+  readonly atributosScroller = {
+    root: { class: 'viewport-solicitudes', role: 'rowgroup' },
+    content: { class: 'contenido-solicitudes' },
+    spacer: { class: 'espaciador-solicitudes', 'aria-hidden': 'true' },
+  };
   readonly filtros = this.fb.nonNullable.group({ buscar: '', estado: '', solicitanteId: '', anio: new Date().getFullYear() });
 
   ngOnInit(): void {
+    const alCambiarVista = (evento: MediaQueryListEvent) => {
+      this.scroller()?.scrollToIndex(0);
+      this.vistaCompacta.set(evento.matches);
+    };
+    this.medioCompacto?.addEventListener('change', alCambiarVista);
+    this.destruccion.onDestroy(() => this.medioCompacto?.removeEventListener('change', alCambiarVista));
     this.filtros.valueChanges.pipe(
-      tap(() => {
-        this.peticion?.unsubscribe();
-        this.pagina.set(1);
-        this.cargando.set(true);
-        this.error.set('');
-      }),
+      tap(() => this.reiniciar()),
       debounceTime(250),
       takeUntilDestroyed(this.destruccion),
-    ).subscribe(() => this.cargar());
-    this.cargar();
+    ).subscribe(() => this.cargarBloque(1));
+    this.cargarBloque(1);
   }
 
-  cargar(pagina = this.pagina()): void {
-    this.peticion?.unsubscribe();
-    this.pagina.set(pagina);
-    this.cargando.set(true);
+  cargarRango(rango: ScrollerLazyLoadEvent): void {
+    if (this.cargando()) return;
+    const primerBloque = Math.floor(rango.first / this.porPagina) + 1;
+    const ultimoBloque = Math.ceil(Math.min(rango.last, this.total()) / this.porPagina);
+    for (let numero = primerBloque; numero <= ultimoBloque; numero++) {
+      this.cargarBloque(numero);
+    }
+  }
+
+  reintentar(): void {
+    const pendientes = [...this.fallidos];
+    this.fallidos.clear();
     this.error.set('');
+    if (this.total() === 0) this.cargando.set(true);
+    for (const numero of pendientes) this.cargarBloque(numero);
+  }
+
+  private cargarBloque(numero: number): void {
+    if (this.solicitados.has(numero) || this.completados.has(numero) || this.fallidos.has(numero)) return;
+    this.solicitados.add(numero);
     const f = this.filtros.getRawValue();
-    this.peticion = this.api.solicitudesPaginadas(pagina, this.porPagina, {
+    this.peticiones.add(this.api.solicitudesPaginadas(numero, this.porPagina, {
       busqueda: f.buscar.trim(), estado: f.estado, solicitanteId: f.solicitanteId, anio: f.anio,
-    }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+    }).pipe(
+      takeUntilDestroyed(this.destruccion),
+      finalize(() => this.solicitados.delete(numero)),
+    ).subscribe({
       next: (datos) => {
-        const ultima = this.cantidadPaginas(datos.total);
-        if (pagina > ultima) {
-          this.cargar(ultima);
+        const anteriores = this.solicitudes();
+        if (numero > 1 && anteriores.length !== datos.total) {
+          this.reiniciar();
+          this.cargarBloque(1);
           return;
         }
-        this.pagina.set(datos.pagina);
-        this.solicitudes.set(datos.items);
-        this.total.set(datos.total);
+        const filas = anteriores.length === datos.total ? anteriores.slice() : new Array<SolicitudFila | undefined>(datos.total);
+        const inicio = (numero - 1) * this.porPagina;
+        datos.items.forEach((fila, indice) => filas[inicio + indice] = fila);
+        this.completados.add(numero);
+        this.solicitudes.set(filas);
         this.cargando.set(false);
       },
       error: (error) => {
-        this.solicitudes.set([]);
+        this.fallidos.add(numero);
         this.error.set(mensajeError(error, 'No pudimos cargar las solicitudes.'));
         this.cargando.set(false);
       },
-    });
+    }));
   }
 
-  cambiarPagina(desplazamiento: -1 | 1): void {
-    const pagina = this.pagina() + desplazamiento;
-    if (!this.cargando() && pagina >= 1 && pagina <= this.paginas()) this.cargar(pagina);
+  private reiniciar(): void {
+    this.peticiones.unsubscribe();
+    this.peticiones = new Subscription();
+    this.completados.clear();
+    this.fallidos.clear();
+    this.cargando.set(true);
+    this.error.set('');
+    this.solicitudes.set([]);
   }
 
   cargarSolicitantes(): void {
@@ -169,9 +215,6 @@ export class SolicitudesComponent implements OnInit {
     });
   }
 
-  private cantidadPaginas(total: number): number {
-    return Math.max(1, Math.ceil(total / this.porPagina));
-  }
   limpiar(): void { this.filtros.reset({ buscar: '', estado: '', solicitanteId: '', anio: new Date().getFullYear() }); }
   etiquetaEstado(estado: string): string { return ({ sin_entrega: 'Sin entrega', parcial: 'Parcial', completa: 'Completa', sobreentrega: 'Sobreentrega', anulada: 'Anulada' } as Record<string,string>)[estado] ?? estado; }
   etiquetaTipo(tipo: string): string { return tipo === 'centro_costo' ? 'Centro de costo' : 'CIM'; }

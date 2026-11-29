@@ -4,14 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"sort"
+	"strings"
 )
 
-func movimientoFlujo(ctx context.Context, tx *sql.Tx, p perfil, planta, material int64, retiro, viaje any, tipo, motivo string, fisico, reservado float64) error {
+func movimientoFlujo(ctx context.Context, tx *sql.Tx, p perfil, planta, material int64, retiro, viaje any, tipo, motivo, fecha string, fisico, reservado float64) error {
 	folio, err := folioFlujo("INV")
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO movimientos_inventario_aridos(operacion,planta_id,material_id,retiro_id,viaje_id,tipo,cambio_fisico_m3,cambio_reservado_m3,motivo,fecha_operativa,registrado_por) VALUES(?,?,?,?,?,?,?,?,?,UTC_DATE(),?)", folio, planta, material, retiro, viaje, tipo, m3(fisico), m3(reservado), motivo, p.ID)
+	_, err = tx.ExecContext(ctx, `INSERT INTO movimientos_inventario_aridos(
+		operacion,planta_id,material_id,retiro_id,viaje_id,tipo,cambio_fisico_m3,cambio_reservado_m3,
+		motivo,fecha_operativa,registrado_por,registrado_en) VALUES(?,?,?,?,?,?,?,?,?,COALESCE(NULLIF(?,''),UTC_DATE()),?,UTC_TIMESTAMP(3))`,
+		folio, planta, material, retiro, viaje, tipo, m3(fisico), m3(reservado), motivo, fecha, p.ID)
 	return err
 }
 
@@ -37,15 +41,38 @@ func moverStockFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) 
 		return nil, conflicto("La cantidad no es válida para el movimiento")
 	}
 	if e.Tipo == "inicial" {
-		if err := cambioRequerido(tx.ExecContext(ctx, "INSERT INTO inventario_aridos(planta_id,material_id,fisico_m3) SELECT p.id,m.id,? FROM plantas p JOIN materiales m ON m.id=? WHERE p.id=? AND p.activa=1 AND m.activo=1 AND m.unidad_medida='m3'", m3(l.Cantidad), l.Material, e.Planta)); err != nil {
+		err := cambioRequerido(tx.ExecContext(ctx, `INSERT INTO inventario_aridos(planta_id,material_id,fisico_m3)
+			SELECT p.id,m.id,? FROM plantas p JOIN materiales m ON m.id=?
+			WHERE p.id=? AND p.activa=1 AND m.activo=1 AND m.unidad_medida='m3'`,
+			m3(l.Cantidad), l.Material, e.Planta))
+		if duplicadoRegistro(err) {
+			return nil, conflicto("El saldo inicial ya está registrado para esta planta y material. Usa Registrar producción o Ajustar stock.")
+		}
+		if _, sinCambios := err.(*conflictoError); sinCambios {
+			return nil, conflicto("Selecciona una planta y un material activos. El material debe medirse en m³.")
+		}
+		if err != nil {
 			return nil, err
 		}
 	} else {
-		if err := cambioRequerido(tx.ExecContext(ctx, "UPDATE inventario_aridos SET fisico_m3=fisico_m3+? WHERE planta_id=? AND material_id=? AND fisico_m3+?>=reservado_m3", m3(l.Cantidad), e.Planta, l.Material, m3(l.Cantidad))); err != nil {
+		cantidad := m3(l.Cantidad)
+		err := cambioRequerido(tx.ExecContext(ctx, `UPDATE inventario_aridos i
+			JOIN plantas p ON p.id=i.planta_id AND p.activa=1
+			JOIN materiales m ON m.id=i.material_id AND m.activo=1 AND m.unidad_medida='m3'
+			SET i.fisico_m3=i.fisico_m3+?
+			WHERE i.planta_id=? AND i.material_id=? AND i.fisico_m3+?>=i.reservado_m3`,
+			cantidad, e.Planta, l.Material, cantidad))
+		if _, sinCambios := err.(*conflictoError); sinCambios {
+			if l.Cantidad < 0 {
+				return nil, conflicto("Solo puedes quitar el stock disponible de un material activo con saldo inicial registrado.")
+			}
+			return nil, conflicto("Registra el saldo inicial y verifica que la planta y el material estén activos.")
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
-	return e.Planta, movimientoFlujo(ctx, tx, p, e.Planta, l.Material, nil, nil, e.Tipo, e.Nota, l.Cantidad, 0)
+	return e.Planta, movimientoFlujo(ctx, tx, p, e.Planta, l.Material, nil, nil, e.Tipo, strings.TrimSpace(e.Nota), "", l.Cantidad, 0)
 }
 
 func autorizarRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
@@ -106,7 +133,7 @@ func autorizarRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFl
 		if _, err = tx.ExecContext(ctx, "INSERT INTO reservas_aridos(retiro_id,planta_id,material_id,cantidad_m3) VALUES(?,?,?,?)", retiro, planta, l.Material, m3(l.Cantidad)); err != nil {
 			return nil, err
 		}
-		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, nil, "reserva", "Autorización de retiro", 0, l.Cantidad); err != nil {
+		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, nil, "reserva", "Autorización de retiro", "", 0, l.Cantidad); err != nil {
 			return nil, err
 		}
 	}
@@ -184,7 +211,7 @@ func despacharFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (
 		if err = cambioRequerido(tx.ExecContext(ctx, "INSERT INTO entregas_materiales(entrega_id,solicitud_material_id,cantidad_entregada) SELECT ?,id,? FROM solicitudes_materiales WHERE solicitud_id=? AND material_id=?", id, q, o.solicitud.Int64, l.Material)); err != nil {
 			return nil, err
 		}
-		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, e.ID, "despacho", "Carga de camión", -l.Cantidad, -l.Cantidad); err != nil {
+		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, e.ID, "despacho", "Carga de camión", e.Fecha, -l.Cantidad, -l.Cantidad); err != nil {
 			return nil, err
 		}
 	}
@@ -260,7 +287,7 @@ func revertirDespachoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaF
 		if err = cambioRequerido(tx.ExecContext(ctx, "UPDATE reservas_aridos SET entregado_m3=entregado_m3-? WHERE retiro_id=? AND planta_id=? AND material_id=? AND entregado_m3>=?", q, retiro, planta, l.Material, q)); err != nil {
 			return nil, err
 		}
-		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, e.ID, "reversa", e.Nota, l.Cantidad, l.Cantidad); err != nil {
+		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, e.ID, "reversa", e.Nota, "", l.Cantidad, l.Cantidad); err != nil {
 			return nil, err
 		}
 	}

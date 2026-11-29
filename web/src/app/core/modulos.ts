@@ -16,7 +16,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
     descripcion: 'Verifica pagos, concilia abonos y autoriza retiros.',
   },
   {
-    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'retiros',
+    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'inventario',
     descripcion: 'Consulta retiros autorizados y registra stock y despachos.',
   },
   {

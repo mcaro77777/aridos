@@ -4,7 +4,7 @@ export interface Accion {
   titulo: string;
   roles: string[];
   campos: Campo[];
-  lineas?: 'pedido' | 'stock' | 'despacho' | 'comision';
+  lineas?: 'pedido' | 'despacho' | 'comision';
 }
 export interface Seccion {
   clave: string;
@@ -29,6 +29,7 @@ export const secciones: Seccion[] = [
     ] },
     { clave: 'cotizar', titulo: 'Preparar cotización', roles: [atencion], campos: [] },
   ] },
+  { clave: 'disponibilidad', titulo: 'Disponibilidad', ayuda: 'Consulta los áridos disponibles por planta. La disponibilidad se confirma al autorizar el retiro.', roles: [cliente], acciones: [] },
   { clave: 'clientes', titulo: 'Clientes', ayuda: 'Consulta las fichas que se usan para las solicitudes y el acceso al portal.', roles: [atencion, mop], acciones: [
     { clave: 'cliente', titulo: 'Registrar cliente', roles: [atencion], campos: [
       ['nombre', 'Nombre o razón social', 'text', true], ['tipo', 'Tipo de cliente', tiposCliente.join('|'), true],
@@ -68,11 +69,8 @@ export const secciones: Seccion[] = [
     ] },
     { clave: 'rechazar-pago', titulo: 'Rechazar comprobante', roles: [tesoreria], campos: [['id', 'Pago informado', 'pagos', true], ['nota', 'Motivo', 'text', true]] },
   ] },
-  { clave: 'inventario', titulo: 'Inventario', ayuda: 'Compara los metros cúbicos en patio, reservados y disponibles por planta.', roles: [operador, atencion, tesoreria, mop], acciones: [
-    { clave: 'stock', titulo: 'Registrar movimiento', roles: [operador], lineas: 'stock', campos: [
-      ['planta', 'Planta', 'plantas', true], ['tipo', 'Movimiento', 'inicial|produccion|ingreso|ajuste', true], ['nota', 'Motivo o respaldo', 'text', true],
-    ] },
-  ] },
+  { clave: 'inventario', titulo: 'Inventario', ayuda: 'Consulta el saldo y el historial de cada material por planta.', roles: [operador, atencion, tesoreria, mop, 'administrador'], acciones: [] },
+  // Conserva el destino de los enlaces antiguos de /gestion.
   { clave: 'movimientos', titulo: 'Movimientos de stock', ayuda: 'Consulta producción, ingresos, ajustes, reservas y salidas.', roles: [operador, mop], acciones: [] },
   { clave: 'retiros', titulo: 'Retiros autorizados', ayuda: 'Coordina la llegada del camión para cargar los materiales reservados.', roles: [operador, tesoreria, mop], acciones: [
     { clave: 'coordinar', titulo: 'Programar viaje', roles: [operador], campos: [

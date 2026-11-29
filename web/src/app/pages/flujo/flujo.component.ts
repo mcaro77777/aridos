@@ -13,6 +13,7 @@ import { IconoComponent } from '../../shared/icono.component';
 import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } from './acceso-cuenta.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, Seccion, secciones, tiposCliente } from './flujo-menus';
+import { InventarioChancadoraComponent } from './inventario-chancadora.component';
 
 type Valor = string | number | boolean | null;
 type Fila = Record<string, Valor>;
@@ -30,7 +31,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
 
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CotizacionPropuestaComponent],
+  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
@@ -68,7 +69,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           </select>
         </label>
       </nav>
-      @if (error() && !edicionCuenta() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
+      @if (!usaInventario() && error() && !edicionCuenta() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (accionActual()?.clave === 'usuario' && cuentaExistente(); as existente) {
         <div class="alerta alerta--info">
           <p role="status">Ese correo ya tiene una cuenta. Puedes agregarle perfiles desde su ficha.</p>
@@ -173,7 +174,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                 </label>
                 @if (modo !== 'comision') {
                   <label class="campo"><span class="campo__etiqueta">Cantidad en m³</span>
-                    <input type="number" [min]="modo === 'stock' ? null : 0.001" step="0.001" [name]="'cantidad'+i" [(ngModel)]="linea.cantidad" required>
+                    <input type="number" min="0.001" step="0.001" [name]="'cantidad'+i" [(ngModel)]="linea.cantidad" required>
                   </label>
                 }
                 @if (modo === 'comision') {
@@ -186,9 +187,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
                 }
               </div>
             }
-            @if (modo !== 'stock') {
-              <button class="boton boton--texto" type="button" (click)="agregarLinea()">{{ modo === 'comision' ? 'Agregar otro pago' : 'Agregar otro material' }}</button>
-            }
+            <button class="boton boton--texto" type="button" (click)="agregarLinea()">{{ modo === 'comision' ? 'Agregar otro pago' : 'Agregar otro material' }}</button>
           }
           <div class="acciones barra">
             <button class="boton" type="submit" [disabled]="!puedeGuardar(accion)">{{ guardando() ? 'Guardando…' : textoGuardar(accion) }}</button>
@@ -196,6 +195,10 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           </div>
         </form>
       }
+      @if (usaInventario()) {
+        <app-inventario-chancadora [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
+          [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
+      } @else {
       <div class="tarjeta herramientas-flujo">
         <div class="herramientas-flujo__fila">
           @if (pantalla.clave === 'clientes') {
@@ -322,6 +325,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           </div>
         }
       </section>
+      }
       @if (detalle(); as ficha) {
         <section class="tarjeta ficha-flujo" aria-labelledby="titulo-detalle-flujo">
           <div class="tarjeta__cabecera"><h2 id="titulo-detalle-flujo" #tituloDetalle tabindex="-1">{{ ficha.titulo }}</h2><div class="acciones">
@@ -387,13 +391,16 @@ export class FlujoComponent {
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
   readonly disponibles = computed(() => {
-    if (!this.modulo) return secciones.filter((s) => this.puede(s.roles));
+    const visibles = secciones.filter((s) => s.clave !== 'movimientos');
+    if (!this.modulo) return visibles.filter((s) => this.puede(s.roles));
     const { rol, seccionInicial } = this.modulo;
-    const permitidas = secciones.filter((s) => rol === 'administrador' ? s.roles.length === 0 : s.roles.includes(rol));
+    const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0));
     const inicial = permitidas.find((s) => s.clave === seccionInicial);
     return inicial ? [inicial, ...permitidas.filter((s) => s !== inicial)] : permitidas;
   });
   readonly actual = computed(() => this.disponibles().find((s) => s.clave === this.seccion()));
+  readonly usaInventario = computed(() => !this.enPortal && this.seccion() === 'inventario');
+  readonly puedeAdministrar = computed(() => this.auth.sesion()?.roles.includes('administrador') ?? false);
   readonly accionesVisibles = computed(() => (this.actual()?.acciones ?? []).filter((accion) =>
     this.puede(accion.roles) && !this.accionesClienteFila.includes(accion.clave)));
   readonly accionCotizar = computed(() => this.accionesVisibles().find((accion) => accion.clave === 'cotizar'));
@@ -441,7 +448,8 @@ export class FlujoComponent {
     effect(() => {
       const permitidas = this.disponibles();
       const pedida = this.parametros().get('seccion');
-      const destino = permitidas.find((s) => s.clave === pedida) ?? permitidas[0];
+      const clave = pedida === 'movimientos' ? 'inventario' : pedida;
+      const destino = permitidas.find((s) => s.clave === clave) ?? permitidas[0];
       if (destino && destino.clave !== this.seccion() && !this.guardando()) {
         untracked(() => this.seleccionarSeccion(destino.clave));
       }
@@ -501,6 +509,9 @@ export class FlujoComponent {
     if (this.filtraPendientes(clave) && this.soloPendientes) {
       return { titulo: 'No hay pendientes para mostrar', detalle: 'Desmarca Solo pendientes para ver también los registros que ya revisaste.', icono: 'cheque' };
     }
+    if (clave === 'disponibilidad') {
+      return { titulo: 'Aún no hay stock registrado', detalle: 'La disponibilidad aparecerá aquí cuando la planta registre su stock.', icono: 'solicitudes' };
+    }
     const presentacion = this.enPortal ? seccionesCliente[clave] : undefined;
     return presentacion
       ? { titulo: presentacion.vacio, detalle: presentacion.detalle, icono: presentacion.icono }
@@ -529,6 +540,7 @@ export class FlujoComponent {
 
   private seleccionarSeccion(id: string): void {
     this.seccion.set(id);
+    this.peticionClientes?.unsubscribe();
     this.accionActual.set(null);
     this.cerrarEditorCuenta(false);
     this.detalle.set(null);
@@ -549,8 +561,14 @@ export class FlujoComponent {
     if (!seccion) return;
     this.error.set('');
     this.errorCarga.set(false);
-    this.cargando.set(true);
     this.peticionDatos?.unsubscribe();
+    if (this.usaInventario()) {
+      this.peticionDatos = undefined;
+      this.datos.set({ columnas: [], filas: [] });
+      this.cargando.set(false);
+      return;
+    }
+    this.cargando.set(true);
     this.peticionDatos = this.http.get<Datos>(this.apiFlujo + seccion, { params: this.filtros() }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: (d) => { if (seccion === this.seccion()) { this.datos.set(d); this.cargando.set(false); } },
       error: (err) => {
@@ -587,7 +605,7 @@ export class FlujoComponent {
   }
 
   conPeriodo(clave: string): boolean {
-    return ['panel','pedidos','cotizaciones','ordenes','pagos','movimientos','viajes','abonos','rendiciones'].includes(clave);
+    return ['panel','pedidos','cotizaciones','ordenes','pagos','viajes','abonos','rendiciones'].includes(clave);
   }
 
   enlaceCsv(): string {
@@ -951,6 +969,7 @@ export class FlujoComponent {
       institucion: 'Institución', acceso_portal: 'Acceso al portal', numero_referencia: 'Referencia', activo: 'Estado de la ficha',
       nombre_solicitante: 'Cliente', estado_cumplimiento: 'Estado de entrega',
       total_comprado: 'Comprado (m³)', total_entregado: 'Entregado (m³)', total_pendiente: 'Pendiente (m³)',
+      disponible_m3: 'Disponible (m³)',
     };
     if (nombres[codigo]) return nombres[codigo];
     return codigo.replaceAll('_', ' ').replace(/m3$/,'m³').replace(/clp$/,'($)').replace(/^./, (c) => c.toUpperCase());

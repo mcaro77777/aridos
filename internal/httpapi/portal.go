@@ -19,7 +19,7 @@ func (s *Servidor) registrarRutasPortal(mux *http.ServeMux) {
 			})
 		}
 	}
-	registrarConsultas("", "clientes", "materiales", "historico-cliente", "pedidos", "cotizaciones", "ordenes", "pagos", "viajes")
+	registrarConsultas("", "clientes", "materiales", "disponibilidad", "historico-cliente", "pedidos", "cotizaciones", "ordenes", "pagos", "viajes")
 	registrarConsultas("/{id}", "pedido-lineas", "cotizacion-lineas", "orden-materiales")
 	for _, accion := range []string{"pedido", "aceptar", "rechazar", "informar-pago"} {
 		registrar("POST", accion, func(w http.ResponseWriter, r *http.Request) {

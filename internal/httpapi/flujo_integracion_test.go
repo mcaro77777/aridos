@@ -122,7 +122,15 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		}
 	}
 
-	accion(operador, "stock", fmt.Sprintf("{\"planta\":%d,\"tipo\":\"inicial\",\"nota\":\"Conteo QA\",\"lineas\":[{\"material\":%d,\"cantidad\":30}]}", planta, material))
+	movimientoStock := func(plantaID int64, tipo string, cantidad int) string {
+		return fmt.Sprintf(`{"planta":%d,"tipo":%q,"nota":"Conteo QA","lineas":[{"material":%d,"cantidad":%d}]}`, plantaID, tipo, material, cantidad)
+	}
+	apertura := movimientoStock(planta, "inicial", 30)
+	accion(operador, "stock", apertura)
+	llamada("POST", "/api/flujo/stock", apertura, operador, 409)
+	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", 5), muni, 403)
+	accion(operador, "stock", movimientoStock(planta, "ajuste", 5))
+	accion(operador, "stock", movimientoStock(planta, "ajuste", -5))
 	llamada("POST", "/api/flujo/cliente", `{"nombre":"No autorizado"}`, cliente, 403)
 	clientes := llamada("GET", "/api/flujo/clientes", "", cliente, 200)
 	if strings.Contains(clientes.Body.String(), "Otro cliente") || !strings.Contains(clientes.Body.String(), `"acceso_portal":1`) {
@@ -245,12 +253,68 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("El pago confirmado sigue entre los pendientes: %s", pagos.Body.String())
 	}
 	retiro := accion(teso, "autorizar", autorizar)
+	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", -19), operador, 409)
+	if disponibilidad := llamada("GET", "/api/portal/flujo/disponibilidad", "", cliente, 200); !strings.Contains(disponibilidad.Body.String(),
+		`"columnas":["planta","material","disponible_m3"]`) || !strings.Contains(disponibilidad.Body.String(), `"disponible_m3":"18.000"`) {
+		t.Fatalf("Disponibilidad del portal incorrecta tras la reserva: %s", disponibilidad.Body.String())
+	}
+	llamada("GET", "/api/flujo/movimientos", "", cliente, 403)
+	llamada("GET", "/api/flujo/inventario?ambito=chancadora", "", muni, 403)
 	entrega := func(cantidad int) int64 {
 		viaje := accion(operador, "coordinar", fmt.Sprintf("{\"id\":%d,\"planta\":%d,\"fecha\":\"2026-11-28\"}", retiro, planta))
 		accion(operador, "despachar", fmt.Sprintf("{\"id\":%d,\"fecha\":\"2026-11-28\",\"chofer\":%d,\"vehiculo\":%d,\"lineas\":[{\"material\":%d,\"cantidad\":%d}]}", viaje, chofer, vehiculo, material, cantidad))
 		return viaje
 	}
 	ultimo := entrega(6)
+	var solicitudVenta, entregaVenta int64
+	err = db.QueryRow("SELECT o.solicitud_id,v.entrega_id FROM viajes_aridos v JOIN retiros_aridos r ON r.id=v.retiro_id JOIN ordenes_pago_aridos o ON o.id=r.orden_id WHERE v.id=?", ultimo).
+		Scan(&solicitudVenta, &entregaVenta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rutaSolicitudVenta := fmt.Sprintf("/api/solicitudes/%d", solicitudVenta)
+	const anularHistorico = `{"motivo":"Corrección histórica QA"}`
+	llamada("PATCH", rutaSolicitudVenta, `{"observaciones":"Edición histórica QA"}`, admin, 409)
+	llamada("POST", rutaSolicitudVenta+"/anular", anularHistorico, admin, 409)
+	llamada("POST", rutaSolicitudVenta+"/entregas", fmt.Sprintf(`{"fechaEntrega":"2026-11-28","materiales":[{"materialId":%d,"cantidadEntregada":1}]}`, material), admin, 409)
+	llamada("POST", fmt.Sprintf("/api/entregas/%d/anular", entregaVenta), anularHistorico, admin, 409)
+	filtroStock := fmt.Sprintf("?planta_id=%d&material_id=%d", planta, material)
+	if inventario := llamada("GET", "/api/flujo/inventario"+filtroStock, "", teso, 200); !strings.Contains(inventario.Body.String(),
+		`"saldo_inicial_m3":"30.000"`) || !strings.Contains(inventario.Body.String(), `"disponible_m3":"18.000"`) {
+		t.Fatalf("El despacho debe conservar el saldo disponible: %s", inventario.Body.String())
+	}
+	var historial struct {
+		Filas []struct {
+			ID          int64
+			Tipo        string
+			Responsable string
+			Motivo      string
+			Cambio      string `json:"cambio_disponible_m3"`
+			Saldo       string `json:"saldo_disponible_m3"`
+			Folio       string `json:"folio_orden"`
+			Referencia  string `json:"codigo_referencia"`
+			Cliente     string
+			Fecha       string `json:"fecha_operativa"`
+		}
+	}
+	rutaMovimientos := "/api/flujo/movimientos" + filtroStock
+	movimientos := llamada("GET", rutaMovimientos, "", muni, 200)
+	if err = json.Unmarshal(movimientos.Body.Bytes(), &historial); err != nil || len(historial.Filas) != 5 {
+		t.Fatalf("Historial de inventario incompleto: %s (%v)", movimientos.Body.String(), err)
+	}
+	despacho, reserva, resta, suma, inicial := historial.Filas[0], historial.Filas[1], historial.Filas[2], historial.Filas[3], historial.Filas[4]
+	if despacho.Tipo != "despacho" || despacho.Responsable != "planta" || despacho.Cambio != "0.000" || despacho.Saldo != "18.000" ||
+		!strings.HasPrefix(despacho.Fecha, "2026-11-28") || reserva.Tipo != "reserva" || reserva.Responsable != "teso" ||
+		reserva.Cambio != "-12.000" || reserva.Saldo != "18.000" || reserva.Folio == "" || reserva.Referencia != "QA-2026" ||
+		reserva.Cliente != "Cliente aislado de pruebas" || despacho.Cliente != reserva.Cliente ||
+		resta.Tipo != "ajuste" || resta.Cambio != "-5.000" || resta.Motivo != "Conteo QA" || suma.Cambio != "5.000" || inicial.Tipo != "inicial" {
+		t.Fatalf("Detalles de movimientos incorrectos: %s", movimientos.Body.String())
+	}
+	conCursor := llamada("GET", fmt.Sprintf("%s&antes_id=%d", rutaMovimientos, despacho.ID), "", mop, 200)
+	if err = json.Unmarshal(conCursor.Body.Bytes(), &historial); err != nil || len(historial.Filas) != 4 ||
+		historial.Filas[0].ID != reserva.ID || historial.Filas[0].Saldo != "18.000" {
+		t.Fatalf("El cursor debe conservar el saldo acumulado: %s (%v)", conCursor.Body.String(), err)
+	}
 	var fisico, reservado int
 	if err = db.QueryRow("SELECT CAST(fisico_m3 AS SIGNED),CAST(reservado_m3 AS SIGNED) FROM inventario_aridos WHERE planta_id=? AND material_id=?", planta, material).Scan(&fisico, &reservado); err != nil || fisico != 24 || reservado != 6 {
 		t.Fatalf("Stock tras entrega parcial: %d %d %v", fisico, reservado, err)
@@ -352,6 +416,14 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	nuevaPlanta := `{"nombre":"Segunda planta QA","codigo":"QA2"}`
 	llamada("POST", "/api/flujo/planta", nuevaPlanta, muni, 403)
 	segundaPlanta := accion(bootstrap, "planta", nuevaPlanta)
+	llamada("POST", "/api/flujo/stock", movimientoStock(segundaPlanta, "inicial", 6), operador, 403)
+	accion(admin, "stock", movimientoStock(segundaPlanta, "inicial", 6))
+	for _, recurso := range []string{"plantas", "inventario", "movimientos"} {
+		ruta := "/api/flujo/" + recurso + "?ambito=chancadora"
+		if ajena := llamada("GET", ruta, "", operador, 200); strings.Contains(ajena.Body.String(), "Segunda planta QA") {
+			t.Fatalf("Se mostró una planta ajena en %s: %s", recurso, ajena.Body.String())
+		}
+	}
 	var altaAuditada bool
 	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM auditoria_aridos
 		WHERE entidad='flujo' AND entidad_id=? AND accion='planta' AND origen='sistema' AND usuario_id IS NULL)`, segundaPlanta).Scan(&altaAuditada); err != nil || !altaAuditada {

@@ -1,0 +1,83 @@
+:host {
+  --barra-inicial: #817a92;
+  --barra-reservada: #a96711;
+  display: block;
+  min-width: 0;
+}
+
+.cabecera-stock { flex-wrap: wrap; }
+.cabecera-stock p { margin: .25rem 0 0; color: var(--texto-suave); font-size: .9rem; }
+
+.leyenda-stock, .materiales-stock { margin: 0; list-style: none; }
+.leyenda-stock {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem 1rem;
+  padding: 0;
+  color: var(--texto-suave);
+  font-size: .83rem;
+}
+
+.leyenda-stock li { display: flex; align-items: center; gap: .35rem; }
+.muestra { width: .62rem; height: .62rem; border-radius: .2rem; }
+.inicial { background: var(--barra-inicial); }
+.disponible { background: var(--primario); }
+.reservado { background: var(--barra-reservada); }
+
+.materiales-stock {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: .75rem;
+  padding: 1rem 1.2rem 1.2rem;
+}
+
+.material-stock {
+  min-width: 0;
+  padding: .8rem .95rem;
+  border: 1px solid var(--borde-suave);
+  border-radius: var(--radio-control);
+}
+
+.material-stock h3 {
+  margin: 0 0 .55rem;
+  font-size: 1.08rem;
+  overflow-wrap: anywhere;
+}
+
+.lectura-stock {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .1rem .6rem;
+  margin-bottom: .25rem;
+  color: var(--texto-suave);
+  font-size: .85rem;
+}
+
+.lectura-stock strong { color: var(--texto); font-variant-numeric: tabular-nums; }
+.lectura-stock--actual { margin-top: .52rem; }
+
+.pista-stock {
+  display: flex;
+  height: .52rem;
+  overflow: hidden;
+  border-radius: .4rem;
+  background: var(--superficie-3);
+}
+
+.pista-stock--sin-datos { border: 1px dashed var(--borde); background: transparent; }
+.pista-stock span { display: block; }
+
+.cifras-stock {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem .8rem;
+  margin: .6rem 0 0;
+  font-size: .82rem;
+}
+
+.cifras-stock dt { color: var(--texto-suave); }
+.cifras-stock dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sin-saldos { margin: 0; padding: 1.2rem; color: var(--texto-suave); }

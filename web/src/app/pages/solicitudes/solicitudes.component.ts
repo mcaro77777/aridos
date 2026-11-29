@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe, DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -101,9 +101,12 @@ export class SolicitudesComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly fb = inject(FormBuilder);
   private readonly destruccion = inject(DestroyRef);
+  private readonly documento = inject(DOCUMENT);
   private readonly porPagina = 25;
   private readonly scroller = viewChild(Scroller);
-  private readonly medioCompacto = inject(DOCUMENT).defaultView?.matchMedia?.('(max-width: 1050px)');
+  private readonly contenedorFilas = viewChild<Scroller, ElementRef<HTMLElement>>(Scroller, { read: ElementRef });
+  private readonly altoDisponible = signal(0);
+  private readonly medioCompacto = this.documento.defaultView?.matchMedia?.('(max-width: 1050px)');
   private readonly vistaCompacta = signal(this.medioCompacto?.matches ?? false);
   private peticiones = new Subscription();
   private readonly solicitados = new Set<number>();
@@ -118,8 +121,8 @@ export class SolicitudesComponent implements OnInit {
   readonly total = computed(() => this.solicitudes().length);
   readonly altoFila = computed(() => this.vistaCompacta() ? 132 : 54);
   readonly altoVista = computed(() => {
-    const disponible = this.vistaCompacta() ? 'calc(100dvh - 24rem)' : 'calc(100dvh - 17rem)';
-    return `min(${this.total() * this.altoFila()}px, max(224px, ${disponible}))`;
+    const altoFila = this.altoFila();
+    return `${Math.min(this.total() * altoFila, Math.max(altoFila, this.altoDisponible()))}px`;
   });
   readonly atributosScroller = {
     root: { class: 'viewport-solicitudes', role: 'rowgroup' },
@@ -127,6 +130,31 @@ export class SolicitudesComponent implements OnInit {
     spacer: { class: 'espaciador-solicitudes', 'aria-hidden': 'true' },
   };
   readonly filtros = this.fb.nonNullable.group({ buscar: '', estado: '', solicitanteId: '', anio: new Date().getFullYear() });
+
+  constructor() {
+    afterRenderEffect({
+      read: (alLimpiar) => {
+        const filas = this.contenedorFilas()?.nativeElement;
+        const contenido = filas?.closest('main');
+        const ventana = this.documento.defaultView;
+        if (!filas || !contenido || !ventana) return;
+
+        const ajustarAlto = () => {
+          // El borde inferior de main incluye los filtros, las cabeceras y el relleno final.
+          const altoOcupado = contenido.getBoundingClientRect().bottom + ventana.scrollY - filas.getBoundingClientRect().height;
+          this.altoDisponible.set(Math.floor(this.documento.documentElement.clientHeight - altoOcupado));
+        };
+        const observador = new ResizeObserver(ajustarAlto);
+        observador.observe(contenido, { box: 'border-box' });
+        ventana.addEventListener('resize', ajustarAlto);
+        ajustarAlto();
+        alLimpiar(() => {
+          observador.disconnect();
+          ventana.removeEventListener('resize', ajustarAlto);
+        });
+      },
+    });
+  }
 
   ngOnInit(): void {
     const alCambiarVista = (evento: MediaQueryListEvent) => {

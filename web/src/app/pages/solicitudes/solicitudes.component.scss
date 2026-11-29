@@ -140,7 +140,7 @@
 }
 
 @media (max-width: 600px) {
-  .filtros { grid-template-columns: 1fr; }
+  .campo--buscar { grid-column: 1 / -1; }
   .limpiar { width: 100%; }
   .listado { box-shadow: none; }
 }

@@ -10,6 +10,7 @@ import { mensajeError } from '../../core/errores';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { ComprobanteCompraComponent } from './comprobante-compra.component';
+import { PagoSimuladoComponent } from './pago-simulado.component';
 
 type Tarifa = { id: number; nombre: string; precio: number | string | null };
 type Compra = { folio: string; token?: string; total: number; simulado: boolean; estado: 'pendiente' | 'confirmado' | 'en_revision' | 'rechazado'; urlPago?: string };
@@ -50,7 +51,7 @@ function normalizarRut(valor: string): string | null {
 
 @Component({
   selector: 'app-compra-directa',
-  imports: [CurrencyPipe, RouterLink, FormsModule, EstadoVacioComponent, IconoComponent, ComprobanteCompraComponent],
+  imports: [CurrencyPipe, RouterLink, FormsModule, EstadoVacioComponent, IconoComponent, ComprobanteCompraComponent, PagoSimuladoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './compra-directa.component.html',
   styleUrl: './compra-directa.component.scss',
@@ -74,6 +75,7 @@ export class CompraDirectaComponent implements OnInit {
   readonly errorPago = signal('');
   readonly cargando = signal(true);
   readonly pagando = signal(false);
+  readonly mostrarPagoSimulado = signal(false);
   readonly compra = signal<Compra | null>(null);
   readonly filas = computed(() => this.tarifas().map((fila) => {
     const valor = this.cantidades().get(fila.id) ?? '';
@@ -138,14 +140,37 @@ export class CompraDirectaComponent implements OnInit {
   }
 
   pagar(): void {
-    if (!this.puedePagar()) return;
+    const rut = this.rutParaPagar();
+    if (!rut || this.mostrarPagoSimulado()) return;
+    if (this.config()?.pagoSimulado) {
+      this.errorPago.set('');
+      this.mostrarPagoSimulado.set(true);
+      return;
+    }
+    this.enviarPago(rut);
+  }
+
+  confirmarPagoSimulado(): void {
+    if (!this.mostrarPagoSimulado() || !this.config()?.pagoSimulado) return;
+    const rut = this.rutParaPagar();
+    if (rut) this.enviarPago(rut);
+  }
+
+  cerrarPagoSimulado(): void {
+    if (!this.pagando()) this.mostrarPagoSimulado.set(false);
+  }
+
+  private rutParaPagar(): string | null {
+    if (!this.puedePagar()) return null;
     const rut = normalizarRut(this.rut());
     if (!rut) {
       this.errorRut.set('Revisa el RUT. Puedes escribirlo como 11.111.111-1.');
       this.editarRut();
-      return;
     }
+    return rut;
+  }
 
+  private enviarPago(rut: string): void {
     this.operacion ||= crypto.randomUUID();
     this.errorPago.set('');
     this.pagando.set(true);
@@ -155,6 +180,7 @@ export class CompraDirectaComponent implements OnInit {
       rut, lineas, total: this.total(), operacion: this.operacion,
     }).pipe(takeUntilDestroyed(this.destruccion), finalize(() => {
       this.pagando.set(false);
+      this.mostrarPagoSimulado.set(false);
       this.procesando.emit(false);
     })).subscribe({
       next: ({ resultado }) => {

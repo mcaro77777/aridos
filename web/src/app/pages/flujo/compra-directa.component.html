@@ -52,7 +52,12 @@
             <li class="material">
               <div class="material__nombre">
                 <strong>{{ fila.nombre }}</strong>
-                <span>{{ fila.precio | currency:'CLP':'symbol-narrow':'1.0-0' }} por m³</span>
+                <div class="material__precios">
+                  <span>{{ fila.precio | currency:'CLP':'symbol-narrow':'1.0-0' }} por m³</span>
+                  @if (fila.subtotal > 0) {
+                    <small class="material__subtotal">Subtotal {{ fila.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small>
+                  }
+                </div>
               </div>
               <div class="material__entrada">
                 <label class="campo">
@@ -65,8 +70,6 @@
                 </label>
                 @if (fila.milesimas === null) {
                   <small class="error-campo" [id]="'error-cantidad-' + fila.id">Escribe una cantidad como 2 o 2,5.</small>
-                } @else if (fila.subtotal > 0) {
-                  <small class="material__subtotal">{{ fila.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small>
                 }
               </div>
             </li>
@@ -104,7 +107,8 @@
         }
         <button class="boton pagar" type="submit" [disabled]="!puedePagar()">
           @if (pagando()) { Estamos confirmando tu pago… }
-          @else { {{ config()?.pagoSimulado ? 'Simular pago' : 'Pagar' }}@if (total() > 0) { {{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }} } }
+          @else if (config()?.pagoSimulado) { Ir al pago de prueba }
+          @else { Pagar@if (total() > 0) { {{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }} } }
         </button>
       </section>
     </form>
@@ -113,3 +117,6 @@
       detalle="Los materiales aparecerán cuando el MOP registre sus precios." icono="catalogos" /></div>
   }
 }
+
+<app-pago-simulado [abierto]="mostrarPagoSimulado()" [total]="total()" [procesando]="pagando()"
+  (cancelar)="cerrarPagoSimulado()" (confirmar)="confirmarPagoSimulado()" />

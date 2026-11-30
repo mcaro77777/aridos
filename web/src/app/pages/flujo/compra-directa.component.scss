@@ -16,9 +16,9 @@ h2 { margin: 0; }
 .material:first-child { border-top: 0; }
 .material__nombre { display: grid; gap: .2rem; padding-top: .15rem; min-width: 0; }
 .material__nombre strong { font-size: 1.05rem; overflow-wrap: anywhere; }
-.material__nombre span, .material__subtotal, .campo small { color: var(--texto-suave); }
+.material__precios { display: flex; flex-wrap: wrap; align-items: baseline; gap: .18rem .65rem; color: var(--texto-suave); }
+.material__subtotal { color: var(--texto); font-weight: 650; }
 .material__entrada { display: grid; justify-items: stretch; gap: .2rem; min-width: 0; }
-.material__subtotal { text-align: right; }
 .material input { text-align: right; }
 .compra input { min-height: 46px; font-size: 1rem; }
 .resumen-compra { display: grid; gap: .75rem; align-content: start; }
@@ -49,6 +49,20 @@ h2 { margin: 0; }
 .resultado h3 { margin: 1rem 0 .65rem; }
 .resultado__acciones { flex-wrap: wrap; margin-top: .85rem; }
 .resultado__acciones .boton { min-height: 44px; }
+
+@media (min-width: 821px) {
+  .compra { gap: .8rem; }
+  .materiales__encabezado { min-height: auto; padding: .75rem 1rem; }
+  .materiales__encabezado h2 { font-size: 1.12rem; }
+  .material { grid-template-columns: minmax(0, 1fr) minmax(8rem, 13rem); align-items: center; padding: .42rem 1rem; }
+  .material__nombre { gap: .08rem; padding-top: 0; }
+  .material__entrada .campo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; }
+  .material__entrada .campo__etiqueta { font-size: .82rem; }
+  .compra input { min-height: 42px; padding-block: .35rem; }
+  .resumen-compra { gap: .55rem; padding: .9rem 1rem; }
+  .resumen-compra__total { line-height: 1.15; }
+  .pagar { min-height: 44px; }
+}
 
 @media (max-width: 820px) {
   .compra { grid-template-columns: minmax(0, 1fr); }

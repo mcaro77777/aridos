@@ -16,6 +16,15 @@
 .secciones--portal .secciones__opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 32rem; }
 .secciones--portal .seccion { min-height: 46px; text-align: center; font-size: 1rem; }
 
+@media (min-width: 821px) {
+  .cabecera-flujo--portal { margin-bottom: .7rem; }
+  .cabecera-flujo--portal h1 { font-size: clamp(1.6rem, 2.25vw, 30px); margin-bottom: 0; }
+  .cabecera-flujo--portal p { margin-top: .28rem; }
+  .secciones--portal { margin-bottom: .75rem; }
+  .secciones--portal .secciones__opciones { max-width: 28rem; }
+  .secciones--portal .seccion { min-height: 44px; padding-block: .35rem; }
+}
+
 .seccion {
   min-height: 2.6rem;
   padding: .55rem .85rem;

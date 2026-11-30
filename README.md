@@ -114,12 +114,26 @@ Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_RE
 
 ### Ensayo de compra directa y retiro con QR
 
-1. Crea una instalación de pruebas con MySQL separado. En copias de `base_de_datos.sql`, `migracion_flujo_aridos_rapa_nui.sql` y `migracion_registro_publico.sql`, reemplaza `gestion_aridos` por `gestion_aridos_pruebas` y ejecútalas en ese orden. Con `gestion_aridos_pruebas` seleccionada, ejecuta `documentacion/migracion_retiro_qr_aridos.sql` y luego `documentacion/migracion_compra_directa_aridos.sql`. Usa datos ficticios para el ensayo.
-2. En esa instalación configura `ARIDOS_MODO_PRUEBAS=1`, la conexión `DATABASE_DSN` a `gestion_aridos_pruebas` y `APP_BASE_URL` con la URL HTTPS a la que accederán quienes recibirán los correos. Carga `GMAIL_USER`, `GMAIL_PASSWORD` como secreto y `ARIDOS_CORREOS_PRUEBA` con los dos correos de ensayo separados por coma. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.
-3. Crea cuentas individuales para MOP y operadores con planta asignada. Registra la planta, el stock inicial, chofer y vehículo de prueba. En **MOP → Precios de áridos**, define el precio en pesos por m³. Cada cambio deja el precio anterior, el nuevo, quién lo hizo, la fecha y el motivo.
-4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Con el RUT ficticio ingresado, el botón de pago valida el total en el servidor, registra el pago de prueba y pone en cola el correo con comprobante PDF y QR. La compra muestra su siguiente paso en **Mis compras**.
+1. Desde la carpeta del proyecto ejecuta `powershell -NoProfile -File .\documentacion\preparar_base_pruebas.ps1`. Abre `tmp/base_pruebas_aridos.sql` en DBeaver y ejecútalo como script completo sobre tu conexión MySQL. Crea `gestion_aridos_pruebas` y aplica las cinco migraciones en orden. Puedes volver a ejecutar el script para actualizar esa base.
+2. En el servicio de EasyPanel para el ensayo, usa las variables de abajo y conserva una cuenta de administrador y un `APP_AUTH_SECRET` propios del ambiente. El dominio en `APP_BASE_URL` debe abrir para quienes reciban el QR. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.
+3. Con la cuenta administradora, registra la planta, el stock inicial, el chofer y el vehículo de prueba. En **MOP → Precios de áridos**, define el precio en pesos por m³. Para recorrer las pantallas con cada perfil, crea una cuenta MOP y una cuenta de operador con la planta de ensayo asignada.
+4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Ingresa el RUT ficticio `1-9` y pulsa **Ir al pago de prueba**. Revisa el total y la tarjeta ficticia en la pantalla de pago y confirma. El sistema pone en cola el correo con el PDF y el QR. **Mis compras** muestra el siguiente paso.
 5. En el MOP, coteja el RUT, selecciona la planta y emite e imprime el comprobante. Aplica el timbre seco al papel. La emisión asigna el retiro y reserva el material. El mismo folio se usa para reimprimir.
 6. En la planta, abre la ficha, verifica el comprobante y registra el volumen cargado. Si la entrega se anotó durante una caída, ingresa su fecha efectiva y la referencia local. El historial muestra cada entrega, el operador y el volumen que queda pendiente.
+
+```dotenv
+APP_ENV=production
+APP_BASE_URL=https://dominio-de-ensayo.example
+ARIDOS_MODO_PRUEBAS=1
+DATABASE_DSN=usuario_ensayo:clave@tcp(host_mysql:3306)/gestion_aridos_pruebas?parseTime=true&loc=UTC&charset=utf8mb4
+ARIDOS_REGISTRO_PUBLICO=1
+ARIDOS_REGISTRO_MODO=directo
+GMAIL_USER=remitente@gmail.com
+GMAIL_PASSWORD=clave_de_aplicacion
+ARIDOS_CORREOS_PRUEBA=destino1@example.com,destino2@example.com
+```
+
+El modo de pruebas usa su propia base, procesa solo tarjeta ficticia y dirige los correos a los dos destinatarios configurados. Deja vacías las variables `FLOW_*` en ese servicio. En DBeaver, `enviado_en` en `correos_compra_aridos` indica cuándo aceptó el correo el servidor SMTP.
 
 Las pruebas de integración crean datos ficticios. Ejecuta `go test ./...` con `ARIDOS_TEST_DSN` sólo contra un MySQL desechable que tenga aplicados `base_de_datos.sql`, `migracion_flujo_aridos_rapa_nui.sql` y `migracion_registro_publico.sql`.
 

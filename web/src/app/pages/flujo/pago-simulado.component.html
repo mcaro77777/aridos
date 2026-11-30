@@ -1,0 +1,26 @@
+<dialog #dialogo aria-labelledby="titulo-pago-simulado" aria-describedby="ayuda-pago-simulado" (cancel)="manejarEscape($event)">
+  <div class="contenido" [attr.aria-busy]="procesando()">
+    <header>
+      <h2 id="titulo-pago-simulado" tabindex="-1" autofocus>Pago con tarjeta de prueba</h2>
+      <p id="ayuda-pago-simulado">Simula tu pago para generar el comprobante y el código QR del retiro.</p>
+    </header>
+
+    <div class="tarjeta-prueba">
+      <span>Tarjeta de ejemplo</span>
+      <strong aria-label="Tarjeta de ejemplo terminada en cuatro ceros">•••• &nbsp; •••• &nbsp; •••• &nbsp; 0000</strong>
+    </div>
+
+    <div class="total">
+      <span>Total de la compra de prueba</span>
+      <strong>{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>
+    </div>
+
+    <div class="acciones">
+      <button type="button" class="boton boton--secundario" [disabled]="procesando()" (click)="cancelar.emit()">Volver</button>
+      <button type="button" class="boton" [disabled]="procesando()" (click)="confirmar.emit()">
+        {{ procesando() ? 'Confirmando…' : 'Confirmar pago simulado' }}
+      </button>
+    </div>
+    @if (procesando()) { <span class="visualmente-oculto" role="status">Registrando el pago simulado</span> }
+  </div>
+</dialog>

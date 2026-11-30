@@ -207,6 +207,11 @@ func informarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo
 	if err = accesoCliente(ctx, tx, p, o.cliente, "tesoreria"); err != nil {
 		return nil, err
 	}
+	if directa, err := esCompraDirecta(ctx, tx, e.ID); err != nil {
+		return nil, err
+	} else if directa {
+		return nil, conflicto("Usa el pago en línea disponible en la ficha de esta compra")
+	}
 	if o.estado != "emitida" || e.Monto <= 0 || !fechaValida(e.Fecha) || validarLargo("Referencia", e.Referencia, 1, 100) != nil {
 		return nil, conflicto("Indica monto, fecha y referencia del comprobante para una orden vigente")
 	}

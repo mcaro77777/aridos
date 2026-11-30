@@ -13,6 +13,7 @@ import (
 type claveContexto string
 
 const claveUsuario claveContexto = "usuario"
+const claveNombre claveContexto = "nombre"
 
 type credenciales struct {
 	Usuario    string `json:"usuario"`
@@ -66,7 +67,8 @@ func (s *Servidor) cerrarSesion(w http.ResponseWriter, r *http.Request) {
 
 func (s *Servidor) sesionActual(w http.ResponseWriter, r *http.Request) {
 	usuario, _ := r.Context().Value(claveUsuario).(string)
-	escribirJSON(w, http.StatusOK, map[string]any{"autenticado": true, "usuario": usuario, "roles": perfilActual(r).Roles})
+	nombre, _ := r.Context().Value(claveNombre).(string)
+	escribirJSON(w, http.StatusOK, map[string]any{"autenticado": true, "usuario": usuario, "nombre": nombre, "roles": perfilActual(r).Roles})
 }
 
 func (s *Servidor) autenticar(siguiente http.Handler) http.Handler {
@@ -97,6 +99,7 @@ func (s *Servidor) autenticar(siguiente http.Handler) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), claveUsuario, usuario)
+		ctx = context.WithValue(ctx, claveNombre, usuario)
 		ctx = context.WithValue(ctx, clavePerfil, p)
 		siguiente.ServeHTTP(w, r.WithContext(ctx))
 	})

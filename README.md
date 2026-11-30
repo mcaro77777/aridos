@@ -92,11 +92,11 @@ Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, mo
 
 En **Atención municipal → Solicitudes**, usa **Preparar cotización** en la fila pendiente. La propuesta trae los materiales, las cantidades y los precios vigentes del catálogo. La fecha de vigencia sugerida es de siete días corridos y se puede editar junto con los materiales, cantidades y precios. Si falta una tarifa, indícala en la propuesta o actualízala en **Administración → Catálogos → Materiales**.
 
-Al pulsar **Enviar al cliente**, se valida el stock y la cotización aparece en **Cotizaciones** del portal. Si el solicitante se atiende en ventanilla y aún no tiene acceso al portal, usa **Emitir cotización** y abre su detalle en **Cotizaciones** para imprimirla.
+En atención presencial, usa **Emitir cotización** y abre su detalle en **Cotizaciones** del módulo municipal para imprimirla. El portal usa las tarifas vigentes para las compras directas.
 
 ### Registro de clientes
 
-Los clientes empiezan en `/portal` y revisan sus solicitudes, pagos y retiros en `/portal/cuenta` tras iniciar sesión.
+Los clientes empiezan en `/portal`. Tras iniciar sesión, eligen los materiales y pagan en **Comprar áridos**. En **Mis compras** consultan los comprobantes y el avance de cada retiro.
 
 1. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. El modo `directo` es el predeterminado y utiliza las tablas del flujo comercial.
 2. En `/portal`, el cliente elige crear una cuenta y escribe su nombre, correo y contraseña. La cuenta y su ficha se guardan al enviar el formulario y puede iniciar sesión de inmediato.
@@ -104,18 +104,20 @@ Los clientes empiezan en `/portal` y revisan sus solicitudes, pagos y retiros en
 
 Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_REGISTRO_MODO` a `correo`. Aplica `documentacion/migracion_registro_publico.sql` y configura `ARIDOS_SMTP_HOST`, `ARIDOS_SMTP_USUARIO`, `ARIDOS_SMTP_CLAVE` y `ARIDOS_SMTP_REMITENTE`. Usa `ARIDOS_SMTP_PUERTO=587` con `ARIDOS_SMTP_TLS=starttls`, o `465` con `implicito`, según el proveedor. El enlace vence a los 30 minutos.
 
-### Puesta en marcha de Flow
+### Puesta en marcha de la compra directa con Flow
 
-- Configura `FLOW_AMBIENTE=sandbox` en una instalación de pruebas con base separada y acceso HTTPS. Configura `FLOW_API_KEY`, `FLOW_SECRET_KEY` y `APP_BASE_URL` con los valores de ese entorno. La aplicación rechaza el uso de sandbox con `APP_ENV=production`.
-- La cuenta recaudadora debe estar habilitada para Flow. Flow usa `POST /api/flow/confirmacion` para notificar y `POST /api/flow/retorno` para devolver al cliente al portal.
-- Antes de usar `FLOW_AMBIENTE=produccion`, valida la cuenta recaudadora, los medios contratados y la conciliación. Prueba aprobación, rechazo, pago pendiente, retorno antes de la confirmación, aviso repetido, diferencias, doble canal y abono con comisión. Usa credenciales institucionales diferentes por ambiente.
+- En DBeaver selecciona la base de operación y ejecuta [`migracion_compra_directa_aridos.sql`](documentacion/migracion_compra_directa_aridos.sql) después de la migración del flujo de áridos. Puedes volver a ejecutar el script sobre la misma base.
+- Configura `FLOW_AMBIENTE=produccion`, `FLOW_API_KEY`, `FLOW_SECRET_KEY` y `APP_BASE_URL` con el dominio HTTPS de la aplicación. Para ensayar con la pasarela usa `FLOW_AMBIENTE=sandbox`, un ambiente de desarrollo con HTTPS y credenciales de sandbox.
+- Configura una cuenta recaudadora activa habilitada para Flow. Si hay varias, indica el código de la cuenta del portal en `ARIDOS_CUENTA_FLOW`. Configura el remitente con `ARIDOS_SMTP_*` y, si corresponde, indica las copias institucionales en `ARIDOS_CORREOS_COPIA` separadas por coma. El correo de compra real se dirige al comprador y a las copias configuradas.
+- Flow usa `POST /api/flow/confirmacion` para notificar y `POST /api/flow/retorno` para volver a **Mis compras**. Al confirmar el pago se habilita la ficha con QR y el comprobante PDF, y se encola el correo. El MOP valida la identidad antes de autorizar y reservar el retiro. Revisa la [confirmación de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/order-confirmation).
+- El cliente siempre entra a **Comprar áridos** y consulta el estado en **Mis compras**. Cuando el pago en línea está pendiente de configuración, el portal muestra las tarifas y el historial, e indica que el botón de pago aún no está disponible.
 
 ### Ensayo de compra directa y retiro con QR
 
-1. Crea una instalación de pruebas con MySQL separado. En copias de `base_de_datos.sql`, `migracion_flujo_aridos_rapa_nui.sql` y `migracion_registro_publico.sql`, reemplaza `gestion_aridos` por `gestion_aridos_pruebas` y ejecútalas en ese orden. Con `gestion_aridos_pruebas` seleccionada, ejecuta `documentacion/migracion_retiro_qr_aridos.sql`. Usa datos ficticios para el ensayo.
+1. Crea una instalación de pruebas con MySQL separado. En copias de `base_de_datos.sql`, `migracion_flujo_aridos_rapa_nui.sql` y `migracion_registro_publico.sql`, reemplaza `gestion_aridos` por `gestion_aridos_pruebas` y ejecútalas en ese orden. Con `gestion_aridos_pruebas` seleccionada, ejecuta `documentacion/migracion_retiro_qr_aridos.sql` y luego `documentacion/migracion_compra_directa_aridos.sql`. Usa datos ficticios para el ensayo.
 2. En esa instalación configura `ARIDOS_MODO_PRUEBAS=1`, la conexión `DATABASE_DSN` a `gestion_aridos_pruebas` y `APP_BASE_URL` con la URL HTTPS a la que accederán quienes recibirán los correos. Carga `GMAIL_USER`, `GMAIL_PASSWORD` como secreto y `ARIDOS_CORREOS_PRUEBA` con los dos correos de ensayo separados por coma. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.
 3. Crea cuentas individuales para MOP y operadores con planta asignada. Registra la planta, el stock inicial, chofer y vehículo de prueba. En **MOP → Precios de áridos**, define el precio en pesos por m³. Cada cambio deja el precio anterior, el nuevo, quién lo hizo, la fecha y el motivo.
-4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Con el RUT ficticio y **Simular pago con tarjeta**, el sistema valida el total, registra el pago de prueba y pone el correo con QR en cola. Usa el enlace de la ficha o escanea el QR recibido.
+4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Con el RUT ficticio ingresado, el botón de pago valida el total en el servidor, registra el pago de prueba y pone en cola el correo con comprobante PDF y QR. La compra muestra su siguiente paso en **Mis compras**.
 5. En el MOP, coteja el RUT, selecciona la planta y emite e imprime el comprobante. Aplica el timbre seco al papel. La emisión asigna el retiro y reserva el material. El mismo folio se usa para reimprimir.
 6. En la planta, abre la ficha, verifica el comprobante y registra el volumen cargado. Si la entrega se anotó durante una caída, ingresa su fecha efectiva y la referencia local. El historial muestra cada entrega, el operador y el volumen que queda pendiente.
 

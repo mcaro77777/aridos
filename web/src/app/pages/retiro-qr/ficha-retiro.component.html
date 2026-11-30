@@ -1,6 +1,6 @@
 <div class="vista-pantalla">
   <a class="boton boton--texto enlace-volver" [routerLink]="destinoVolver()" [queryParams]="seccionVolver()">
-    <app-icono nombre="volver" /> {{ destinoVolver().startsWith('/portal') ? 'Volver a mi portal' : 'Volver a comprobantes' }}
+    <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : 'Volver a comprobantes' }}
   </a>
   @if (cargando()) {
     <p class="tarjeta cargando" role="status">Cargando ficha de retiro…</p>
@@ -26,6 +26,20 @@
       </div>
     </header>
     @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
+    @if (esCliente() && compra.estado !== 'revocado' && compra.estado !== 'pago_no_vigente') {
+      <section class="tarjeta tarjeta__contenido siguiente-retiro" aria-labelledby="titulo-siguiente-retiro">
+        <h2 id="titulo-siguiente-retiro">
+          @switch (compra.estado) {
+            @case ('pendiente_validacion') { Ve al MOP con tu cédula y muestra este QR }
+            @case ('autorizado') { Retira tus áridos en {{ compra.comprobante?.planta }} }
+            @case ('cerrado') { Ya retiraste todo el material }
+          }
+        </h2>
+        @if (compra.estado === 'pendiente_validacion') { <p>En el MOP te entregarán el comprobante timbrado para retirar en la planta.</p> }
+        @else if (compra.estado === 'autorizado') { <p>Lleva tu cédula y el comprobante timbrado.</p> }
+        <app-comprobante-compra [token]="compra.token" />
+      </section>
+    }
     <section class="tarjeta" aria-labelledby="titulo-compra">
       <header class="tarjeta__cabecera"><h2 id="titulo-compra">Datos de la compra</h2></header>
       <dl class="tarjeta__contenido datos-compra">
@@ -88,7 +102,7 @@
           <h2 id="titulo-comprobante">Comprobante {{ comprobante.folio }}</h2>
           <p><strong>{{ comprobante.planta }}</strong> · Emitido por {{ comprobante.emitidoPor }} el {{ comprobante.emitidoEn | date:'dd/MM/yyyy HH:mm' }}</p>
           @if (comprobante.ubicacion) { <p>{{ comprobante.ubicacion }}</p> }
-          @if (compra.estado === 'autorizado') { <p>Al retirar, presenta el papel con timbre seco y la cédula.</p> }
+          @if (compra.estado === 'autorizado' && !esCliente()) { <p>Al retirar, presenta el papel con timbre seco y la cédula.</p> }
         </div>
         <div class="acciones">
           @if (puedeImprimir()) {
@@ -100,7 +114,7 @@
         </div>
         @if (errorQr()) { <p class="alerta alerta--error" role="alert">No pudimos cargar el QR de impresión. Actualiza la ficha para volver a intentarlo.</p> }
       </section>
-    } @else if (compra.estado === 'pendiente_validacion') {
+    } @else if (compra.estado === 'pendiente_validacion' && !esCliente()) {
       <p class="alerta alerta--info" role="status">Presenta el correo con el QR y tu cédula en el MOP para recibir el comprobante timbrado.</p>
     }
     @if (compra.puedeEntregar && registrarEntrega()) {

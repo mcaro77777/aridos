@@ -26,6 +26,11 @@ type configRegistroSMTP struct {
 }
 
 func cargarRegistroSMTP() (configRegistroSMTP, bool) {
+	config, valida := cargarSMTP()
+	return config, valida && os.Getenv("ARIDOS_REGISTRO_PUBLICO") == "1"
+}
+
+func cargarSMTP() (configRegistroSMTP, bool) {
 	c := configRegistroSMTP{
 		host:      strings.TrimSpace(os.Getenv("ARIDOS_SMTP_HOST")),
 		puerto:    strings.TrimSpace(os.Getenv("ARIDOS_SMTP_PUERTO")),
@@ -44,8 +49,7 @@ func cargarRegistroSMTP() (configRegistroSMTP, bool) {
 		}
 	}
 	p, err := strconv.Atoi(c.puerto)
-	return c, os.Getenv("ARIDOS_REGISTRO_PUBLICO") == "1" &&
-		err == nil && p > 0 && p <= 65535 &&
+	return c, err == nil && p > 0 && p <= 65535 &&
 		(c.tlsModo == "starttls" || c.tlsModo == "implicito") &&
 		c.host != "" && !strings.ContainsAny(c.host, ":/\\ \t\r\n") &&
 		c.usuario != "" && !strings.ContainsAny(c.usuario, "\x00\r\n") &&

@@ -55,11 +55,16 @@ func TestFlowSandboxBloqueadoEnProduccion(t *testing.T) {
 	}
 }
 
-func TestRetornoFlowAbreOrdenesDelPortal(t *testing.T) {
-	w := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodPost, "/api/flow/retorno", nil)
-	(&Servidor{}).retornoFlow(w, r)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/portal/cuenta?seccion=ordenes" {
-		t.Fatalf("Retorno inesperado: estado %d, destino %q", w.Code, w.Header().Get("Location"))
+func TestRetornoFlowAbreComprasDelPortal(t *testing.T) {
+	for _, caso := range []struct{ query, esperado string }{
+		{"", "/portal/cuenta?seccion=mis-compras"},
+		{"?folio=AR-123", "/portal/cuenta?folio=AR-123&seccion=mis-compras"},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/api/flow/retorno"+caso.query, nil)
+		(&Servidor{}).retornoFlow(w, r)
+		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != caso.esperado {
+			t.Fatalf("Retorno inesperado: estado %d, destino %q", w.Code, w.Header().Get("Location"))
+		}
 	}
 }

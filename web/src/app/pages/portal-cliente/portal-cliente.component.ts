@@ -30,8 +30,8 @@ import { mensajeError } from '../../core/errores';
 
     <main class="contenedor contenido-portal">
       <section class="presentacion-portal" aria-labelledby="titulo-portal">
-        <h1 id="titulo-portal">Solicita áridos<br>en <em>Rapa Nui</em></h1>
-        <p>Pide una cotización y consulta tus pagos y retiros desde el portal de clientes.</p>
+        <h1 id="titulo-portal">Compra áridos<br>en <em>Rapa Nui</em></h1>
+        <p>Elige tus materiales, paga en línea y revisa cuándo puedes retirarlos.</p>
       </section>
 
       <section class="tarjeta tarjeta-acceso" aria-labelledby="titulo-acceso-cliente">
@@ -80,16 +80,16 @@ import { mensajeError } from '../../core/errores';
         <h2 id="titulo-compra">Cómo comprar</h2>
         <ol>
           <li>
-            <h3>Solicita una cotización</h3>
-            <p>Indica qué material necesitas y cuántos metros cúbicos quieres.</p>
+            <h3>Elige tus materiales</h3>
+            <p>Escribe la cantidad que necesitas. El total se calcula automáticamente.</p>
           </li>
           <li>
-            <h3>Realiza el pago</h3>
-            <p>Acepta la cotización y sigue las instrucciones de tu orden de pago.</p>
+            <h3>Paga en línea</h3>
+            <p>Cuando se confirme el pago, recibirás por correo el comprobante y un código QR.</p>
           </li>
           <li>
-            <h3>Consulta tu retiro</h3>
-            <p>Revisa el estado de tu pedido y cuándo puedes retirar el material.</p>
+            <h3>Retira tus áridos</h3>
+            <p>Muestra el QR y tu cédula en el MOP. Lleva el comprobante timbrado y tu cédula a la planta.</p>
           </li>
         </ol>
       </section>

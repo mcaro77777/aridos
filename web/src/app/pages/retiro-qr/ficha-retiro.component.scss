@@ -4,6 +4,8 @@
 .enlace-volver { justify-self: start; }
 .cabecera-retiro { margin: 0; }
 .estado-retiro { flex-wrap: wrap; }
+.siguiente-retiro { display: grid; gap: .65rem; }
+.siguiente-retiro h2, .siguiente-retiro p { margin: 0; }
 .datos-compra { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; margin: 0; }
 .datos-compra dt { color: var(--texto-suave); font-weight: 600; font-size: .85rem; }
 .datos-compra dd { margin: .2rem 0 0; overflow-wrap: anywhere; }

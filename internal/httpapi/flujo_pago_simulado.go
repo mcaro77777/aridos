@@ -17,12 +17,12 @@ type resultadoPagoSimulado struct {
 	OrdenID  int64  `json:"ordenId"`
 	PagoID   int64  `json:"pagoId"`
 	Simulado bool   `json:"simulado"`
-	Token    string `json:"token"`
+	Token    string `json:"token,omitempty"`
 }
 
-func (s *Servidor) configuracionPago(w http.ResponseWriter, _ *http.Request) {
+func (s *Servidor) configuracionPago(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	escribirJSON(w, http.StatusOK, map[string]bool{"pagoSimulado": s.modoPruebas})
+	escribirJSON(w, http.StatusOK, map[string]bool{"pagoSimulado": s.modoPruebas, "pagoHabilitado": s.compraDirectaActiva(r.Context())})
 }
 
 func (s *Servidor) simularPago(w http.ResponseWriter, r *http.Request) {

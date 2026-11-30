@@ -80,21 +80,24 @@ func autorizarRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFl
 	if err != nil {
 		return nil, err
 	}
-	simulado, err := hayPagoSimuladoFlujo(ctx, tx, e.ID)
+	digital, err := hayRetiroDigitalFlujo(ctx, tx, e.ID)
 	if err != nil {
 		return nil, err
 	}
-	if simulado {
-		return nil, conflicto("Esta compra de prueba requiere validación de identidad y comprobante en el MOP")
+	if digital {
+		return nil, conflicto("Esta compra requiere validación de identidad y comprobante en el MOP")
 	}
 	return autorizarOrdenRetiroFlujo(ctx, tx, p, e, o)
 }
 
-func hayPagoSimuladoFlujo(ctx context.Context, tx *sql.Tx, orden int64) (bool, error) {
-	var simulado bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos
-		WHERE orden_id=? AND canal='simulado' AND estado='confirmado')`, orden).Scan(&simulado)
-	return simulado, err
+func hayRetiroDigitalFlujo(ctx context.Context, tx *sql.Tx, orden int64) (bool, error) {
+	const pagoSimulado = `EXISTS(SELECT 1 FROM pagos_aridos WHERE orden_id=? AND canal='simulado' AND estado='confirmado')`
+	var digital bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM control_retiros_aridos WHERE orden_id=?) OR `+pagoSimulado, orden, orden).Scan(&digital)
+	if tablaMySQLNoExiste(err) {
+		err = tx.QueryRowContext(ctx, `SELECT `+pagoSimulado, orden).Scan(&digital)
+	}
+	return digital, err
 }
 
 func autorizarOrdenRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo, o ordenFlujo) (int64, error) {
@@ -166,12 +169,12 @@ func coordinarViajeFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlu
 	if err := tx.QueryRowContext(ctx, "SELECT orden_id FROM retiros_aridos WHERE id=?", e.ID).Scan(&orden); err != nil {
 		return nil, err
 	}
-	simulado, err := hayPagoSimuladoFlujo(ctx, tx, orden)
+	digital, err := hayRetiroDigitalFlujo(ctx, tx, orden)
 	if err != nil {
 		return nil, err
 	}
-	if simulado {
-		return nil, conflicto("Abre la ficha QR del retiro de prueba para registrar la entrega")
+	if digital {
+		return nil, conflicto("Abre la ficha QR del retiro para registrar la entrega")
 	}
 	return coordinarViajeAutorizadoFlujo(ctx, tx, p, e)
 }
@@ -213,12 +216,12 @@ func despacharViajeFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlu
 		return nil, err
 	}
 	if !desdeQR {
-		simulado, err := hayPagoSimuladoFlujo(ctx, tx, orden)
+		digital, err := hayRetiroDigitalFlujo(ctx, tx, orden)
 		if err != nil {
 			return nil, err
 		}
-		if simulado {
-			return nil, conflicto("Abre la ficha QR del retiro de prueba para registrar la entrega")
+		if digital {
+			return nil, conflicto("Abre la ficha QR del retiro para registrar la entrega")
 		}
 	}
 	saldo, err := saldoFlujo(ctx, tx, orden)

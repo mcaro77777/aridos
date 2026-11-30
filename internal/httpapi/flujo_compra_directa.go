@@ -33,13 +33,15 @@ type entradaCompraDirecta struct {
 
 type resultadoCompraDirecta struct {
 	resultadoPagoSimulado
-	Folio string `json:"folio"`
-	Total int64  `json:"total"`
+	Folio   string `json:"folio"`
+	Total   int64  `json:"total"`
+	Estado  string `json:"estado"`
+	URLPago string `json:"urlPago,omitempty"`
 }
 
 func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
-	if !s.modoPruebas {
-		escribirError(w, http.StatusNotFound, "accion_inexistente", "Acción no disponible", nil)
+	if !s.compraDirectaActiva(r.Context()) {
+		s.errorFlujo(w, conflicto("El pago en línea aún no está disponible"))
 		return
 	}
 	var entrada entradaCompraDirecta
@@ -48,7 +50,7 @@ func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
 	}
 	entrada.Operacion = strings.ToLower(strings.TrimSpace(entrada.Operacion))
 	if !identificadorCompra.MatchString(entrada.Operacion) || entrada.Total <= 0 || entrada.Total > maximoTotalCompraDirecta {
-		s.errorFlujo(w, conflicto("Revisa la orden de prueba y su monto total"))
+		s.errorFlujo(w, conflicto("Revisa los materiales, las cantidades y el total de tu compra"))
 		return
 	}
 	rut, valido := normalizarRUTRetiro(entrada.RUT)
@@ -78,13 +80,21 @@ func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	resultado, err := s.registrarCompraDirecta(ctx, tx, perfilActual(r), entrada)
+	p := perfilActual(r)
+	resultado, err := s.registrarCompraDirecta(ctx, tx, p, entrada)
 	if err == nil {
 		err = tx.Commit()
 	}
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
+	}
+	if !s.modoPruebas {
+		resultado, err = s.iniciarPagoCompraDirecta(ctx, p, resultado.OrdenID, llamarFlow, false)
+		if err != nil {
+			s.errorFlujo(w, err)
+			return
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	escribirJSON(w, http.StatusOK, map[string]any{"resultado": resultado})
@@ -98,8 +108,8 @@ func (s *Servidor) registrarCompraDirecta(ctx context.Context, tx *sql.Tx, p per
 		return resultado, err
 	}
 	huella := sha256.Sum256(cuerpo)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO compras_directas_aridos(usuario_id,operacion,huella)
-		VALUES(?,?,?) ON DUPLICATE KEY UPDATE operacion=compras_directas_aridos.operacion`, p.ID, e.Operacion, huella[:]); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO compras_directas_aridos(usuario_id,operacion,huella,rut)
+		VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE operacion=compras_directas_aridos.operacion`, p.ID, e.Operacion, huella[:], e.RUT); err != nil {
 		return resultado, err
 	}
 	var huellaRegistrada []byte
@@ -112,7 +122,7 @@ func (s *Servidor) registrarCompraDirecta(ctx context.Context, tx *sql.Tx, p per
 		return resultado, conflicto("La operación ya se usó en una compra con otros datos")
 	}
 	if !orden.Valid {
-		orden.Int64, err = crearOrdenCompraDirecta(ctx, tx, p, e)
+		orden.Int64, err = s.crearOrdenCompraDirecta(ctx, tx, p, e)
 		if err != nil {
 			return resultado, err
 		}
@@ -121,16 +131,21 @@ func (s *Servidor) registrarCompraDirecta(ctx context.Context, tx *sql.Tx, p per
 			return resultado, err
 		}
 	}
-	resultado.resultadoPagoSimulado, err = s.confirmarPagoSimulado(ctx, tx, p, entradaPagoSimulado{ID: orden.Int64, RUT: e.RUT})
-	if err != nil {
-		return resultado, err
+	resultado.OrdenID = orden.Int64
+	resultado.Estado = "pendiente"
+	if s.modoPruebas {
+		resultado.resultadoPagoSimulado, err = s.confirmarPagoSimulado(ctx, tx, p, entradaPagoSimulado{ID: orden.Int64, RUT: e.RUT})
+		if err != nil {
+			return resultado, err
+		}
+		resultado.Estado = "confirmado"
 	}
 	err = tx.QueryRowContext(ctx, `SELECT folio,monto_clp FROM ordenes_pago_aridos WHERE id=?`, orden.Int64).
 		Scan(&resultado.Folio, &resultado.Total)
 	return resultado, err
 }
 
-func crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, e entradaCompraDirecta) (int64, error) {
+func (s *Servidor) crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, e entradaCompraDirecta) (int64, error) {
 	lineas := make([]lineaFlujo, 0, len(e.Lineas))
 	var total int64
 	for _, l := range e.Lineas {
@@ -155,11 +170,19 @@ func crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, e entrad
 	if total != e.Total {
 		return 0, conflicto("El total cambió. Actualiza los precios y revisa la compra antes de pagar")
 	}
-	cuenta, err := obtenerCuentaCompraPrueba(ctx, tx)
+	var cuenta int64
+	var err error
+	nota := "Compra directa en el portal"
+	if s.modoPruebas {
+		cuenta, err = obtenerCuentaCompraPrueba(ctx, tx)
+		nota = "Compra directa de prueba"
+	} else {
+		cuenta, err = obtenerCuentaCompraFlow(ctx, tx)
+	}
 	if err != nil {
 		return 0, err
 	}
-	pedido, err := idCompraDirecta(crearPedidoFlujo(ctx, tx, p, entradaFlujo{Lineas: lineas, Nota: "Compra directa de prueba"}))
+	pedido, err := idCompraDirecta(crearPedidoFlujo(ctx, tx, p, entradaFlujo{Lineas: lineas, Nota: nota}))
 	if err != nil {
 		return 0, err
 	}
@@ -172,9 +195,7 @@ func crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, e entrad
 	if _, err = aceptarFlujo(ctx, tx, p, entradaFlujo{ID: cotizacion}); err != nil {
 		return 0, err
 	}
-	return idCompraDirecta(emitirOrdenFlujo(ctx, tx, p, entradaFlujo{
-		ID: cotizacion, Cuenta: cuenta, Nota: "Operación de prueba aprobada con tarjeta simulada.",
-	}))
+	return idCompraDirecta(emitirOrdenFlujo(ctx, tx, p, entradaFlujo{ID: cotizacion, Cuenta: cuenta, Nota: nota}))
 }
 
 func idCompraDirecta(resultado any, err error) (int64, error) {

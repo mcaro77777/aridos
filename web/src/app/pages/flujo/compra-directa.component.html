@@ -1,0 +1,115 @@
+@if (compra(); as resultado) {
+  <section class="tarjeta tarjeta__contenido resultado" aria-labelledby="titulo-resultado-compra">
+    <div class="resultado__encabezado">
+      <span class="resultado__icono" aria-hidden="true"><app-icono [nombre]="resultado.estado === 'confirmado' ? 'cheque' : 'solicitudes'" /></span>
+      <div>
+        <h2 #resultadoTitulo tabindex="-1" id="titulo-resultado-compra">
+          @if (resultado.estado === 'confirmado') { Tu compra está pagada }
+          @else if (resultado.estado === 'rechazado') { Pago rechazado }
+          @else { Estamos confirmando tu pago… }
+        </h2>
+        <p>Folio <strong>{{ resultado.folio }}</strong> · {{ resultado.total | currency:'CLP':'symbol-narrow':'1.0-0' }}
+          @if (resultado.simulado) { <span class="insignia insignia--parcial">Pago simulado</span> }
+        </p>
+      </div>
+    </div>
+    @if (resultado.estado === 'confirmado') {
+      @if (resultado.token; as token) {
+        <h3>Ve al MOP con tu cédula y muestra este QR</h3>
+        <app-comprobante-compra [token]="token" />
+      } @else {
+        <p>Estamos preparando tu QR. Puedes verlo en Mis compras cuando esté listo.</p>
+      }
+    } @else {
+      <p>Revisa esta compra en Mis compras para consultar el estado o continuar con el pago.</p>
+    }
+    <div class="acciones resultado__acciones">
+      <a class="boton" [class.boton--secundario]="resultado.estado === 'confirmado' && !!resultado.token"
+        routerLink="/portal/cuenta" [queryParams]="{ seccion: 'mis-compras', folio: resultado.folio }">Ir a Mis compras</a>
+      @if (resultado.estado === 'confirmado') {
+        <button class="boton boton--texto" type="button" (click)="reiniciar()">Hacer otra compra</button>
+      }
+    </div>
+  </section>
+} @else {
+  @if (errorPago()) { <p class="alerta alerta--error" role="alert">{{ errorPago() }}</p> }
+  @if (errorTarifas()) {
+    <div class="alerta alerta--error" role="alert">
+      {{ errorTarifas() }} <button class="boton boton--secundario" type="button" (click)="cargarTarifas()">Reintentar</button>
+    </div>
+  }
+  @if (cargando()) { <div class="tarjeta cargando" role="status">Cargando materiales y precios…</div> }
+  @else if (tarifas().length) {
+    <form class="compra" (ngSubmit)="pagar()" [attr.aria-busy]="pagando()">
+      <div class="total-movil" aria-hidden="true">Total <strong>{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+      <section class="tarjeta materiales" aria-labelledby="titulo-materiales-compra">
+        <header class="tarjeta__cabecera materiales__encabezado">
+          <h2 id="titulo-materiales-compra">¿Qué material necesitas y cuánto?</h2>
+          @if (config()?.pagoSimulado) { <span class="insignia insignia--parcial">Modo de pruebas</span> }
+        </header>
+        <ul class="materiales__lista">
+          @for (fila of filas(); track fila.id) {
+            <li class="material">
+              <div class="material__nombre">
+                <strong>{{ fila.nombre }}</strong>
+                <span>{{ fila.precio | currency:'CLP':'symbol-narrow':'1.0-0' }} por m³</span>
+              </div>
+              <div class="material__entrada">
+                <label class="campo">
+                  <span class="campo__etiqueta">Cantidad (m³)</span>
+                  <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="13"
+                    [name]="'cantidad-' + fila.id" [attr.aria-label]="'Cantidad de ' + fila.nombre + ' en metros cúbicos'"
+                    [ngModel]="fila.valor" (ngModelChange)="cambiarCantidad(fila.id, $event)" [disabled]="pagando()"
+                    [attr.aria-invalid]="fila.milesimas === null ? 'true' : null"
+                    [attr.aria-describedby]="fila.milesimas === null ? 'error-cantidad-' + fila.id : null">
+                </label>
+                @if (fila.milesimas === null) {
+                  <small class="error-campo" [id]="'error-cantidad-' + fila.id">Escribe una cantidad como 2 o 2,5.</small>
+                } @else if (fila.subtotal > 0) {
+                  <small class="material__subtotal">{{ fila.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section class="tarjeta tarjeta__contenido resumen-compra" aria-labelledby="titulo-resumen-compra">
+        <h2 id="titulo-resumen-compra">Total de tu compra</h2>
+        <strong class="resumen-compra__total" aria-live="polite">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>
+        @if (config()?.pagoSimulado) {
+          <p class="resumen-compra__correo">El comprobante se enviará a las casillas del ensayo.</p>
+        } @else if (correo(); as direccion) {
+          <p class="resumen-compra__correo">
+            @if (auth.sesion()?.nombre; as nombre) { <strong>{{ nombre }}</strong><br> }
+            El comprobante llegará a <strong>{{ direccion }}</strong>.
+          </p>
+        }
+
+        @if (mostrarRut()) {
+          <label class="campo">
+            <span class="campo__etiqueta">{{ config()?.pagoSimulado ? 'RUT de prueba' : 'Tu RUT' }}</span>
+            <input #campoRut type="text" name="rut" autocomplete="off" placeholder="11.111.111-1" maxlength="18"
+              [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="pagando()"
+              [attr.aria-invalid]="errorRut() ? 'true' : null" [attr.aria-describedby]="errorRut() ? 'rut-compra-error' : 'rut-compra-ayuda'">
+            @if (errorRut()) { <small class="error-campo" id="rut-compra-error" role="alert">{{ errorRut() }}</small> }
+            @else { <small id="rut-compra-ayuda">{{ config()?.pagoSimulado ? 'Usa una identificación ficticia para el ensayo.' : 'El MOP cotejará este dato con tu cédula.' }}</small> }
+          </label>
+        } @else {
+          <button class="boton boton--texto editar-rut" type="button" (click)="editarRut()" [disabled]="pagando()">Cambiar RUT del retiro</button>
+        }
+
+        @if (config() && !config()?.pagoHabilitado) {
+          <p class="aviso-pago" role="status">El pago en línea aún no está disponible.</p>
+        }
+        <button class="boton pagar" type="submit" [disabled]="!puedePagar()">
+          @if (pagando()) { Estamos confirmando tu pago… }
+          @else { {{ config()?.pagoSimulado ? 'Simular pago' : 'Pagar' }}@if (total() > 0) { {{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }} } }
+        </button>
+      </section>
+    </form>
+  } @else if (!errorTarifas()) {
+    <div class="tarjeta"><app-estado-vacio titulo="Todavía no hay áridos con precio"
+      detalle="Los materiales aparecerán cuando el MOP registre sus precios." icono="catalogos" /></div>
+  }
+}

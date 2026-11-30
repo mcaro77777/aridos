@@ -19,7 +19,7 @@ import { mensajeError } from '../../core/errores';
           <div class="marca marca--presentacion"><span aria-hidden="true">A</span><strong>Control de Áridos</strong></div>
           <div class="presentacion__texto">
             <h1>Compra de áridos<br><em>en Rapa Nui</em></h1>
-            <p>Solicita una cotización, revisa tus pagos y consulta tus entregas desde el portal.</p>
+            <p>Elige tus áridos, paga en línea y consulta tus compras desde el portal.</p>
           </div>
         </div>
       </section>

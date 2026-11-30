@@ -25,7 +25,7 @@ type entradaEntregaRetiroQR struct {
 
 func (s *Servidor) entregarRetiroQR(w http.ResponseWriter, r *http.Request) {
 	p := perfilActual(r)
-	if !s.modoPruebas || !p.permite("operador_chancadora") {
+	if !p.permite("operador_chancadora") {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
@@ -98,8 +98,11 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	var folio sql.NullString
 	var rutComprador string
 	if err = tx.QueryRowContext(ctx, `SELECT orden_id,retiro_id,planta_id,comprobante_folio,rut
-		FROM control_retiros_aridos WHERE token=? AND simulado=1`, token).
+		FROM control_retiros_aridos WHERE token=? AND simulado=?`, token, s.modoPruebas).
 		Scan(&orden, &retiro, &planta, &folio, &rutComprador); err != nil {
+		if tablaMySQLNoExiste(err) {
+			return sql.ErrNoRows
+		}
 		return err
 	}
 	if !retiro.Valid || !planta.Valid || !folio.Valid {

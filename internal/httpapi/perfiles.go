@@ -160,12 +160,12 @@ func (s *Servidor) cookieSesion(w http.ResponseWriter, token string, expira time
 func (s *Servidor) autenticarPerfil(r *http.Request, token string) (*http.Request, error) {
 	hash := sha256.Sum256([]byte(token))
 	var p perfil
-	var correo string
+	var correo, nombre string
 	var roles []byte
-	err := s.db.QueryRowContext(r.Context(), `SELECT u.id,u.correo,
+	err := s.db.QueryRowContext(r.Context(), `SELECT u.id,u.correo,u.nombre,
 		COALESCE((SELECT JSON_ARRAYAGG(rol_codigo) FROM usuarios_roles WHERE usuario_id=u.id), JSON_ARRAY())
 		FROM sesiones_usuarios x JOIN usuarios u ON u.id=x.usuario_id
-		WHERE x.token_hash=? AND x.revocada_en IS NULL AND x.expira_en>UTC_TIMESTAMP(3) AND u.activo=1`, hash[:]).Scan(&p.ID, &correo, &roles)
+		WHERE x.token_hash=? AND x.revocada_en IS NULL AND x.expira_en>UTC_TIMESTAMP(3) AND u.activo=1`, hash[:]).Scan(&p.ID, &correo, &nombre, &roles)
 	if err != nil {
 		return r, err
 	}
@@ -174,6 +174,7 @@ func (s *Servidor) autenticarPerfil(r *http.Request, token string) (*http.Reques
 	}
 	slices.Sort(p.Roles)
 	ctx := context.WithValue(r.Context(), claveUsuario, correo)
+	ctx = context.WithValue(ctx, claveNombre, nombre)
 	return r.WithContext(context.WithValue(ctx, clavePerfil, p)), nil
 }
 

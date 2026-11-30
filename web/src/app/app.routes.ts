@@ -50,6 +50,7 @@ export const routes: Routes = [
     path: 'retiro/:token',
     title: 'Control de Áridos | Ficha de retiro',
     canActivate: [retiroQrGuard],
+    data: { fichaRetiro: true },
     loadComponent: cargarShell,
     children: [{
       path: '', pathMatch: 'full',

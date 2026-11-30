@@ -36,6 +36,12 @@ type datosFlow struct {
 	}
 }
 
+func flowConfigurado() bool {
+	modo := os.Getenv("FLOW_AMBIENTE")
+	return (modo == "produccion" || modo == "sandbox" && !strings.EqualFold(os.Getenv("APP_ENV"), "production")) &&
+		os.Getenv("FLOW_API_KEY") != "" && os.Getenv("FLOW_SECRET_KEY") != ""
+}
+
 func llamarFlow(ctx context.Context, metodo, ruta string, params url.Values) (datosFlow, error) {
 	var salida datosFlow
 	llave, secreto := os.Getenv("FLOW_API_KEY"), os.Getenv("FLOW_SECRET_KEY")
@@ -43,7 +49,7 @@ func llamarFlow(ctx context.Context, metodo, ruta string, params url.Values) (da
 	if modo == "sandbox" && strings.EqualFold(os.Getenv("APP_ENV"), "production") {
 		return salida, conflicto("Flow sandbox requiere una instalación de pruebas")
 	}
-	if llave == "" || secreto == "" || (modo != "sandbox" && modo != "produccion") {
+	if !flowConfigurado() {
 		return salida, conflicto("El pago en línea aún no está habilitado")
 	}
 	host := "https://sandbox.flow.cl"
@@ -101,13 +107,29 @@ func (s *Servidor) iniciarFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	p.Roles = []string{"cliente"}
+	directa, err := esCompraDirecta(ctx, s.db, id)
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	if directa {
+		resultado, err := s.iniciarPagoCompraDirecta(ctx, p, id, llamarFlow, true)
+		if err != nil {
+			s.errorFlujo(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		escribirJSON(w, http.StatusOK, map[string]any{"url": resultado.URLPago, "resultado": resultado})
+		return
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
 	}
 	defer tx.Rollback()
-	enlace, err := s.crearCheckoutFlow(ctx, tx, perfil{ID: p.ID, Roles: []string{"cliente"}}, id)
+	enlace, err := s.crearCheckoutFlow(ctx, tx, p, id)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -118,10 +140,46 @@ func (s *Servidor) iniciarFlow(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, 200, map[string]string{"url": enlace})
 }
 
-func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, id int64) (string, error) {
+func (s *Servidor) origenCheckoutFlow() (*url.URL, error) {
 	origen, err := url.Parse(s.origenPermitido)
-	if err != nil || origen.Scheme != "https" || origen.Host == "" || origen.Path != "" || origen.RawQuery != "" || origen.Fragment != "" {
-		return "", conflicto("Configura APP_BASE_URL con el dominio HTTPS de la aplicación")
+	if err != nil || origen.Scheme != "https" || origen.Hostname() == "" || origen.User != nil || origen.Path != "" || origen.RawQuery != "" || origen.Fragment != "" || origen.ForceQuery {
+		return nil, conflicto("Configura APP_BASE_URL con el dominio HTTPS de la aplicación")
+	}
+	return origen, nil
+}
+
+func enlaceCheckoutFlowValido(enlace string) bool {
+	u, err := url.Parse(enlace)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" || (u.Port() != "" && u.Port() != "443") {
+		return false
+	}
+	return u.Hostname() == "flow.cl" || strings.HasSuffix(u.Hostname(), ".flow.cl")
+}
+
+func prepararEnlaceFlow(d datosFlow) (string, error) {
+	if !enlaceCheckoutFlowValido(d.URL) || d.Token == "" || d.FlowOrder <= 0 {
+		return "", conflicto("Flow no entregó un enlace válido")
+	}
+	u, _ := url.Parse(d.URL)
+	query := u.Query()
+	query.Set("token", d.Token)
+	u.RawQuery = query.Encode()
+	return u.String(), nil
+}
+
+func montoFlowCLPCoincide(valor json.Number, esperado int64) bool {
+	entero, fraccion, hayFraccion := strings.Cut(valor.String(), ".")
+	if hayFraccion && (fraccion == "" || strings.Trim(fraccion, "0") != "") {
+		return false
+	}
+	monto, err := strconv.ParseInt(entero, 10, 64)
+	return err == nil && monto == esperado
+}
+
+func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, id int64) (string, error) {
+	origen, err := s.origenCheckoutFlow()
+	if err != nil {
+		return "", err
 	}
 	o, err := leerOrden(ctx, tx, id)
 	if err != nil {
@@ -147,7 +205,7 @@ func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, 
 	var pendiente sql.NullString
 	err = tx.QueryRowContext(ctx, "SELECT observaciones FROM pagos_aridos WHERE orden_id=? AND canal='flow' AND estado IN ('pendiente','en_revision') ORDER BY id DESC LIMIT 1", id).Scan(&pendiente)
 	if err == nil {
-		if pendiente.Valid && strings.HasPrefix(pendiente.String, "https://") {
+		if pendiente.Valid && enlaceCheckoutFlowValido(pendiente.String) {
 			return pendiente.String, nil
 		}
 		return "", conflicto("Hay un cobro pendiente de revisión en Flow")
@@ -173,14 +231,10 @@ func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, 
 	if err != nil {
 		return "", err
 	}
-	u, err := url.Parse(data.URL)
-	if err != nil || u.Scheme != "https" || (u.Hostname() != "flow.cl" && !strings.HasSuffix(u.Hostname(), ".flow.cl")) || data.Token == "" || data.FlowOrder <= 0 {
-		return "", conflicto("Flow no entregó un enlace válido")
+	enlace, err := prepararEnlaceFlow(data)
+	if err != nil {
+		return "", err
 	}
-	query := u.Query()
-	query.Set("token", data.Token)
-	u.RawQuery = query.Encode()
-	enlace := u.String()
 	pagoID, err := insertarID(ctx, tx, "INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,monto_clp,folio_cobro,orden_flow,creado_por,observaciones) VALUES(?,?,'flow',?,?,?,?,?)", id, o.cuenta, saldo, referencia, strconv.FormatInt(data.FlowOrder, 10), p.ID, enlace)
 	if err != nil {
 		return "", err
@@ -208,13 +262,13 @@ func (s *Servidor) confirmarFlow(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, 400, "orden_invalida", "Flow no confirmó la orden", nil)
 		return
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
 	}
 	defer tx.Rollback()
-	err = aplicarEstadoFlow(ctx, tx, datos)
+	err = s.aplicarEstadoFlow(ctx, tx, datos)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -225,11 +279,12 @@ func (s *Servidor) confirmarFlow(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func aplicarEstadoFlow(ctx context.Context, tx *sql.Tx, d datosFlow) error {
+func (s *Servidor) aplicarEstadoFlow(ctx context.Context, tx *sql.Tx, d datosFlow) error {
 	var id, orden, monto int64
 	var estado string
 	externo := strconv.FormatInt(d.FlowOrder, 10)
-	err := tx.QueryRowContext(ctx, "SELECT id,orden_id,monto_clp,estado FROM pagos_aridos WHERE canal='flow' AND folio_cobro=? AND orden_flow=?", d.CommerceOrder, externo).Scan(&id, &orden, &monto, &estado)
+	err := tx.QueryRowContext(ctx, `SELECT id,orden_id,monto_clp FROM pagos_aridos
+		WHERE canal='flow' AND folio_cobro=? AND (orden_flow=? OR orden_flow IS NULL)`, d.CommerceOrder, externo).Scan(&id, &orden, &monto)
 	if err != nil {
 		return err
 	}
@@ -237,37 +292,60 @@ func aplicarEstadoFlow(ctx context.Context, tx *sql.Tx, d datosFlow) error {
 	if err != nil {
 		return err
 	}
-	if err = tx.QueryRowContext(ctx, "SELECT estado FROM pagos_aridos WHERE id=? FOR UPDATE", id).Scan(&estado); err != nil {
+	var ordenExterna sql.NullString
+	if err = tx.QueryRowContext(ctx, "SELECT estado,orden_flow FROM pagos_aridos WHERE id=? FOR UPDATE", id).Scan(&estado, &ordenExterna); err != nil {
 		return err
+	}
+	if ordenExterna.Valid && ordenExterna.String != externo {
+		return conflicto("Flow confirmó una orden distinta a la registrada")
 	}
 	if estado == "confirmado" || estado == "anulado" {
 		return nil
 	}
 	if d.Status == 3 || d.Status == 4 {
-		_, err = tx.ExecContext(ctx, "UPDATE pagos_aridos SET estado='rechazado',observaciones=NULL WHERE id=? AND estado='pendiente'", id)
+		_, err = tx.ExecContext(ctx, "UPDATE pagos_aridos SET estado='rechazado',orden_flow=?,observaciones=NULL WHERE id=? AND estado='pendiente'", externo, id)
 		return err
 	}
 	if d.Status != 2 {
 		return nil
 	}
-	base, be := d.Amount.Float64()
-	recibido, pe := d.PaymentData.Amount.Float64()
 	saldo, err := saldoFlujo(ctx, tx, orden)
 	if err != nil {
 		return err
 	}
 	fecha, fe := time.ParseInLocation("2006-01-02 15:04:05", d.PaymentData.Date, time.FixedZone("Flow", 0))
-	if be != nil || pe != nil || d.Currency != "CLP" || d.PaymentData.Currency != "CLP" || base != float64(monto) || recibido != float64(monto) || saldo < monto || o.estado != "emitida" || fe != nil {
+	if d.Currency != "CLP" || d.PaymentData.Currency != "CLP" || !montoFlowCLPCoincide(d.Amount, monto) ||
+		!montoFlowCLPCoincide(d.PaymentData.Amount, monto) || saldo < monto || o.estado != "emitida" || fe != nil {
 		_, err = tx.ExecContext(ctx, "UPDATE pagos_aridos SET estado='en_revision',observaciones='Flow informó un pago que requiere revisión de Tesorería' WHERE id=?", id)
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE pagos_aridos SET estado='confirmado',medio=?,pagado_en=?,confirmado_en=UTC_TIMESTAMP(3),observaciones=NULL WHERE id=?", d.PaymentData.Media, fecha, id); err != nil {
+	if _, err = tx.ExecContext(ctx, "UPDATE pagos_aridos SET estado='confirmado',orden_flow=?,medio=?,pagado_en=?,confirmado_en=UTC_TIMESTAMP(3),observaciones=NULL WHERE id=?", externo, d.PaymentData.Media, fecha, id); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO auditoria_aridos(origen,entidad,entidad_id,accion) VALUES('flow','pago',?,'confirmar')", id)
-	return err
+	if _, err = tx.ExecContext(ctx, "INSERT INTO auditoria_aridos(origen,entidad,entidad_id,accion) VALUES('flow','pago',?,'confirmar')", id); err != nil {
+		return err
+	}
+	if saldo != monto {
+		return nil
+	}
+	var rut sql.NullString
+	err = tx.QueryRowContext(ctx, "SELECT rut FROM compras_directas_aridos WHERE orden_id=?", orden).Scan(&rut)
+	if erroresCompraDirectaNoAplicable(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = registrarRetiroDigital(ctx, tx, orden, rut.String, false); err != nil {
+		return err
+	}
+	return s.encolarCorreoCompra(ctx, tx, orden)
 }
 
 func (s *Servidor) retornoFlow(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/portal/cuenta?seccion=ordenes", http.StatusSeeOther)
+	parametros := url.Values{"seccion": {"mis-compras"}}
+	if folio := r.URL.Query().Get("folio"); len(folio) <= 64 && strings.HasPrefix(folio, "AR-") {
+		parametros.Set("folio", folio)
+	}
+	http.Redirect(w, r, "/portal/cuenta?"+parametros.Encode(), http.StatusSeeOther)
 }

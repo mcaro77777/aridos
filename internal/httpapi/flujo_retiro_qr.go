@@ -85,6 +85,7 @@ func (s *Servidor) registrarRutasRetiroQR(mux *http.ServeMux) {
 	mux.Handle("POST /api/flujo/retiro-qr/{token}/emitir", s.autenticar(http.HandlerFunc(s.emitirRetiroQR)))
 	mux.Handle("POST /api/flujo/retiro-qr/{token}/entregar", s.autenticar(http.HandlerFunc(s.entregarRetiroQR)))
 	mux.Handle("GET /api/flujo/retiro-qr/{token}/imagen", s.autenticar(http.HandlerFunc(s.imagenRetiroQR)))
+	mux.Handle("GET /api/flujo/retiro-qr/{token}/comprobante-pago", s.autenticar(http.HandlerFunc(s.comprobantePagoRetiroQR)))
 }
 
 func normalizarRUTRetiro(valor string) (string, bool) {
@@ -152,28 +153,26 @@ func registrarRetiroDigital(ctx context.Context, tx *sql.Tx, ordenID int64, rut 
 }
 
 func (s *Servidor) alcanceRetiroQR(p perfil) (string, []any, error) {
-	if !s.modoPruebas {
-		return "", nil, errSinPermiso
-	}
 	if p.permite("mop", "tesoreria") {
-		return "q.simulado=1", nil, nil
+		return "q.simulado=?", []any{s.modoPruebas}, nil
 	}
 	var condiciones []string
-	var args []any
+	args := []any{s.modoPruebas}
 	if p.permite("operador_chancadora") {
 		condiciones = append(condiciones, `EXISTS(SELECT 1 FROM usuarios_plantas up
 			WHERE up.usuario_id=? AND up.planta_id=q.planta_id)`)
 		args = append(args, p.ID)
 	}
 	if p.permite("cliente") {
-		condiciones = append(condiciones, `EXISTS(SELECT 1 FROM usuarios_solicitantes us
-			WHERE us.usuario_id=? AND us.solicitante_id=pe.solicitante_id)`)
-		args = append(args, p.ID)
+		condiciones = append(condiciones, `(EXISTS(SELECT 1 FROM usuarios_solicitantes us
+			WHERE us.usuario_id=? AND us.solicitante_id=pe.solicitante_id)
+			AND NOT EXISTS(SELECT 1 FROM compras_directas_aridos d WHERE d.orden_id=q.orden_id AND d.usuario_id<>?))`)
+		args = append(args, p.ID, p.ID)
 	}
 	if len(condiciones) == 0 {
 		return "", nil, errSinPermiso
 	}
-	return "q.simulado=1 AND (" + strings.Join(condiciones, " OR ") + ")", args, nil
+	return "q.simulado=? AND (" + strings.Join(condiciones, " OR ") + ")", args, nil
 }
 
 func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perfil) (fichaRetiroQR, error) {
@@ -199,6 +198,9 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 		desdeRetiroQR+` LEFT JOIN usuarios u ON u.id=q.emitido_por WHERE q.token=? AND `+alcance, append([]any{token}, args...)...).
 		Scan(&ficha.Token, &ficha.Folio, &ficha.Cliente, &ficha.RUT, &ficha.MontoClp, &ficha.PagadoEn, &ficha.Simulado, &ficha.Estado,
 			&cotizacion, &folio, &retiro, &planta, &lugar, &ubicacion, &emision, &responsable)
+	if tablaMySQLNoExiste(err) {
+		return ficha, sql.ErrNoRows
+	}
 	if err != nil {
 		return ficha, err
 	}
@@ -299,6 +301,11 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.db.QueryContext(r.Context(), `SELECT q.token,o.folio,s.nombre,o.monto_clp,q.simulado,`+estadoRetiroQR+
 		`,p.nombre,q.creado_en,q.comprobante_folio`+desdeRetiroQR+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
+	if tablaMySQLNoExiste(err) && !s.modoPruebas {
+		w.Header().Set("Cache-Control", "no-store")
+		escribirJSON(w, http.StatusOK, map[string]any{"filas": []filaRetiroQR{}})
+		return
+	}
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
@@ -330,7 +337,7 @@ type entradaRetiroQR struct {
 
 func (s *Servidor) emitirRetiroQR(w http.ResponseWriter, r *http.Request) {
 	p := perfilActual(r)
-	if !s.modoPruebas || !p.permite("mop") {
+	if !p.permite("mop") {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
@@ -365,7 +372,10 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 	}
 	defer tx.Rollback()
 	var ordenID int64
-	if err = tx.QueryRowContext(ctx, `SELECT orden_id FROM control_retiros_aridos WHERE token=? AND simulado=1`, token).Scan(&ordenID); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT orden_id FROM control_retiros_aridos WHERE token=? AND simulado=?`, token, s.modoPruebas).Scan(&ordenID); err != nil {
+		if tablaMySQLNoExiste(err) {
+			return sql.ErrNoRows
+		}
 		return err
 	}
 	orden, err := leerOrden(ctx, tx, ordenID)
@@ -388,13 +398,17 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 		}
 		return tx.Commit()
 	}
-	var pagoSimulado bool
+	canal := "flow"
+	if s.modoPruebas {
+		canal = "simulado"
+	}
+	var pagoConfirmado bool
 	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos
-		WHERE orden_id=? AND canal='simulado' AND estado='confirmado' AND monto_clp=?)`, ordenID, orden.monto).Scan(&pagoSimulado); err != nil {
+		WHERE orden_id=? AND canal=? AND estado='confirmado' AND monto_clp=?)`, ordenID, canal, orden.monto).Scan(&pagoConfirmado); err != nil {
 		return err
 	}
-	if !pagoSimulado {
-		return conflicto("El pago de prueba debe estar confirmado para autorizar el retiro")
+	if !pagoConfirmado {
+		return conflicto("El pago debe estar confirmado para autorizar el retiro")
 	}
 	// El registro histórico vincula las reservas a una referencia interna estable.
 	entrada := entradaFlujo{ID: ordenID, Planta: datos.Planta, Tipo: "centro_costo", Nombre: folioOrden}

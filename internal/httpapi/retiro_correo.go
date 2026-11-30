@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -25,6 +26,7 @@ import (
 type correoCompraConfig struct {
 	smtp          configRegistroSMTP
 	destinatarios []string
+	copias        []string
 }
 
 func cargarCorreoCompra() (correoCompraConfig, error) {
@@ -44,6 +46,28 @@ func cargarCorreoCompra() (correoCompraConfig, error) {
 		smtp:          configRegistroSMTP{host: "smtp.gmail.com", puerto: "587", tlsModo: "starttls", usuario: usuario, clave: clave, remitente: usuario},
 		destinatarios: destinatarios,
 	}, nil
+}
+
+func cargarCorreoCompraProduccion() (correoCompraConfig, error) {
+	smtp, valida := cargarSMTP()
+	if !valida {
+		return correoCompraConfig{}, errors.New("configura el servidor de correo en ARIDOS_SMTP_*")
+	}
+	var copias []string
+	if lista := strings.TrimSpace(os.Getenv("ARIDOS_CORREOS_COPIA")); lista != "" {
+		vistos := make(map[string]bool)
+		for _, valor := range strings.Split(lista, ",") {
+			correo := strings.ToLower(strings.TrimSpace(valor))
+			if !correoValido(correo) {
+				return correoCompraConfig{}, errors.New("revisa las direcciones en ARIDOS_CORREOS_COPIA")
+			}
+			if !vistos[correo] {
+				copias = append(copias, correo)
+				vistos[correo] = true
+			}
+		}
+	}
+	return correoCompraConfig{smtp: smtp, copias: copias}, nil
 }
 
 func (s *Servidor) enlaceRetiroQR(token string) (string, error) {
@@ -85,17 +109,20 @@ func (s *Servidor) encolarCorreoCompra(ctx context.Context, tx *sql.Tx, ordenID 
 	return err
 }
 
-// IniciarCorreosCompra entrega la cola de pruebas después del commit del pago.
+// IniciarCorreosCompra entrega los comprobantes encolados después de confirmar el pago.
 func (s *Servidor) IniciarCorreosCompra(ctx context.Context) {
-	if !s.modoPruebas {
-		return
+	var config correoCompraConfig
+	var err error
+	if s.modoPruebas {
+		config, err = cargarCorreoCompra()
+	} else {
+		config, err = cargarCorreoCompraProduccion()
 	}
-	config, err := cargarCorreoCompra()
 	if err == nil {
 		_, err = s.enlaceRetiroQR("validacion")
 	}
 	if err != nil {
-		s.logger.Warn("los correos de compra de prueba quedan pendientes", "configuracion", err.Error())
+		s.logger.Warn("los correos de compra quedan pendientes", "configuracion", err.Error())
 		return
 	}
 	go func() {
@@ -105,7 +132,7 @@ func (s *Servidor) IniciarCorreosCompra(ctx context.Context) {
 			for i := 0; i < 8 && ctx.Err() == nil; i++ {
 				procesado, err := s.procesarSiguienteCorreoCompra(ctx, config, config.smtp.enviarMensaje)
 				if err != nil && ctx.Err() == nil {
-					s.logger.Warn("no se pudo procesar la cola de correos de prueba", "error", err.Error())
+					s.logger.Warn("no se pudo procesar la cola de correos de compra", "error", err.Error())
 				}
 				if !procesado || err != nil {
 					break
@@ -120,15 +147,19 @@ func (s *Servidor) IniciarCorreosCompra(ctx context.Context) {
 	}()
 }
 
+const avisoPagoNoVigente = "Pago sin vigencia"
+
 func (s *Servidor) tomarCorreoCompra(ctx context.Context) (ordenID int64, intento int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRowContext(ctx, `SELECT orden_id,intentos FROM correos_compra_aridos
-		WHERE enviado_en IS NULL AND siguiente_intento_en<=UTC_TIMESTAMP(3)
-		ORDER BY siguiente_intento_en,orden_id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&ordenID, &intento)
+	err = tx.QueryRowContext(ctx, `SELECT co.orden_id,co.intentos FROM correos_compra_aridos co
+		JOIN control_retiros_aridos q ON q.orden_id=co.orden_id
+		WHERE co.enviado_en IS NULL AND co.siguiente_intento_en<=UTC_TIMESTAMP(3) AND q.simulado=?
+		AND (co.ultimo_error IS NULL OR co.ultimo_error<>?)
+		ORDER BY co.siguiente_intento_en,co.orden_id LIMIT 1 FOR UPDATE SKIP LOCKED`, s.modoPruebas, avisoPagoNoVigente).Scan(&ordenID, &intento)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -149,93 +180,210 @@ func (s *Servidor) procesarSiguienteCorreoCompra(ctx context.Context, config cor
 	if err != nil {
 		return false, err
 	}
-	var folio, token string
-	err = s.db.QueryRowContext(ctx, `SELECT o.folio,c.token FROM control_retiros_aridos c
-		JOIN ordenes_pago_aridos o ON o.id=c.orden_id WHERE c.orden_id=? AND c.simulado=1`, ordenID).Scan(&folio, &token)
+	recibo, token, propietario, vigente, err := s.leerReciboCorreoCompra(ctx, ordenID)
 	if err != nil {
+		return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Lectura de la compra", err)
+	}
+	if !vigente {
+		_, err = s.db.ExecContext(ctx, `UPDATE correos_compra_aridos SET ultimo_error=? WHERE orden_id=? AND intentos=?`, avisoPagoNoVigente, ordenID, intento)
 		return true, err
 	}
 	enlace, err := s.enlaceRetiroQR(token)
 	if err != nil {
-		return true, err
+		return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Enlace del comprobante", err)
 	}
-	mensaje, err := config.mensaje(folio, enlace)
+	mensaje, destinatarios, err := config.mensaje(recibo, enlace, propietario)
 	if err != nil {
-		return true, err
+		return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Preparación del comprobante", err)
 	}
-	if err = enviar(ctx, config.destinatarios, mensaje); err == nil {
+	if err = enviar(ctx, destinatarios, mensaje); err == nil {
 		_, err = s.db.ExecContext(ctx, `UPDATE correos_compra_aridos SET enviado_en=UTC_TIMESTAMP(3),ultimo_error=NULL
 			WHERE orden_id=? AND intentos=?`, ordenID, intento)
 		return true, err
 	}
-	// El identificador del mensaje se mantiene en todos los reintentos del mismo folio.
-	segundos := 15 << min(intento-1, 5)
-	_, actualizacion := s.db.ExecContext(ctx, `UPDATE correos_compra_aridos SET ultimo_error='Error de entrega SMTP',
-		siguiente_intento_en=TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP(3)) WHERE orden_id=? AND intentos=?`, segundos, ordenID, intento)
-	return true, errors.Join(err, actualizacion)
+	return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Error de entrega SMTP", err)
 }
 
-func (c correoCompraConfig) mensaje(folio, enlace string) ([]byte, error) {
+func (s *Servidor) leerReciboCorreoCompra(ctx context.Context, ordenID int64) (recibo reciboPagoCompra, token, propietario string, vigente bool, err error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return recibo, "", "", false, err
+	}
+	defer tx.Rollback()
+	var estado string
+	var cotizacion int64
+	err = tx.QueryRowContext(ctx, `SELECT o.folio,q.token,o.monto_clp,q.creado_en,q.simulado,o.cotizacion_id,
+		COALESCE(comprador.correo,''),`+estadoRetiroQR+desdeRetiroQR+`
+		LEFT JOIN compras_directas_aridos cd ON cd.orden_id=o.id
+		LEFT JOIN usuarios comprador ON comprador.id=cd.usuario_id
+		WHERE o.id=? AND q.simulado=?`, ordenID, s.modoPruebas).
+		Scan(&recibo.folio, &token, &recibo.montoCLP, &recibo.pagadoEn, &recibo.simulado, &cotizacion, &propietario, &estado)
+	if err != nil {
+		return recibo, "", "", false, err
+	}
+	vigente = estado != "revocado" && estado != "pago_no_vigente"
+	if vigente {
+		recibo.materiales, err = materialesDeRetiroQR(ctx, tx, cotizacion, sql.NullInt64{})
+		if err != nil {
+			return recibo, "", "", false, err
+		}
+	}
+	return recibo, token, propietario, vigente, tx.Commit()
+}
+
+func (s *Servidor) reintentarCorreoCompra(ctx context.Context, ordenID int64, intento int, causa string, err error) error {
+	// El identificador del mensaje se mantiene en todos los reintentos del mismo folio.
+	segundos := 15 << min(intento-1, 5)
+	_, actualizacion := s.db.ExecContext(ctx, `UPDATE correos_compra_aridos SET ultimo_error=?,
+		siguiente_intento_en=TIMESTAMPADD(SECOND,?,UTC_TIMESTAMP(3)) WHERE orden_id=? AND intentos=?`, causa, segundos, ordenID, intento)
+	return errors.Join(err, actualizacion)
+}
+
+func (c correoCompraConfig) mensaje(recibo reciboPagoCompra, enlace, propietario string) ([]byte, []string, error) {
+	para := c.destinatarios
+	var copias []string
+	if !recibo.simulado {
+		if !correoValido(propietario) {
+			return nil, nil, errors.New("la compra no tiene un correo de cliente válido")
+		}
+		para = []string{propietario}
+		for _, correo := range c.copias {
+			if !strings.EqualFold(correo, propietario) {
+				copias = append(copias, correo)
+			}
+		}
+	}
 	imagen, err := qrcode.Encode(enlace, qrcode.Medium, 320)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var cuerpo, alternativas bytes.Buffer
-	relacionado := multipart.NewWriter(&cuerpo)
-	alternativo := multipart.NewWriter(&alternativas)
+	documento, err := recibo.pdf(enlace, imagen)
+	if err != nil {
+		return nil, nil, err
+	}
 	_, dominio, _ := strings.Cut(c.smtp.remitente, "@")
 	hash := sha256.Sum256([]byte(enlace))
 	idImagen := fmt.Sprintf("qr-retiro-%x@%s", hash[:12], dominio)
-	texto := fmt.Sprintf("Pago con tarjeta simulado aprobado para la orden %s.\r\nPresenta este correo y tu cédula en el MOP.\r\nAbre la ficha de la compra de prueba en %s\r\n", folio, enlace)
-	pagina := fmt.Sprintf(`<html lang="es"><body><h2>Pago simulado aprobado</h2><p>Orden de prueba <strong>%s</strong></p><p>Presenta este correo y tu cédula en el MOP.</p><p><a href="%s">Abrir ficha de la compra</a></p><img src="cid:%s" width="240" height="240" alt="QR de la orden de prueba"></body></html>`, html.EscapeString(folio), html.EscapeString(enlace), idImagen)
+	var cuerpo bytes.Buffer
+	mixto := multipart.NewWriter(&cuerpo)
+	var principal bytes.Buffer
+	relacionado := multipart.NewWriter(&principal)
+	var alternativas bytes.Buffer
+	alternativo := multipart.NewWriter(&alternativas)
+	texto, pagina := cuerpoCorreoCompra(recibo, enlace, idImagen)
 	for _, parte := range []struct{ formato, texto string }{{"text/plain", texto}, {"text/html", pagina}} {
 		pieza, err := alternativo.CreatePart(textproto.MIMEHeader{
 			"Content-Type": {parte.formato + "; charset=UTF-8"}, "Content-Transfer-Encoding": {"quoted-printable"},
 		})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		codificado := quotedprintable.NewWriter(pieza)
 		if _, err = codificado.Write([]byte(parte.texto)); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err = codificado.Close(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if err = alternativo.Close(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	parte, err := relacionado.CreatePart(textproto.MIMEHeader{"Content-Type": {
 		mime.FormatMediaType("multipart/alternative", map[string]string{"boundary": alternativo.Boundary()}),
 	}})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err = alternativas.WriteTo(parte); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	parteImagen, err := relacionado.CreatePart(textproto.MIMEHeader{
 		"Content-Type": {"image/png; name=qr-retiro.png"}, "Content-Transfer-Encoding": {"base64"},
 		"Content-ID": {"<" + idImagen + ">"}, "Content-Disposition": {"inline; filename=qr-retiro.png"},
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	qr64 := base64.StdEncoding.EncodeToString(imagen)
-	for i := 0; i < len(qr64); i += 76 {
-		if _, err = fmt.Fprint(parteImagen, qr64[i:min(i+76, len(qr64))], "\r\n"); err != nil {
-			return nil, err
-		}
+	if err = escribirBase64Correo(parteImagen, imagen); err != nil {
+		return nil, nil, err
 	}
 	if err = relacionado.Close(); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	parte, err = mixto.CreatePart(textproto.MIMEHeader{"Content-Type": {
+		mime.FormatMediaType("multipart/related", map[string]string{"boundary": relacionado.Boundary(), "type": "multipart/alternative"}),
+	}})
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err = principal.WriteTo(parte); err != nil {
+		return nil, nil, err
+	}
+	adjunto, err := mixto.CreatePart(textproto.MIMEHeader{
+		"Content-Type": {"application/pdf"}, "Content-Transfer-Encoding": {"base64"},
+		"Content-Disposition": {mime.FormatMediaType("attachment", map[string]string{"filename": recibo.nombreArchivo()})},
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = escribirBase64Correo(adjunto, documento); err != nil {
+		return nil, nil, err
+	}
+	if err = mixto.Close(); err != nil {
+		return nil, nil, err
 	}
 	var mensaje bytes.Buffer
-	asunto := mime.QEncoding.Encode("UTF-8", "[PRUEBA] Áridos · Pago simulado "+folio)
-	formato := mime.FormatMediaType("multipart/related", map[string]string{"boundary": relacionado.Boundary(), "type": "multipart/alternative"})
-	fmt.Fprintf(&mensaje, "From: <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\nContent-Type: %s\r\n\r\n",
-		c.smtp.remitente, strings.Join(c.destinatarios, ", "), asunto, time.Now().UTC().Format(time.RFC1123Z), idImagen, formato)
+	asunto := "Áridos · Pago confirmado " + recibo.folio
+	if recibo.simulado {
+		asunto = "[PRUEBA] Áridos · Pago simulado " + recibo.folio
+	}
+	fmt.Fprintf(&mensaje, "From: <%s>\r\nTo: %s\r\n", c.smtp.remitente, strings.Join(para, ",\r\n "))
+	if len(copias) != 0 {
+		fmt.Fprintf(&mensaje, "Cc: %s\r\n", strings.Join(copias, ",\r\n "))
+	}
+	fmt.Fprintf(&mensaje, "Subject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\nContent-Type: %s\r\n\r\n",
+		mime.QEncoding.Encode("UTF-8", asunto), time.Now().UTC().Format(time.RFC1123Z), idImagen,
+		mime.FormatMediaType("multipart/mixed", map[string]string{"boundary": mixto.Boundary()}))
 	mensaje.Write(cuerpo.Bytes())
-	return mensaje.Bytes(), nil
+	return mensaje.Bytes(), append(append([]string(nil), para...), copias...), nil
+}
+
+func escribirBase64Correo(w io.Writer, datos []byte) error {
+	codificados := base64.StdEncoding.EncodeToString(datos)
+	for i := 0; i < len(codificados); i += 76 {
+		if _, err := fmt.Fprint(w, codificados[i:min(i+76, len(codificados))], "\r\n"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, string) {
+	var texto, pagina strings.Builder
+	const titulo = "Comprobante de pago"
+	const siguiente = "Ve al MOP con tu cédula y presenta este QR. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."
+	fecha := fechaPagoRapaNui(r.pagadoEn)
+	fmt.Fprintf(&texto, "%s\r\n%s\r\nFolio %s · %s\r\n\r\n", titulo, r.estadoPago(), r.folio, fecha)
+	fmt.Fprintf(&pagina, `<html lang="es"><body style="font-family:Arial,sans-serif;color:#17171a"><h2>%s</h2><p><strong>%s</strong><br>Folio %s · %s</p>`,
+		titulo, r.estadoPago(), html.EscapeString(r.folio), fecha)
+	if len(r.materiales) != 0 {
+		pagina.WriteString(`<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;text-align:left"><thead style="background:#eeecff"><tr><th scope="col">Material</th><th scope="col">Cantidad</th><th scope="col">Precio por m³</th><th scope="col">Subtotal</th></tr></thead><tbody>`)
+	}
+	for _, material := range r.materiales {
+		nombre := strings.Join(strings.Fields(material.Material), " ")
+		cantidad := cantidadCompra(material.Cantidad) + " m³"
+		precio := pesosCompra(material.PrecioUnitarioClp)
+		subtotal := pesosCompra(material.TotalClp)
+		fmt.Fprintf(&texto, "%s: %s × %s = %s\r\n", nombre, cantidad, precio, subtotal)
+		fmt.Fprintf(&pagina, "<tr><th scope=\"row\">%s</th><td>%s</td><td>%s</td><td>%s</td></tr>", html.EscapeString(nombre), cantidad, precio, subtotal)
+	}
+	if len(r.materiales) != 0 {
+		pagina.WriteString("</tbody></table>")
+	}
+	total := pesosCompra(r.montoCLP)
+	fmt.Fprintf(&texto, "Total pagado %s CLP\r\n\r\n%s\r\nAbre la ficha de la compra en %s\r\nAdjuntamos el comprobante de pago en PDF.\r\n", total, siguiente, enlace)
+	fmt.Fprintf(&pagina, `<p><strong>Total pagado %s CLP</strong></p><p>%s</p><p><a href="%s">Abrir ficha de la compra</a></p><img src="cid:%s" width="240" height="240" alt="QR para presentar en el MOP"><p>Adjuntamos el comprobante de pago en PDF.</p></body></html>`,
+		total, siguiente, html.EscapeString(enlace), idImagen)
+	return texto.String(), pagina.String()
 }

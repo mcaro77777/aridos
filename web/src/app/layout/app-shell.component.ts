@@ -46,7 +46,7 @@ import { IconoComponent } from '../shared/icono.component';
           <span class="usuario__avatar" aria-hidden="true">{{ inicialUsuario() }}</span>
           <span class="usuario__datos">
             <strong>{{ auth.sesion()?.nombre || auth.sesion()?.usuario || 'Usuario' }}</strong>
-            <small class="usuario__perfiles">{{ perfilesSesion() ? 'Perfiles: ' + perfilesSesion() : 'Sesión activa' }}</small>
+            <small class="usuario__perfiles">{{ enPortal ? 'Cuenta de cliente' : perfilesSesion() ? 'Perfiles: ' + perfilesSesion() : 'Sesión activa' }}</small>
           </span>
           <button class="boton-icono" type="button" (click)="salir()" aria-label="Cerrar sesión" title="Cerrar sesión"><app-icono nombre="salir" /></button>
         </div>
@@ -71,7 +71,7 @@ export class AppShellComponent {
   private readonly injector = inject(Injector);
   private readonly datosRuta = inject(ActivatedRoute).snapshot.data;
   private readonly modulo = this.datosRuta['modulo'] as ModuloPersonal | undefined;
-  readonly enPortal = this.datosRuta['portalCliente'] === true;
+  readonly enPortal = this.datosRuta['portalCliente'] === true || (this.datosRuta['fichaRetiro'] === true && this.auth.esCliente());
   private readonly aperturaMenu = viewChild<ElementRef<HTMLButtonElement>>('aperturaMenu');
   private readonly cierreMenu = viewChild<ElementRef<HTMLButtonElement>>('cierreMenu');
   private readonly contenido = viewChild<ElementRef<HTMLElement>>('contenido');

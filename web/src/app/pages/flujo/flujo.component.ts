@@ -13,10 +13,11 @@ import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { BuscarRetiroComponent } from '../retiro-qr/buscar-retiro.component';
 import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } from './acceso-cuenta.component';
-import { CompraDirectaComponent } from './compra-directa.component';
+import { CompraDirectaComponent, ConfiguracionPago } from './compra-directa.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
-import { Accion, Campo, Seccion, secciones, tiposCliente } from './flujo-menus';
+import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
 import { InventarioChancadoraComponent } from './inventario-chancadora.component';
+import { MisComprasComponent } from './mis-compras.component';
 import { PreciosAridosComponent } from './precios-aridos.component';
 
 type Valor = string | number | boolean | null;
@@ -24,14 +25,8 @@ type Fila = Record<string, Valor>;
 type Datos = { columnas: string[]; filas: Fila[]; permiteCarga?: boolean };
 type Linea = { material: number; cantidad: number; precio: number };
 
-const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: string; detalle: string; icono: string }> = {
-  pedidos: { titulo: 'Mis solicitudes', ayuda: 'Solicita áridos y sigue el estado de tu pedido.', vacio: 'Todavía no tienes solicitudes', detalle: 'Usa Nueva solicitud para indicar los materiales que necesitas.', icono: 'solicitudes' },
-  cotizaciones: { titulo: 'Cotizaciones', ayuda: 'Revisa el precio y los materiales de cada solicitud.', vacio: 'Todavía no tienes cotizaciones', detalle: 'Verás aquí la cotización cuando Atención municipal revise tu solicitud.', icono: 'solicitudes' },
-  ordenes: { titulo: 'Órdenes de pago', ayuda: 'Consulta el monto, los datos para pagar y los materiales de cada orden.', vacio: 'Todavía no tienes órdenes de pago', detalle: 'Cuando aceptes una cotización y se emita la orden, podrás revisar aquí cómo pagar.', icono: 'solicitudes' },
-  pagos: { titulo: 'Pagos y comprobantes', ayuda: 'Consulta tus pagos y adjunta un comprobante cuando esté en revisión.', vacio: 'Todavía no tienes pagos registrados', detalle: 'Aquí podrás seguir el estado de tus pagos y revisar sus comprobantes.', icono: 'cheque' },
-  viajes: { titulo: 'Retiros y entregas', ayuda: 'Consulta cuándo puedes retirar tus áridos y las entregas que ya se realizaron.', vacio: 'Todavía no tienes retiros ni entregas', detalle: 'Cuando se programe un retiro o se registre una entrega, aparecerá aquí.', icono: 'camion' },
-  'historico-cliente': { titulo: 'Compras anteriores', ayuda: 'Consulta el historial de compras vinculado a tu cuenta.', vacio: 'Tu cuenta no tiene compras anteriores vinculadas', detalle: 'Si compraste áridos antes, Atención municipal puede ayudarte a revisar ese historial.', icono: 'solicitudes' },
-};
+const seccionesPortal = new Set(['comprar', 'mis-compras']);
+const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 
@@ -60,22 +55,19 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
 
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent],
+  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent, MisComprasComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
       <header class="encabezado-pagina cabecera-flujo">
         <div>
-          <h1>{{ tituloSeccion(pantalla) }}</h1>
-          <p>{{ descripcionSeccion(pantalla) }}</p>
+          <h1>{{ pantalla.titulo }}</h1>
+          <p>{{ pantalla.ayuda }}</p>
         </div>
-        @if (accionesVisibles().length || (enPortal && !modoPruebas() && pantalla.clave !== 'pedidos')) {
+        @if (accionesVisibles().length) {
           <div class="acciones acciones-pagina">
-            @if (enPortal && !modoPruebas() && pantalla.clave !== 'pedidos') {
-              <button class="boton" type="button" (click)="nuevaSolicitud()" [disabled]="guardando()"><app-icono nombre="mas" /> Nueva solicitud</button>
-            }
             @for (accion of accionesVisibles(); track accion.clave; let primera = $first) {
-              <button class="boton" [class.boton--secundario]="!primera || (enPortal && pantalla.clave !== 'pedidos')" type="button"
+              <button class="boton" [class.boton--secundario]="!primera" type="button"
                 (click)="preparar(accion)" [disabled]="guardando()">
                 @if (accion.clave === 'pedido') { <app-icono nombre="mas" /> }
                 {{ accion.titulo }}
@@ -84,23 +76,22 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         }
       </header>
-      <nav class="secciones" aria-label="Secciones del módulo">
+      <nav class="secciones" [class.secciones--portal]="enPortal" [attr.aria-label]="enPortal ? 'Opciones de tu portal' : 'Secciones del módulo'">
         <div class="secciones__opciones">
           @for (item of disponibles(); track item.clave) {
             <button type="button" class="seccion" [class.activa]="seccion() === item.clave"
-              [attr.aria-current]="seccion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ tituloSeccion(item) }}</button>
+              [attr.aria-current]="seccion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ item.titulo }}</button>
           }
         </div>
-        <label class="campo secciones__selector">
-          <span class="campo__etiqueta">Sección</span>
-          <select [ngModel]="seccion()" (ngModelChange)="abrir($event)" [disabled]="guardando()">
-            @for (item of disponibles(); track item.clave) { <option [value]="item.clave">{{ tituloSeccion(item) }}</option> }
-          </select>
-        </label>
+        @if (!enPortal) {
+          <label class="campo secciones__selector">
+            <span class="campo__etiqueta">Sección</span>
+            <select [ngModel]="seccion()" (ngModelChange)="abrir($event)" [disabled]="guardando()">
+              @for (item of disponibles(); track item.clave) { <option [value]="item.clave">{{ item.titulo }}</option> }
+            </select>
+          </label>
+        }
       </nav>
-      @if (enPortal && modoPruebas() && pantalla.clave === 'pagos') {
-        <p class="alerta alerta--info">Modo de pruebas. Usa datos ficticios para simular el pago y generar el correo con QR.</p>
-      }
       @if (!usaInventario() && error() && !edicionCuenta() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (accionActual()?.clave === 'usuario' && cuentaExistente(); as existente) {
         <div class="alerta alerta--info">
@@ -235,7 +226,14 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
       } @else if (pantalla.clave === 'precios-aridos') {
         <app-precios-aridos />
       } @else if (pantalla.clave === 'comprar') {
-        <app-compra-directa />
+        @if (errorConfiguracionPago()) {
+          <div class="alerta alerta--error" role="alert">No pudimos consultar el pago en línea.
+            <button class="boton boton--secundario" type="button" (click)="consultarConfiguracionPago()">Reintentar</button>
+          </div>
+        }
+        <app-compra-directa [config]="configuracionPago()" (procesando)="guardando.set($event)" />
+      } @else if (pantalla.clave === 'mis-compras') {
+        <app-mis-compras [folio]="folioDevuelto()" />
       } @else {
       <div class="tarjeta herramientas-flujo">
         <div class="herramientas-flujo__fila">
@@ -282,7 +280,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </form>
         }
       </div>
-      <section class="tarjeta listado-flujo" [attr.aria-label]="tituloSeccion(pantalla)" [attr.aria-busy]="cargando()">
+      <section class="tarjeta listado-flujo" [attr.aria-label]="pantalla.titulo" [attr.aria-busy]="cargando()">
         @if (cargando()) { <div class="cargando" role="status">Cargando registros…</div> }
         @else if (!datos().filas.length) {
           @if (estadoVacio(pantalla.clave); as vacio) {
@@ -401,8 +399,6 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         </section>
       }
-    } @else if (enPortal && modoPruebas() === null) {
-      <p class="tarjeta cargando" role="status">Abriendo el portal…</p>
     }
   `,
   styleUrl: './flujo.component.scss',
@@ -430,16 +426,15 @@ export class FlujoComponent {
   readonly enPortal = this.ruta.parent?.snapshot.data['portalCliente'] === true;
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
-  readonly modoPruebas = signal<boolean | null>(null);
+  readonly configuracionPago = signal<ConfiguracionPago | null>(null);
+  readonly modoPruebas = computed(() => this.configuracionPago()?.pagoSimulado === true);
+  readonly errorConfiguracionPago = signal(false);
+  readonly folioDevuelto = computed(() => this.parametros().get('folio') ?? '');
   readonly disponibles = computed(() => {
     if (this.enPortal) {
-      const pruebas = this.modoPruebas();
-      if (pruebas === null) return [];
-      return secciones.filter((s) => this.puede(s.roles)
-        && (pruebas ? ['comprar', 'disponibilidad', 'pagos', 'viajes'].includes(s.clave) : s.clave !== 'comprar'));
+      return secciones.filter((s) => seccionesPortal.has(s.clave) && this.puede(s.roles));
     }
-    const visibles = secciones.filter((s) => s.clave !== 'movimientos' && s.clave !== 'comprar'
-      && (s.clave !== 'comprobantes-retiro' || this.modoPruebas() === true));
+    const visibles = secciones.filter((s) => s.clave !== 'movimientos' && !seccionesPortal.has(s.clave));
     if (!this.modulo) return visibles.filter((s) => this.puede(s.roles));
     const { rol, seccionInicial } = this.modulo;
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0));
@@ -489,10 +484,7 @@ export class FlujoComponent {
 
   constructor() {
     if (this.enPortal || this.puede(['mop','tesoreria','operador_chancadora'])) {
-      this.http.get<{ pagoSimulado: boolean }>(this.apiFlujo + 'configuracion-pago').pipe(takeUntilDestroyed()).subscribe({
-        next: (config) => this.modoPruebas.set(config.pagoSimulado === true),
-        error: () => this.modoPruebas.set(false),
-      });
+      this.consultarConfiguracionPago();
     }
     this.filtrarClientes.pipe(debounceTime(250), takeUntilDestroyed()).subscribe(() => {
       if (this.seccion() === 'clientes') this.cargar();
@@ -503,11 +495,23 @@ export class FlujoComponent {
     effect(() => {
       const permitidas = this.disponibles();
       const pedida = this.parametros().get('seccion');
-      const clave = pedida === 'movimientos' ? 'inventario' : pedida;
+      const clave = this.enPortal && pedida && seccionesAnterioresCompras.has(pedida)
+        ? 'mis-compras' : pedida === 'movimientos' ? 'inventario' : pedida;
       const destino = permitidas.find((s) => s.clave === clave) ?? permitidas[0];
       if (destino && destino.clave !== this.seccion() && !this.guardando()) {
         untracked(() => this.seleccionarSeccion(destino.clave));
       }
+      if (this.enPortal && pedida && clave !== pedida) {
+        void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: clave }, queryParamsHandling: 'merge', replaceUrl: true });
+      }
+    });
+  }
+
+  consultarConfiguracionPago(): void {
+    this.errorConfiguracionPago.set(false);
+    this.http.get<ConfiguracionPago>(this.apiFlujo + 'configuracion-pago').pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+      next: (config) => this.configuracionPago.set({ pagoSimulado: config.pagoSimulado === true, pagoHabilitado: config.pagoHabilitado === true || config.pagoSimulado === true }),
+      error: () => this.errorConfiguracionPago.set(true),
     });
   }
 
@@ -544,15 +548,6 @@ export class FlujoComponent {
     this.cargar();
   }
 
-  tituloSeccion(seccion: Seccion): string {
-    return (this.enPortal && seccionesCliente[seccion.clave]?.titulo) || seccion.titulo;
-  }
-
-  descripcionSeccion(seccion: Seccion): string {
-    if (this.enPortal && this.modoPruebas() && seccion.clave === 'pagos') return 'Consulta los pagos simulados de tus compras de prueba.';
-    return (this.enPortal && seccionesCliente[seccion.clave]?.ayuda) || seccion.ayuda;
-  }
-
   estadoVacio(clave: string): { titulo: string; detalle: string; icono: string } {
     if (this.errorCarga()) return { titulo: 'No pudimos cargar estos registros', detalle: this.error() || 'Usa Actualizar para intentarlo de nuevo.', icono: 'alerta' };
     if (clave === 'clientes' && this.filtroClientes) {
@@ -570,10 +565,7 @@ export class FlujoComponent {
     if (clave === 'auditoria') {
       return { titulo: 'Aún no hay cambios registrados', detalle: 'Las operaciones registradas aparecerán aquí con su responsable y la fecha.', icono: 'solicitudes' };
     }
-    const presentacion = this.enPortal ? seccionesCliente[clave] : undefined;
-    return presentacion
-      ? { titulo: presentacion.vacio, detalle: presentacion.detalle, icono: presentacion.icono }
-      : { titulo: 'Aún no hay registros', detalle: 'Los datos de esta sección aparecerán aquí cuando estén disponibles.', icono: 'solicitudes' };
+    return { titulo: 'Aún no hay registros', detalle: 'Los datos de esta sección aparecerán aquí cuando estén disponibles.', icono: 'solicitudes' };
   }
 
   buscarClientePedido(valor: string): void {
@@ -584,16 +576,6 @@ export class FlujoComponent {
   abrir(id: string): void {
     if (this.guardando() || id === this.seccion()) return;
     void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id }, replaceUrl: true });
-  }
-
-  nuevaSolicitud(): void {
-    const accion = this.disponibles().find((seccion) => seccion.clave === 'pedidos')?.acciones.find((item) => item.clave === 'pedido');
-    if (!accion || this.guardando() || !this.puede(accion.roles)) return;
-    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: 'pedidos' }, replaceUrl: true }).then((ok) => {
-      if (!ok || this.parametros().get('seccion') !== 'pedidos') return;
-      if (this.seccion() !== 'pedidos') this.seleccionarSeccion('pedidos');
-      this.preparar(accion);
-    });
   }
 
   private seleccionarSeccion(id: string): void {
@@ -620,7 +602,7 @@ export class FlujoComponent {
     this.error.set('');
     this.errorCarga.set(false);
     this.peticionDatos?.unsubscribe();
-    if (this.usaInventario() || ['comprobantes-retiro', 'precios-aridos', 'comprar'].includes(seccion)) {
+    if (this.usaInventario() || ['comprobantes-retiro', 'precios-aridos'].includes(seccion) || seccionesPortal.has(seccion)) {
       this.peticionDatos = undefined;
       this.datos.set({ columnas: [], filas: [] });
       this.cargando.set(false);

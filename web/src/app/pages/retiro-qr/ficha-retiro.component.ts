@@ -9,11 +9,12 @@ import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { estadosRetiroQr, FichaRetiroQr, patronTokenRetiro } from '../../core/retiro-qr';
 import { IconoComponent } from '../../shared/icono.component';
+import { ComprobanteCompraComponent } from '../flujo/comprobante-compra.component';
 import { RegistrarEntregaComponent } from './registrar-entrega.component';
 
 @Component({
   selector: 'app-ficha-retiro',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, IconoComponent, RegistrarEntregaComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent, RegistrarEntregaComponent],
   templateUrl: './ficha-retiro.component.html',
   styleUrl: './ficha-retiro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,6 +46,7 @@ export class FichaRetiroComponent {
   readonly rut = signal('');
   readonly identidadVerificada = signal(false);
   readonly qr = computed(() => this.api + encodeURIComponent(this.token()) + '/imagen');
+  readonly esCliente = this.auth.esCliente;
 
   private readonly roles = computed(() => this.auth.sesion()?.roles ?? []);
   readonly puedeImprimir = computed(() => {
@@ -59,7 +61,7 @@ export class FichaRetiroComponent {
     if (roles.includes('tesoreria')) return '/tesoreria';
     return roles.includes('cliente') ? '/portal/cuenta' : '/acceso';
   });
-  readonly seccionVolver = computed(() => this.destinoVolver().startsWith('/portal') ? null : { seccion: 'comprobantes-retiro' });
+  readonly seccionVolver = computed(() => ({ seccion: this.esCliente() ? 'mis-compras' : 'comprobantes-retiro' }));
 
   constructor() {
     effect(() => {

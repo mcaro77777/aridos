@@ -1,173 +1,194 @@
 import { CurrencyPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
+import { IconoComponent } from '../../shared/icono.component';
+import { ComprobanteCompraComponent } from './comprobante-compra.component';
 
 type Tarifa = { id: number; nombre: string; precio: number | string | null };
-type Compra = { folio: string; token: string; total: number; simulado: true };
+type Compra = { folio: string; token?: string; total: number; simulado: boolean; estado: 'pendiente' | 'confirmado' | 'en_revision' | 'rechazado'; urlPago?: string };
+export type ConfiguracionPago = { pagoSimulado: boolean; pagoHabilitado: boolean };
+
+const precioMaximo = 1_000_000_000;
+const cantidadMaxima = 999_999_999_999;
+
+export function pagoFlowValido(valor: string): string | null {
+  try {
+    const url = new URL(valor);
+    const esFlow = url.hostname === 'flow.cl' || url.hostname.endsWith('.flow.cl');
+    return url.protocol === 'https:' && esFlow && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function cantidadEnMilesimas(valor: string): number | null {
+  const texto = valor.trim();
+  if (!texto) return 0;
+  if (!/^\d{1,9}(?:[.,]\d{0,3})?$/.test(texto)) return null;
+  const [entera, decimal = ''] = texto.split(/[.,]/);
+  const cantidad = Number(entera) * 1000 + Number(decimal.padEnd(3, '0'));
+  return cantidad <= cantidadMaxima ? cantidad : null;
+}
+
+function normalizarRut(valor: string): string | null {
+  const limpio = valor.trim().replaceAll(/[.\s-]/g, '').toUpperCase();
+  if (!/^\d{1,8}[0-9K]$/.test(limpio)) return null;
+  const numero = limpio.slice(0, -1).replace(/^0+/, '');
+  if (!numero) return null;
+  const suma = [...numero].reverse().reduce((total, cifra, indice) => total + Number(cifra) * (indice % 6 + 2), 0);
+  const digito = 11 - suma % 11;
+  const esperado = digito === 11 ? '0' : digito === 10 ? 'K' : String(digito);
+  return limpio.at(-1) === esperado ? `${numero}-${esperado}` : null;
+}
 
 @Component({
   selector: 'app-compra-directa',
-  imports: [CurrencyPipe, RouterLink, FormsModule, EstadoVacioComponent],
+  imports: [CurrencyPipe, RouterLink, FormsModule, EstadoVacioComponent, IconoComponent, ComprobanteCompraComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
-    :host { display: grid; gap: .85rem; min-width: 0; }
-    .compra { overflow: hidden; }
-    .tabla td { white-space: normal; }
-    .tabla .numero { white-space: nowrap; }
-    .cantidad { width: 9rem; max-width: 100%; text-align: right; }
-    .pie-compra { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; border-top: 1px solid var(--borde-suave); }
-    .identificacion { flex: 0 1 18rem; }
-    .identificacion small { font-weight: 400; }
-    .pago { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.25rem; }
-    .total { display: grid; color: var(--texto-suave); }
-    .total strong { color: var(--texto); font-size: 1.45rem; }
-    .alerta { margin: 0; }
-    .resultado p { margin: .35rem 0 1rem; }
-    .resultado .acciones { flex-wrap: wrap; }
-    @media (max-width: 700px) {
-      .identificacion, .pago { flex-basis: 100%; }
-      .pago { justify-content: space-between; }
-      .tabla td { align-items: center; }
-    }
-  `,
-  template: `
-    @if (compra(); as aprobada) {
-      <section class="tarjeta tarjeta__contenido resultado" aria-labelledby="titulo-compra-aprobada">
-        <h2 id="titulo-compra-aprobada" role="status">Pago de prueba aprobado</h2>
-        <p>Compra <strong>{{ aprobada.folio }}</strong> · {{ aprobada.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</p>
-        <p>El correo de prueba quedó en cola. Presenta el QR y la identificación de prueba en el MOP. Allí se confirma la planta y se reservan los materiales al emitir el comprobante.</p>
-        <div class="acciones">
-          <a class="boton" [routerLink]="['/retiro', aprobada.token]">Abrir ficha con QR</a>
-          <button class="boton boton--secundario" type="button" (click)="reiniciar()">Hacer otra compra</button>
-        </div>
-      </section>
-    } @else {
-      @if (error()) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
-      @if (cargando()) { <div class="tarjeta cargando" role="status">Cargando materiales y precios…</div> }
-      @else if (tarifas().length) {
-        <form class="tarjeta compra" (ngSubmit)="pagar()">
-          <header class="tarjeta__cabecera">
-            <h2>¿Cuántos áridos necesitas?</h2><span class="insignia insignia--parcial">Modo de pruebas</span>
-          </header>
-          <div class="tabla-contenedor">
-            <table class="tabla tabla--adaptable">
-              <thead><tr><th scope="col">Material</th><th scope="col" class="numero">Precio por m³</th>
-                <th scope="col" class="numero">Cantidad (m³)</th><th scope="col" class="numero">Subtotal</th></tr></thead>
-              <tbody>
-                @for (fila of filas(); track fila.id) {
-                  <tr>
-                    <td data-etiqueta="Material"><strong>{{ fila.nombre }}</strong></td>
-                    <td class="numero" data-etiqueta="Precio por m³">{{ fila.precio | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
-                    <td class="numero" data-etiqueta="Cantidad (m³)">
-                      <input class="control cantidad" type="number" inputmode="decimal" [attr.aria-label]="'Cantidad de ' + fila.nombre + ' en metros cúbicos'"
-                        [name]="'cantidad-' + fila.id" min="0" max="999999999.999" step="0.001" placeholder="0"
-                        [ngModel]="fila.cantidad" (ngModelChange)="cambiarCantidad(fila.id, $event)" [disabled]="pagando()">
-                    </td>
-                    <td class="numero" data-etiqueta="Subtotal">{{ fila.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <div class="tarjeta__contenido pie-compra">
-            <label class="campo identificacion">
-              <span class="campo__etiqueta">RUT de prueba</span>
-              <input type="text" name="rut" autocomplete="off" placeholder="11.111.111-1" maxlength="18" required
-                [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="pagando()">
-              <small>Usa una identificación ficticia para el ensayo.</small>
-            </label>
-            <div class="pago">
-              <span class="total" aria-live="polite">Total <strong>{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></span>
-              <button class="boton" type="submit" [disabled]="!puedePagar()">{{ pagando() ? 'Procesando…' : 'Simular pago con tarjeta' }}</button>
-            </div>
-          </div>
-        </form>
-      } @else if (!error()) {
-        <div class="tarjeta"><app-estado-vacio titulo="Todavía no hay áridos con precio"
-          detalle="Las tarifas aparecerán cuando el MOP las registre." icono="catalogos" /></div>
-      }
-      @if (!cargando() && error()) {
-        <div><button type="button" class="boton boton--secundario" (click)="cargarTarifas()">Actualizar precios</button></div>
-      }
-    }
-  `,
+  templateUrl: './compra-directa.component.html',
+  styleUrl: './compra-directa.component.scss',
 })
 export class CompraDirectaComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destruccion = inject(DestroyRef);
+  private readonly inyector = inject(Injector);
+  private readonly campoRut = viewChild<ElementRef<HTMLInputElement>>('campoRut');
+  private readonly resultadoTitulo = viewChild<ElementRef<HTMLElement>>('resultadoTitulo');
   private operacion = '';
-  private readonly cantidades = signal(new Map<number, number | null>());
+  private readonly cantidades = signal(new Map<number, string>());
+  readonly auth = inject(AuthService);
+  readonly config = input<ConfiguracionPago | null>(null);
+  readonly procesando = output<boolean>();
   readonly tarifas = signal<{ id: number; nombre: string; precio: number }[]>([]);
   readonly rut = signal('');
-  readonly error = signal('');
+  readonly mostrarRut = signal(true);
+  readonly errorRut = signal('');
+  readonly errorTarifas = signal('');
+  readonly errorPago = signal('');
   readonly cargando = signal(true);
   readonly pagando = signal(false);
   readonly compra = signal<Compra | null>(null);
   readonly filas = computed(() => this.tarifas().map((fila) => {
-    const cantidad = this.cantidades().get(fila.id) ?? null;
-    const milesimas = Math.round((cantidad ?? 0) * 1000);
-    const valida = cantidad === null || (milesimas >= 0 && milesimas <= 999999999999 && Math.abs(cantidad * 1000 - milesimas) < 0.0000001);
-    const subtotal = valida ? Number((BigInt(milesimas) * BigInt(fila.precio) + 500n) / 1000n) : 0;
-    return { ...fila, cantidad, valida, subtotal };
+    const valor = this.cantidades().get(fila.id) ?? '';
+    const milesimas = cantidadEnMilesimas(valor);
+    const subtotal = milesimas === null ? 0 : Number((BigInt(milesimas) * BigInt(fila.precio) + 500n) / 1000n);
+    return { ...fila, valor, milesimas, subtotal };
   }));
   readonly total = computed(() => this.filas().reduce((total, fila) => total + fila.subtotal, 0));
-  readonly puedePagar = computed(() => !this.pagando() && !!this.rut().trim() && this.filas().every((fila) => fila.valida)
-    && this.total() > 0 && Number.isSafeInteger(this.total()));
+  readonly puedePagar = computed(() => this.config()?.pagoHabilitado === true && !this.cargando() && !this.pagando()
+    && this.filas().every((fila) => fila.milesimas !== null) && this.total() > 0 && Number.isSafeInteger(this.total()));
+  readonly correo = computed(() => this.auth.sesion()?.usuario ?? '');
 
-  ngOnInit(): void { this.cargarTarifas(); }
+  ngOnInit(): void {
+    this.cargarTarifas();
+    this.http.get<{ rut: string | null }>('/api/portal/flujo/perfil-compra')
+      .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+        next: ({ rut }) => {
+          if (rut && !this.rut() && normalizarRut(rut)) {
+            this.rut.set(rut);
+            this.mostrarRut.set(false);
+          }
+        },
+        // El formulario ya está disponible si no se puede consultar el RUT anterior.
+        error: () => {},
+      });
+  }
 
   cargarTarifas(): void {
     this.cargando.set(true);
-    this.error.set('');
+    this.errorTarifas.set('');
     this.http.get<{ filas: Tarifa[] }>('/api/portal/flujo/materiales')
       .pipe(takeUntilDestroyed(this.destruccion), finalize(() => this.cargando.set(false))).subscribe({
         next: ({ filas }) => {
           const tarifas = filas.map((fila) => ({ ...fila, precio: Number(fila.precio) }))
-            .filter((fila) => Number.isSafeInteger(fila.precio) && fila.precio > 0 && fila.precio <= 1_000_000_000)
+            .filter((fila) => Number.isSafeInteger(fila.precio) && fila.precio > 0 && fila.precio <= precioMaximo)
             .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-CL'));
-          if (this.tarifas().length !== tarifas.length || tarifas.some((fila, i) => this.tarifas()[i]?.id !== fila.id || this.tarifas()[i]?.precio !== fila.precio)) this.operacion = '';
+          const anteriores = this.tarifas();
+          if (anteriores.length !== tarifas.length || tarifas.some((fila, i) => anteriores[i]?.id !== fila.id || anteriores[i]?.precio !== fila.precio)) {
+            this.operacion = '';
+          }
           this.tarifas.set(tarifas);
         },
-        error: (err) => this.error.set(mensajeError(err, 'No pudimos cargar las tarifas.')),
+        error: (err) => this.errorTarifas.set(mensajeError(err, 'No pudimos cargar los materiales. Inténtalo de nuevo.')),
       });
   }
 
-  cambiarCantidad(id: number, cantidad: number | null): void {
+  cambiarCantidad(id: number, valor: string): void {
     this.operacion = '';
-    this.cantidades.update((actual) => new Map(actual).set(id, cantidad));
+    this.errorPago.set('');
+    this.cantidades.update((actual) => new Map(actual).set(id, valor));
   }
 
   cambiarRut(rut: string): void {
     this.operacion = '';
+    this.errorRut.set('');
     this.rut.set(rut);
+  }
+
+  editarRut(): void {
+    this.mostrarRut.set(true);
+    afterNextRender(() => this.campoRut()?.nativeElement.focus(), { injector: this.inyector });
   }
 
   pagar(): void {
     if (!this.puedePagar()) return;
+    const rut = normalizarRut(this.rut());
+    if (!rut) {
+      this.errorRut.set('Revisa el RUT. Puedes escribirlo como 11.111.111-1.');
+      this.editarRut();
+      return;
+    }
+
     this.operacion ||= crypto.randomUUID();
-    this.error.set('');
+    this.errorPago.set('');
     this.pagando.set(true);
-    const lineas = this.filas().filter((fila) => (fila.cantidad ?? 0) > 0)
-      .map((fila) => ({ material: fila.id, cantidad: fila.cantidad }));
+    this.procesando.emit(true);
+    const lineas = this.filas().flatMap((fila) => fila.milesimas ? [{ material: fila.id, cantidad: fila.milesimas / 1000 }] : []);
     this.http.post<{ resultado: Compra }>('/api/portal/flujo/comprar', {
-      rut: this.rut().trim(), lineas, total: this.total(), operacion: this.operacion,
-    }).pipe(takeUntilDestroyed(this.destruccion), finalize(() => this.pagando.set(false))).subscribe({
-      next: ({ resultado }) => this.compra.set(resultado),
-      error: (err: unknown) => this.error.set(err instanceof HttpErrorResponse && err.status === 0
-        ? 'Se interrumpió la conexión. Vuelve a enviar la misma compra para consultar el resultado.'
-        : mensajeError(err, 'No pudimos completar el pago de prueba.')),
+      rut, lineas, total: this.total(), operacion: this.operacion,
+    }).pipe(takeUntilDestroyed(this.destruccion), finalize(() => {
+      this.pagando.set(false);
+      this.procesando.emit(false);
+    })).subscribe({
+      next: ({ resultado }) => {
+        const enlace = resultado.urlPago ? pagoFlowValido(resultado.urlPago) : null;
+        if (resultado.estado === 'pendiente' && enlace) {
+          window.location.assign(enlace);
+          return;
+        }
+        this.compra.set(resultado);
+        afterNextRender(() => this.resultadoTitulo()?.nativeElement.focus(), { injector: this.inyector });
+      },
+      error: (err: unknown) => {
+        if (err instanceof HttpErrorResponse && err.status === 0) {
+          this.errorPago.set('Se cortó la conexión. Pulsa Pagar otra vez con las mismas cantidades para recuperar tu compra, o revisa Mis compras.');
+          return;
+        }
+        const mensaje = mensajeError(err, 'No pudimos completar el pago. Revisa los datos e inténtalo de nuevo.');
+        if (err instanceof HttpErrorResponse && err.status === 409 && /total cambió|precio/i.test(mensaje)) {
+          this.errorPago.set('Algún precio cambió. Revisa el total actualizado antes de pagar.');
+          this.cargarTarifas();
+        } else if (/\bRUT\b/i.test(mensaje)) {
+          this.errorRut.set(mensaje);
+          this.editarRut();
+        } else {
+          this.errorPago.set(mensaje);
+        }
+      },
     });
   }
 
   reiniciar(): void {
     this.operacion = '';
     this.cantidades.set(new Map());
+    if (normalizarRut(this.rut())) this.mostrarRut.set(false);
     this.compra.set(null);
     this.cargarTarifas();
   }

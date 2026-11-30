@@ -1,0 +1,63 @@
+@if (error()) {
+  <div class="alerta alerta--error" role="alert">
+    {{ error() }} <button type="button" class="boton boton--secundario" (click)="cargar()">Reintentar</button>
+  </div>
+}
+
+@if (cargando() && !compras().length) {
+  <div class="tarjeta cargando" role="status">Buscando tus compras…</div>
+} @else if (compras().length) {
+  <div class="controles">
+    <button type="button" class="boton boton--secundario" (click)="cargar()" [disabled]="cargando()">Actualizar estado</button>
+  </div>
+  <div class="compras" [attr.aria-busy]="cargando()">
+    @for (compra of compras(); track clave(compra)) {
+      <article class="tarjeta tarjeta__contenido compra" [class.compra--reciente]="compra.folio === folio()" [attr.aria-label]="'Compra ' + compra.folio">
+        <div class="compra__detalle">
+          <div class="compra__encabezado">
+            <h2>{{ estado(compra).nombre }}</h2>
+            @if (compra.simulado) { <span class="insignia insignia--parcial">Pago simulado</span> }
+          </div>
+          <p class="compra__folio">Folio <strong>{{ compra.folio }}</strong> · {{ compra.fecha | date:'dd/MM/yyyy' }}</p>
+          @if (compra.estado === 'parcial' && compra.pendienteM3 != null) {
+            <p><strong>Te quedan {{ compra.pendienteM3 | number:'1.0-3' }} m³ por retirar.</strong></p>
+          }
+          @if (compra.puedePagar) {
+            <p>Continúa el pago de esta compra si aún está pendiente.</p>
+          } @else {
+            <p>{{ estado(compra).indicacion }}</p>
+          }
+          @if (compra.planta) { <p>Planta <strong>{{ compra.planta }}</strong></p> }
+          @if (compra.comprobante) { <p>Comprobante de retiro <strong>{{ compra.comprobante }}</strong></p> }
+        </div>
+        <div class="compra__accion">
+          @if (compra.total != null) {
+            <strong class="compra__total">{{ compra.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>
+          }
+          @if (compra.token) {
+            <button type="button" class="boton boton--secundario" (click)="alternarComprobante(compra)" [attr.aria-expanded]="compraAbierta() === clave(compra)">
+              {{ compraAbierta() === clave(compra) ? 'Ocultar QR y comprobante' : 'Ver QR y comprobante' }}
+            </button>
+          } @else if (compra.puedePagar) {
+            <button type="button" class="boton" (click)="continuarPago(compra)" [disabled]="continuando() !== null">
+              {{ continuando() === compra.ordenId ? 'Abriendo pago…' : 'Continuar pago' }}
+            </button>
+          }
+        </div>
+        @if (compra.token && compraAbierta() === clave(compra)) {
+          <div class="compra__comprobante">
+            <app-comprobante-compra [token]="compra.token" />
+          </div>
+        }
+      </article>
+    }
+  </div>
+  @if (siguiente()) {
+    <button class="boton boton--secundario cargar-anteriores" type="button" (click)="cargarAnteriores()" [disabled]="cargando()">Ver compras anteriores</button>
+  }
+} @else if (!error()) {
+  <section class="tarjeta sin-compras">
+    <app-estado-vacio titulo="Todavía no tienes compras" detalle="Aquí verás tus pagos y lo que te queda por retirar." icono="solicitudes" />
+    <a class="boton" routerLink="/portal/cuenta" [queryParams]="{ seccion: 'comprar' }">Comprar áridos</a>
+  </section>
+}

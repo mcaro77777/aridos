@@ -9,8 +9,10 @@ import (
 	"mime/multipart"
 	"mime/quotedprintable"
 	"net/mail"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCorreoDeCompraDePrueba(t *testing.T) {
@@ -22,9 +24,14 @@ func TestCorreoDeCompraDePrueba(t *testing.T) {
 		t.Fatalf("Configuración de correo de prueba inválida: %v", err)
 	}
 	const enlace = "https://aridos.example.test/retiro/token-de-prueba"
-	contenido, err := c.mensaje("AR-TEST-01", enlace)
+	recibo := reciboPagoCompra{folio: "AR-TEST-01", montoCLP: 23253, pagadoEn: time.Date(2026, 6, 1, 16, 30, 0, 0, time.UTC), simulado: true,
+		materiales: []materialRetiroQR{{Material: "Árido <de prueba>", Cantidad: 2.5, PrecioUnitarioClp: 9301, TotalClp: 23253}}}
+	contenido, destinos, err := c.mensaje(recibo, enlace, "cliente@example.test")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(destinos, c.destinatarios) {
+		t.Fatalf("destinatarios de prueba incorrectos: %v", destinos)
 	}
 	msg, err := mail.ReadMessage(bytes.NewReader(contenido))
 	if err != nil {
@@ -38,11 +45,20 @@ func TestCorreoDeCompraDePrueba(t *testing.T) {
 	if err != nil || !strings.Contains(asunto, "[PRUEBA]") || !strings.Contains(asunto, "AR-TEST-01") {
 		t.Fatalf("Asunto de prueba inválido: %q (%v)", asunto, err)
 	}
-	_, parametros, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	formato, parametros, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || formato != "multipart/mixed" {
+		t.Fatalf("mensaje con adjunto inválido: %s, %v", formato, err)
+	}
+	mixto := multipart.NewReader(msg.Body, parametros["boundary"])
+	principal, err := mixto.NextPart()
 	if err != nil {
 		t.Fatal(err)
 	}
-	partes := multipart.NewReader(msg.Body, parametros["boundary"])
+	formato, parametros, err = mime.ParseMediaType(principal.Header.Get("Content-Type"))
+	if err != nil || formato != "multipart/related" {
+		t.Fatalf("mensaje con QR embebido inválido: %s, %v", formato, err)
+	}
+	partes := multipart.NewReader(principal, parametros["boundary"])
 	cuerpo, err := partes.NextPart()
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +75,14 @@ func TestCorreoDeCompraDePrueba(t *testing.T) {
 			t.Fatal(err)
 		}
 		texto, err := io.ReadAll(quotedprintable.NewReader(parte))
-		if err != nil || !strings.HasPrefix(parte.Header.Get("Content-Type"), formato) || !strings.Contains(string(texto), enlace) {
+		if err != nil || !strings.HasPrefix(parte.Header.Get("Content-Type"), formato) || !strings.Contains(string(texto), enlace) ||
+			!strings.Contains(string(texto), "$23.253") || !strings.Contains(string(texto), "2,5 m³") {
 			t.Fatalf("Parte %s inválida: %v", formato, err)
 		}
 		pagina = string(texto)
+	}
+	if strings.Contains(pagina, "<de prueba>") || !strings.Contains(pagina, "&lt;de prueba&gt;") {
+		t.Fatal("el nombre del material debe escaparse en HTML")
 	}
 	qr, err := partes.NextRawPart()
 	if err != nil {
@@ -76,8 +96,48 @@ func TestCorreoDeCompraDePrueba(t *testing.T) {
 	if err != nil || imagen.Bounds().Dx() < 240 || imagen.Bounds().Dy() != imagen.Bounds().Dx() {
 		t.Fatalf("PNG inválido: %v", err)
 	}
+	adjunto, err := mixto.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	disposicion, opciones, err := mime.ParseMediaType(adjunto.Header.Get("Content-Disposition"))
+	if err != nil || disposicion != "attachment" || opciones["filename"] != "comprobante-pago-AR-TEST-01.pdf" {
+		t.Fatalf("adjunto incorrecto %s: %v", disposicion, err)
+	}
+	pdf, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, adjunto))
+	if err != nil || adjunto.Header.Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatalf("comprobante PDF inválido: %v", err)
+	}
 	t.Setenv("ARIDOS_CORREOS_PRUEBA", "QA@example.test,qa@example.test")
 	if _, err := cargarCorreoCompra(); err == nil {
 		t.Fatal("Los destinatarios de prueba deben ser distintos")
+	}
+}
+
+func TestCorreoDeCompraProduccionUsaDestinatariosDeCompra(t *testing.T) {
+	t.Setenv("ARIDOS_REGISTRO_PUBLICO", "0")
+	t.Setenv("ARIDOS_SMTP_HOST", "smtp.example.test")
+	t.Setenv("ARIDOS_SMTP_PUERTO", "587")
+	t.Setenv("ARIDOS_SMTP_TLS", "starttls")
+	t.Setenv("ARIDOS_SMTP_USUARIO", "remitente@example.test")
+	t.Setenv("ARIDOS_SMTP_REMITENTE", "remitente@example.test")
+	t.Setenv("ARIDOS_SMTP_CLAVE", "ejemplo")
+	t.Setenv("ARIDOS_CORREOS_PRUEBA", "falso1@example.test,falso2@example.test")
+	t.Setenv("ARIDOS_CORREOS_COPIA", "operaciones@example.test,CLIENTE@example.test,Operaciones@example.test")
+	c, err := cargarCorreoCompraProduccion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recibo := reciboPagoCompra{folio: "AR-01", montoCLP: 6700, pagadoEn: time.Now()}
+	contenido, destinos, err := c.mensaje(recibo, "https://aridos.example.test/retiro/token", "cliente@example.test")
+	if err != nil || !slices.Equal(destinos, []string{"cliente@example.test", "operaciones@example.test"}) {
+		t.Fatalf("destinatarios incorrectos: %v, %v", destinos, err)
+	}
+	msg, err := mail.ReadMessage(bytes.NewReader(contenido))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Header.Get("To") != "cliente@example.test" || msg.Header.Get("Cc") != "operaciones@example.test" || strings.Contains(string(contenido), "[PRUEBA]") {
+		t.Fatalf("encabezados del correo de producción incorrectos: %v", msg.Header)
 	}
 }

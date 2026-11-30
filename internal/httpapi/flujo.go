@@ -101,6 +101,13 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		"revisar-rendicion":  {[]string{"mop"}, revisarRendicionFlujo},
 	}
 	nombreAccion := r.PathValue("accion")
+	if s.modoPruebas {
+		switch nombreAccion {
+		case "informar-pago", "confirmar-pago", "rechazar-pago", "conciliar-flow":
+			s.errorFlujo(w, conflicto("El modo de pruebas permite únicamente el pago simulado"))
+			return
+		}
+	}
 	accion, ok := acciones[nombreAccion]
 	if !ok {
 		escribirError(w, 404, "accion_inexistente", "Acción no disponible", nil)

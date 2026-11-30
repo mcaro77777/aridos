@@ -54,6 +54,14 @@ func cargarRegistroSMTP() (configRegistroSMTP, bool) {
 }
 
 func (c configRegistroSMTP) enviar(ctx context.Context, correo, enlace string) error {
+	mensaje, err := c.mensaje(correo, enlace)
+	if err != nil {
+		return errors.New("formato de correo")
+	}
+	return c.enviarMensaje(ctx, []string{correo}, mensaje)
+}
+
+func (c configRegistroSMTP) enviarMensaje(ctx context.Context, destinatarios []string, mensaje []byte) error {
 	ctx, cancelar := context.WithTimeout(ctx, 12*time.Second)
 	defer cancelar()
 
@@ -100,12 +108,10 @@ func (c configRegistroSMTP) enviar(ctx context.Context, correo, enlace string) e
 	if err := cliente.Mail(c.remitente); err != nil {
 		return errors.New("remitente SMTP")
 	}
-	if err := cliente.Rcpt(correo); err != nil {
-		return errors.New("destinatario SMTP")
-	}
-	mensaje, err := c.mensaje(correo, enlace)
-	if err != nil {
-		return errors.New("formato de correo")
+	for _, correo := range destinatarios {
+		if err := cliente.Rcpt(correo); err != nil {
+			return errors.New("destinatario SMTP")
+		}
 	}
 	writer, err := cliente.Data()
 	if err != nil {

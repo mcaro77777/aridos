@@ -1,0 +1,41 @@
+:host { display: block; margin: auto; max-width: 95rem; }
+.vista-pantalla { display: grid; gap: .85rem; }
+.vista-pantalla > .tarjeta { margin: 0; }
+.enlace-volver { justify-self: start; }
+.cabecera-retiro { margin: 0; }
+.estado-retiro { flex-wrap: wrap; }
+.datos-compra { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; margin: 0; }
+.datos-compra dt { color: var(--texto-suave); font-weight: 600; font-size: .85rem; }
+.datos-compra dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+.vista-pantalla .tabla tbody tr:last-child td { border-bottom: 0; }
+.vista-pantalla .tabla td { white-space: normal; }
+.vista-pantalla .tabla-contenedor { border-radius: 0 0 var(--radio) var(--radio); }
+.confirmar-identidad { display: flex; align-items: start; gap: .55rem; margin: 1rem 0; }
+.confirmar-identidad input { margin-top: .25rem; }
+.comprobante-pantalla { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem; }
+.comprobante-pantalla h2 { margin-bottom: .35rem; }
+.comprobante-pantalla p { margin: .2rem 0; }
+.comprobante-pantalla .acciones { flex-wrap: wrap; }
+.comprobante-pantalla .alerta { flex-basis: 100%; }
+.hoja { display: none; }
+
+@media (max-width: 780px) {
+  .datos-compra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media print {
+  .vista-pantalla { display: none; }
+  .hoja { display: block; color: #000; padding: 9mm; font-size: 11pt; }
+  .hoja h1 { font-size: 25pt; margin: .25rem 0 .55rem; }
+  .hoja__cabecera { display: flex; justify-content: space-between; align-items: start; gap: 8mm; border-bottom: 1pt solid #000; padding-bottom: 5mm; }
+  .hoja__cabecera p { margin: 0 0 .3rem; }
+  .hoja__cabecera img { width: 33mm; height: 33mm; }
+  .hoja__marca-prueba { font-weight: 800; border: 1pt solid #000; padding: .15rem .4rem; display: inline-block; }
+  .hoja .datos-compra { padding: 5mm 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hoja dt, .hoja .tabla th { color: #17171a; }
+  .hoja .tabla { table-layout: fixed; white-space: normal; }
+  .hoja .tabla th, .hoja .tabla td { border-bottom: .5pt solid #777; padding: 3mm; }
+  .hoja .tabla tr { break-inside: avoid; }
+  .hoja__final { display: grid; grid-template-columns: 1fr 55mm; gap: 8mm; margin-top: 8mm; break-inside: avoid; }
+  .hoja__timbre { min-height: 38mm; border: .6pt dashed #444; padding: 2mm; display: flex; align-items: end; justify-content: center; font-size: 8pt; }
+}

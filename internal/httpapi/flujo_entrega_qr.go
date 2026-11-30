@@ -1,0 +1,178 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strings"
+)
+
+type entradaEntregaRetiroQR struct {
+	RUT                    string       `json:"rut"`
+	IdentidadVerificada    bool         `json:"identidadVerificada"`
+	FolioComprobante       string       `json:"folioComprobante"`
+	Operacion              string       `json:"operacion"`
+	Fecha                  string       `json:"fecha"`
+	Chofer                 int64        `json:"chofer"`
+	Vehiculo               int64        `json:"vehiculo"`
+	Lineas                 []lineaFlujo `json:"lineas"`
+	ReferenciaContingencia string       `json:"referenciaContingencia"`
+}
+
+func (s *Servidor) entregarRetiroQR(w http.ResponseWriter, r *http.Request) {
+	p := perfilActual(r)
+	if !s.modoPruebas || !p.permite("operador_chancadora") {
+		s.errorFlujo(w, errSinPermiso)
+		return
+	}
+	if p.ID == 0 {
+		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual para registrar la entrega"))
+		return
+	}
+	var datos entradaEntregaRetiroQR
+	if !leerJSON(w, r, &datos) {
+		return
+	}
+	token := r.PathValue("token")
+	if !tokenValidoRetiroQR(token) {
+		s.errorFlujo(w, sql.ErrNoRows)
+		return
+	}
+	if err := s.registrarEntregaRetiroQR(r.Context(), p, token, datos); err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	s.obtenerRetiroQR(w, r)
+}
+
+func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token string, datos entradaEntregaRetiroQR) error {
+	rut, valido := normalizarRUTRetiro(datos.RUT)
+	datos.FolioComprobante = strings.TrimSpace(datos.FolioComprobante)
+	if !datos.IdentidadVerificada || !valido || datos.FolioComprobante == "" || len(datos.FolioComprobante) > 32 {
+		return conflicto("Coteja la cédula y el folio del comprobante timbrado")
+	}
+	if !fechaValida(datos.Fecha) || datos.Chofer <= 0 || datos.Vehiculo <= 0 {
+		return conflicto("Indica fecha efectiva, chofer y vehículo")
+	}
+	if err := validarLineasFlujo(datos.Lineas, false); err != nil {
+		return err
+	}
+	datos.Operacion = strings.ToLower(strings.TrimSpace(datos.Operacion))
+	operacion, err := hex.DecodeString(strings.ReplaceAll(datos.Operacion, "-", ""))
+	if err != nil || len(datos.Operacion) != 36 || len(operacion) != 16 ||
+		datos.Operacion[8] != '-' || datos.Operacion[13] != '-' || datos.Operacion[18] != '-' || datos.Operacion[23] != '-' {
+		return conflicto("Actualiza la ficha antes de volver a registrar la entrega")
+	}
+	datos.ReferenciaContingencia = strings.ToUpper(strings.TrimSpace(datos.ReferenciaContingencia))
+	if validarLargo("Referencia de contingencia", datos.ReferenciaContingencia, 0, 80) != nil {
+		return conflicto("Indica una referencia de contingencia de hasta 80 caracteres")
+	}
+	// El orden de envío de los materiales no cambia la identidad de una misma entrega.
+	sort.Slice(datos.Lineas, func(i, j int) bool { return datos.Lineas[i].Material < datos.Lineas[j].Material })
+	for i := range datos.Lineas {
+		datos.Lineas[i].Precio = 0
+	}
+	claveCarga, err := json.Marshal(struct {
+		Fecha        string
+		Chofer       int64
+		Vehiculo     int64
+		Lineas       []lineaFlujo
+		Contingencia string
+	}{datos.Fecha, datos.Chofer, datos.Vehiculo, datos.Lineas, datos.ReferenciaContingencia})
+	if err != nil {
+		return err
+	}
+	huella := sha256.Sum256(claveCarga)
+
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var orden int64
+	var retiro, planta sql.NullInt64
+	var folio sql.NullString
+	var rutComprador string
+	if err = tx.QueryRowContext(ctx, `SELECT orden_id,retiro_id,planta_id,comprobante_folio,rut
+		FROM control_retiros_aridos WHERE token=? AND simulado=1`, token).
+		Scan(&orden, &retiro, &planta, &folio, &rutComprador); err != nil {
+		return err
+	}
+	if !retiro.Valid || !planta.Valid || !folio.Valid {
+		return conflicto("El MOP debe emitir el comprobante antes de registrar la entrega")
+	}
+	if err = accesoPlanta(ctx, tx, p, planta.Int64); err != nil {
+		return err
+	}
+	if rut != rutComprador || !strings.EqualFold(datos.FolioComprobante, folio.String) {
+		return conflicto("El RUT y el folio deben coincidir con el comprobante de retiro")
+	}
+	if _, err = leerOrden(ctx, tx, orden); err != nil {
+		return err
+	}
+	var referencia any
+	if datos.ReferenciaContingencia != "" {
+		referencia = datos.ReferenciaContingencia
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT retiro_id,huella FROM entregas_retiro_qr_aridos
+		WHERE (retiro_id=? AND operacion=?) OR (planta_id=? AND referencia_contingencia=?)`,
+		retiro.Int64, datos.Operacion, planta.Int64, referencia)
+	if err != nil {
+		return err
+	}
+	yaRegistrado := false
+	for rows.Next() {
+		var retiroAnterior int64
+		var huellaAnterior []byte
+		if err = rows.Scan(&retiroAnterior, &huellaAnterior); err != nil {
+			rows.Close()
+			return err
+		}
+		if retiroAnterior != retiro.Int64 || string(huellaAnterior) != string(huella[:]) {
+			rows.Close()
+			return conflicto("Ese registro de entrega ya se usó. Revisa el historial de la planta.")
+		}
+		yaRegistrado = true
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if yaRegistrado {
+		return tx.Commit()
+	}
+	nota := "Entrega con comprobante " + folio.String
+	accion := "entregar"
+	if datos.ReferenciaContingencia != "" {
+		nota += " · Registro en contingencia: " + datos.ReferenciaContingencia
+		accion = "entregar_contingencia"
+	}
+	viaje, err := coordinarViajeAutorizadoFlujo(ctx, tx, p, entradaFlujo{
+		ID: retiro.Int64, Planta: planta.Int64, Fecha: datos.Fecha, Nota: nota,
+	})
+	if err != nil {
+		return err
+	}
+	if _, err = despacharViajeFlujo(ctx, tx, p, entradaFlujo{
+		ID: viaje, Fecha: datos.Fecha, Chofer: datos.Chofer, Vehiculo: datos.Vehiculo, Lineas: datos.Lineas, Nota: nota,
+	}, true); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO entregas_retiro_qr_aridos
+		(retiro_id,operacion,planta_id,viaje_id,referencia_contingencia,huella) VALUES(?,?,?,?,?,?)`,
+		retiro.Int64, datos.Operacion, planta.Int64, viaje, referencia, huella[:]); err != nil {
+		if duplicadoRegistro(err) {
+			return conflicto("La referencia de contingencia ya está registrada en esta planta")
+		}
+		return err
+	}
+	if err = auditarAccionFlujo(ctx, tx, p.ID, viaje, "retiro_qr", accion, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

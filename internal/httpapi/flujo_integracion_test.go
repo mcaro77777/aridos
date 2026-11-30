@@ -615,4 +615,22 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		strings.Contains(listaSolicitantes.Body.String(), "creadoEn") {
 		t.Fatalf("El selector devolvió registros o campos incorrectos: %s", listaSolicitantes.Body.String())
 	}
+
+	var precioVigente int64
+	if err := db.QueryRow("SELECT precio_unitario_actual_clp FROM materiales WHERE id=?", material).Scan(&precioVigente); err != nil {
+		t.Fatal(err)
+	}
+	rutaPrecio := fmt.Sprintf("/api/flujo/precios-aridos/%d", material)
+	cambioPrecio := fmt.Sprintf(`{"precio":%d,"precioAnterior":%d,"motivo":"Tarifa anual QA"}`, precioVigente+1500, precioVigente)
+	llamada("PUT", rutaPrecio, cambioPrecio, cliente, 403)
+	llamada("PUT", rutaPrecio, cambioPrecio, mop, 200)
+	llamada("PUT", rutaPrecio, cambioPrecio, mop, 409)
+	var historia struct{ Filas []cambioPrecioArido }
+	respuestaPrecio := llamada("GET", rutaPrecio+"/historial", "", mop, 200)
+	if err := json.Unmarshal(respuestaPrecio.Body.Bytes(), &historia); err != nil || len(historia.Filas) != 1 ||
+		historia.Filas[0].Anterior == nil || *historia.Filas[0].Anterior != precioVigente ||
+		historia.Filas[0].Nuevo == nil || *historia.Filas[0].Nuevo != precioVigente+1500 || historia.Filas[0].Motivo != "Tarifa anual QA" ||
+		historia.Filas[0].RegistradoPor == "" || historia.Filas[0].RegistradoEn.IsZero() {
+		t.Fatalf("La tarifa no quedó trazable: %s (%v)", respuestaPrecio.Body.String(), err)
+	}
 }

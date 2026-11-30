@@ -71,6 +71,9 @@ func (c *cupoRegistroPublico) tomar(direccion string, ahora time.Time, porIP, gl
 }
 
 func (s *Servidor) configRegistroPublico() (configRegistroSMTP, string, bool) {
+	if s.modoPruebas {
+		return configRegistroSMTP{}, "", false
+	}
 	config, ok := cargarRegistroSMTP()
 	if !ok {
 		return config, "", false
@@ -97,8 +100,15 @@ func modoRegistroPublico() string {
 	}
 }
 
+func (s *Servidor) modoRegistroPublico() string {
+	if s.modoPruebas && os.Getenv("ARIDOS_REGISTRO_PUBLICO") == "1" {
+		return altaDirecta
+	}
+	return modoRegistroPublico()
+}
+
 func (s *Servidor) estadoRegistroPublico(w http.ResponseWriter, _ *http.Request) {
-	modo := modoRegistroPublico()
+	modo := s.modoRegistroPublico()
 	habilitado := modo != ""
 	if modo == altaPorCorreo {
 		_, _, habilitado = s.configRegistroPublico()
@@ -112,7 +122,7 @@ func (s *Servidor) estadoRegistroPublico(w http.ResponseWriter, _ *http.Request)
 
 func (s *Servidor) solicitarRegistroPublico(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	modo := modoRegistroPublico()
+	modo := s.modoRegistroPublico()
 	var config configRegistroSMTP
 	var origen string
 	habilitado := modo != ""

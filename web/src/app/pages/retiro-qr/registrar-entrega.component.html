@@ -1,0 +1,72 @@
+<form class="tarjeta tarjeta__contenido" (ngSubmit)="registrar()" aria-labelledby="titulo-formulario-entrega">
+  <h2 id="titulo-formulario-entrega">Registrar entrega en planta</h2>
+  <p>Coteja el papel timbrado y la cédula. Anota el volumen que se cargó en el camión.</p>
+  <div class="rejilla-formulario">
+    <label class="campo">
+      <span class="campo__etiqueta">Folio del comprobante timbrado</span>
+      <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event)" [disabled]="guardando()" maxlength="32" autocomplete="off" required>
+    </label>
+    <label class="campo">
+      <span class="campo__etiqueta">RUT leído en la cédula</span>
+      <input type="text" name="rut" [ngModel]="rut()" (ngModelChange)="rut.set($event)" [disabled]="guardando()" maxlength="16" autocomplete="off" required>
+    </label>
+    <label class="campo">
+      <span class="campo__etiqueta">Fecha de carga</span>
+      <input type="date" name="fecha" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="guardando()" required>
+    </label>
+    <label class="campo">
+      <span class="campo__etiqueta">Chofer</span>
+      <select name="chofer" [ngModel]="chofer()" (ngModelChange)="chofer.set($event)" [disabled]="cargando() || guardando()" required>
+        <option [ngValue]="null">Selecciona un chofer</option>
+        @for (opcion of choferes(); track opcion.id) { <option [ngValue]="opcion.id">{{ opcion.nombre }}</option> }
+      </select>
+    </label>
+    <label class="campo">
+      <span class="campo__etiqueta">Vehículo</span>
+      <select name="vehiculo" [ngModel]="vehiculo()" (ngModelChange)="vehiculo.set($event)" [disabled]="cargando() || guardando()" required>
+        <option [ngValue]="null">Selecciona una patente</option>
+        @for (opcion of vehiculos(); track opcion.id) { <option [ngValue]="opcion.id">{{ opcion.patente }}</option> }
+      </select>
+    </label>
+  </div>
+  @if (errorCatalogos()) {
+    <p class="alerta alerta--error" role="alert">{{ errorCatalogos() }} <button type="button" class="boton boton--texto" (click)="cargarCatalogos()">Reintentar</button></p>
+  } @else if (!cargando() && (!choferes().length || !vehiculos().length)) {
+    <p class="alerta alerta--info" role="status">Para registrar una carga, debe existir al menos un chofer y un vehículo activos en Catálogos.</p>
+  }
+
+  <fieldset class="carga-materiales">
+    <legend>Materiales cargados</legend>
+    <div class="rejilla-formulario">
+      @for (linea of materiales(); track linea.materialId) {
+        <label class="campo">
+          <span class="campo__etiqueta">{{ linea.material }} (m³)</span>
+          <input type="number" [name]="'cantidad' + linea.materialId" inputmode="decimal" [min]="0" [max]="linea.pendienteM3" step="0.001"
+            [ngModel]="cantidades()[linea.materialId] ?? null" (ngModelChange)="cambiarCantidad(linea.materialId, $event)" [disabled]="guardando()">
+          <small>Pendiente {{ linea.pendienteM3 | number:'1.0-3' }} m³</small>
+        </label>
+      }
+    </div>
+    @if (!cantidadesValidas()) { <p class="error-campo" role="alert">Ingresa cantidades de hasta tres decimales, dentro del saldo pendiente de cada material.</p> }
+  </fieldset>
+
+  <label class="verificacion-entrega">
+    <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
+    Revisé la cédula y el comprobante con timbre seco.
+  </label>
+  <label class="verificacion-entrega">
+    <input type="checkbox" name="contingencia" [ngModel]="contingencia()" (ngModelChange)="contingencia.set($event)" [disabled]="guardando()">
+    Esta entrega quedó anotada en el registro local durante una caída del sistema.
+  </label>
+  @if (contingencia()) {
+    <label class="campo referencia-contingencia">
+      <span class="campo__etiqueta">Referencia del registro local</span>
+      <input type="text" name="referenciaContingencia" [ngModel]="referenciaContingencia()" (ngModelChange)="referenciaContingencia.set($event)" [disabled]="guardando()" maxlength="80" required>
+    </label>
+  }
+  @if (errorEntrega()) { <p class="alerta alerta--error" role="alert">{{ errorEntrega() }}</p> }
+  <div class="acciones">
+    <button type="submit" class="boton" [disabled]="!puedeGuardar()">{{ guardando() ? 'Registrando…' : 'Guardar entrega' }}</button>
+    <button type="button" class="boton boton--secundario" [disabled]="guardando()" (click)="cancelar.emit()">Cancelar</button>
+  </div>
+</form>

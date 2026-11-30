@@ -7,7 +7,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 )
+
+const baseDatosPruebas = "gestion_aridos_pruebas"
 
 // Configuracion contiene las opciones de ejecucion. Los secretos se aceptan
 // solo por variables de entorno para evitar que terminen versionados.
@@ -20,6 +24,7 @@ type Configuracion struct {
 	SecretoAutenticacion []byte
 	DuracionSesion       time.Duration
 	Produccion           bool
+	ModoPruebas          bool
 	OrigenPermitido      string
 	TiempoLectura        time.Duration
 	TiempoEscritura      time.Duration
@@ -106,7 +111,32 @@ func Cargar() (Configuracion, error) {
 	if c.MaxConexiones < 1 || c.MaxConexionesOciosas < 0 || c.MaxConexionesOciosas > c.MaxConexiones {
 		return Configuracion{}, errors.New("configuracion del pool MySQL no valida")
 	}
+	if err := c.configurarModoPruebas(); err != nil {
+		return Configuracion{}, err
+	}
 	return c, nil
+}
+
+func (c *Configuracion) configurarModoPruebas() error {
+	switch strings.TrimSpace(os.Getenv("ARIDOS_MODO_PRUEBAS")) {
+	case "", "0":
+	case "1":
+		c.ModoPruebas = true
+	default:
+		return errors.New("ARIDOS_MODO_PRUEBAS debe ser 0 o 1")
+	}
+	db, err := mysql.ParseDSN(c.DSN)
+	if err != nil {
+		return errors.New("DATABASE_DSN no tiene un formato válido")
+	}
+	esBaseDePruebas := strings.EqualFold(db.DBName, baseDatosPruebas)
+	if c.ModoPruebas && !esBaseDePruebas {
+		return fmt.Errorf("ARIDOS_MODO_PRUEBAS=1 requiere DATABASE_DSN en %s", baseDatosPruebas)
+	}
+	if esBaseDePruebas && !c.ModoPruebas {
+		return fmt.Errorf("la base %s requiere ARIDOS_MODO_PRUEBAS=1", baseDatosPruebas)
+	}
+	return nil
 }
 
 func valor(nombre, predeterminado string) string {

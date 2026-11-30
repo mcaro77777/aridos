@@ -23,6 +23,7 @@ export const tiposCliente = ['persona', 'empresa', 'institucion'] as const;
 
 export const secciones: Seccion[] = [
   { clave: 'panel', titulo: 'Panel ejecutivo', ayuda: 'Compara órdenes, pagos, abonos y despachos con el período inmediatamente anterior.', roles: [mop, tesoreria], acciones: [] },
+  { clave: 'comprar', titulo: 'Comprar áridos', ayuda: 'Elige los materiales y simula el pago para recibir tu código QR de retiro.', roles: [cliente], acciones: [] },
   { clave: 'pedidos', titulo: 'Solicitudes', ayuda: 'Solicita áridos o revisa los pedidos pendientes de cotizar.', roles: [cliente, atencion], acciones: [
     { clave: 'pedido', titulo: 'Nueva solicitud', roles: [cliente, atencion], lineas: 'pedido', campos: [
       ['cliente', 'Cliente', 'clientes', true], ['referencia', 'Datos de contacto', 'text'], ['nota', 'Observaciones', 'text'],
@@ -72,6 +73,8 @@ export const secciones: Seccion[] = [
   { clave: 'inventario', titulo: 'Inventario', ayuda: 'Consulta el saldo y el historial de cada material por planta.', roles: [operador, atencion, tesoreria, mop, 'administrador'], acciones: [] },
   // Conserva el destino de los enlaces antiguos de /gestion.
   { clave: 'movimientos', titulo: 'Movimientos de stock', ayuda: 'Consulta producción, ingresos, ajustes, reservas y salidas.', roles: [operador, mop], acciones: [] },
+  { clave: 'comprobantes-retiro', titulo: 'Comprobantes de retiro', ayuda: 'Busca una compra por folio o abre la ficha desde el código QR.', roles: [mop, operador, tesoreria], acciones: [] },
+  { clave: 'precios-aridos', titulo: 'Precios de áridos', ayuda: 'Consulta y actualiza el precio por metro cúbico de cada material.', roles: [mop], acciones: [] },
   { clave: 'retiros', titulo: 'Retiros autorizados', ayuda: 'Coordina la llegada del camión para cargar los materiales reservados.', roles: [operador, tesoreria, mop], acciones: [
     { clave: 'coordinar', titulo: 'Programar viaje', roles: [operador], campos: [
       ['id', 'Retiro autorizado', 'retiros', true], ['planta', 'Planta', 'plantas', true], ['fecha', 'Fecha del viaje', 'date', true], ['nota', 'Horario o indicaciones', 'text'],

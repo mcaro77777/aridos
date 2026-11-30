@@ -110,6 +110,15 @@ Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_RE
 - La cuenta recaudadora debe estar habilitada para Flow. Flow usa `POST /api/flow/confirmacion` para notificar y `POST /api/flow/retorno` para devolver al cliente al portal.
 - Antes de usar `FLOW_AMBIENTE=produccion`, valida la cuenta recaudadora, los medios contratados y la conciliación. Prueba aprobación, rechazo, pago pendiente, retorno antes de la confirmación, aviso repetido, diferencias, doble canal y abono con comisión. Usa credenciales institucionales diferentes por ambiente.
 
+### Ensayo de compra directa y retiro con QR
+
+1. Crea una instalación de pruebas con MySQL separado. En copias de `base_de_datos.sql`, `migracion_flujo_aridos_rapa_nui.sql` y `migracion_registro_publico.sql`, reemplaza `gestion_aridos` por `gestion_aridos_pruebas` y ejecútalas en ese orden. Con `gestion_aridos_pruebas` seleccionada, ejecuta `documentacion/migracion_retiro_qr_aridos.sql`. Usa datos ficticios para el ensayo.
+2. En esa instalación configura `ARIDOS_MODO_PRUEBAS=1`, la conexión `DATABASE_DSN` a `gestion_aridos_pruebas` y `APP_BASE_URL` con la URL HTTPS a la que accederán quienes recibirán los correos. Carga `GMAIL_USER`, `GMAIL_PASSWORD` como secreto y `ARIDOS_CORREOS_PRUEBA` con los dos correos de ensayo separados por coma. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.
+3. Crea cuentas individuales para MOP y operadores con planta asignada. Registra la planta, el stock inicial, chofer y vehículo de prueba. En **MOP → Precios de áridos**, define el precio en pesos por m³. Cada cambio deja el precio anterior, el nuevo, quién lo hizo, la fecha y el motivo.
+4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Con el RUT ficticio y **Simular pago con tarjeta**, el sistema valida el total, registra el pago de prueba y pone el correo con QR en cola. Usa el enlace de la ficha o escanea el QR recibido.
+5. En el MOP, coteja el RUT, selecciona la planta y emite e imprime el comprobante. Aplica el timbre seco al papel. La emisión asigna el retiro y reserva el material. El mismo folio se usa para reimprimir.
+6. En la planta, abre la ficha, verifica el comprobante y registra el volumen cargado. Si la entrega se anotó durante una caída, ingresa su fecha efectiva y la referencia local. El historial muestra cada entrega, el operador y el volumen que queda pendiente.
+
 Las pruebas de integración crean datos ficticios. Ejecuta `go test ./...` con `ARIDOS_TEST_DSN` sólo contra un MySQL desechable que tenga aplicados `base_de_datos.sql`, `migracion_flujo_aridos_rapa_nui.sql` y `migracion_registro_publico.sql`.
 
 Copia `.env.example` como `.env` y reemplaza todos los valores que comienzan con `CAMBIAR_`. El archivo `.env` está excluido de Git y nunca debe subirse.

@@ -6,6 +6,7 @@ import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core/modulos';
+import { patronRutaRetiro } from '../../core/retiro-qr';
 
 @Component({
   selector: 'app-acceso',
@@ -65,7 +66,7 @@ import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core
             <div class="formulario__titulo">
               <small>Acceso del personal</small>
               <h2 id="titulo-acceso">{{ modulo ? 'Acceso a ' + modulo.nombre : 'Inicia sesión' }}</h2>
-              <p>{{ modulo ? modulo.descripcion : 'Ingresa tus credenciales para continuar.' }}</p>
+              <p>{{ retornoRetiro ? 'Ingresa para consultar la compra asociada al código QR.' : modulo ? modulo.descripcion : 'Ingresa tus credenciales para continuar.' }}</p>
             </div>
             <form class="formulario-ingreso" [formGroup]="formulario" (ngSubmit)="ingresar()">
               <div class="campo">
@@ -90,7 +91,7 @@ import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core
           @if (sesionActiva() && tienePerfilCliente()) {
             <p class="ayuda"><a routerLink="/portal/cuenta">Ir a mi portal</a></p>
           } @else {
-            <p class="ayuda">¿Buscas comprar áridos? <a routerLink="/portal">Portal de clientes</a></p>
+            <p class="ayuda">¿Buscas comprar áridos? <a routerLink="/portal" [queryParams]="retornoRetiro ? { retorno: retornoRetiro } : null">Portal de clientes</a></p>
           }
         </div>
       </section>
@@ -106,6 +107,7 @@ export class AccesoComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   readonly modulo = this.route.snapshot.data['modulo'] as ModuloPersonal | undefined;
+  readonly retornoRetiro = this.retornoDeRetiro();
   readonly esCliente = this.auth.esCliente;
   readonly tienePerfilCliente = this.auth.tienePerfilCliente;
   readonly sesionActiva = computed(() => this.auth.sesion()?.autenticado === true);
@@ -175,6 +177,7 @@ export class AccesoComponent {
 
   private destino(): string | UrlTree | undefined {
     const modulo = this.modulo;
+    if (!modulo && this.retornoRetiro) return this.retornoRetiro;
     if (this.esCliente()) return modulo ? undefined : '/portal/cuenta';
 
     const roles = this.auth.sesion()?.roles ?? [];
@@ -192,6 +195,11 @@ export class AccesoComponent {
     if (retorno) return retorno;
     const asignados = this.asignados();
     return asignados.length === 1 ? '/' + asignados[0].ruta : undefined;
+  }
+
+  private retornoDeRetiro(): string | undefined {
+    const retorno = this.route.snapshot.queryParamMap.get('retorno') ?? '';
+    return patronRutaRetiro.test(retorno) ? retorno : undefined;
   }
 
   private retornoPermitido(modulos: readonly ModuloPersonal[], roles: readonly string[]): UrlTree | undefined {

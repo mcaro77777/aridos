@@ -5,6 +5,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
+import { patronRutaRetiro } from '../../core/retiro-qr';
 import { mensajeError } from '../../core/errores';
 
 @Component({
@@ -158,7 +159,7 @@ export class PortalClienteComponent {
   private abrirCuenta(): void {
     const retorno = this.ruta.snapshot.queryParamMap.get('retorno') ?? '';
     const seccion = this.ruta.snapshot.queryParamMap.get('seccion');
-    const destino = /^\/portal\/cuenta(?:[?#]|$)/.test(retorno)
+    const destino = /^\/portal\/cuenta(?:[?#]|$)/.test(retorno) || patronRutaRetiro.test(retorno)
       ? retorno
       : this.router.createUrlTree(['/portal/cuenta'], { queryParams: { seccion } });
     void this.router.navigateByUrl(destino, { replaceUrl: true });

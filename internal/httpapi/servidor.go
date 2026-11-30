@@ -34,6 +34,7 @@ type Opciones struct {
 	UsuarioAdministrador string
 	ClaveAdministrador   string
 	CookieSegura         bool
+	ModoPruebas          bool
 	OrigenPermitido      string
 	DirectorioCliente    string
 }
@@ -46,6 +47,7 @@ type Servidor struct {
 	usuarioAdministrador string
 	claveAdministrador   string
 	cookieSegura         bool
+	modoPruebas          bool
 	origenPermitido      string
 	directorioCliente    string
 	manejador            http.Handler
@@ -65,6 +67,7 @@ func Nuevo(op Opciones) (*Servidor, error) {
 		usuarioAdministrador: op.UsuarioAdministrador,
 		claveAdministrador:   op.ClaveAdministrador,
 		cookieSegura:         op.CookieSegura,
+		modoPruebas:          op.ModoPruebas,
 		origenPermitido:      strings.TrimRight(op.OrigenPermitido, "/"),
 		directorioCliente:    op.DirectorioCliente,
 	}
@@ -86,6 +89,7 @@ func (s *Servidor) rutas() http.Handler {
 	mux.HandleFunc("POST /api/auth/registro/confirmar", s.confirmarRegistroPublico)
 	mux.Handle("GET /api/flujo/{recurso}", s.autenticar(http.HandlerFunc(s.listarFlujo)))
 	mux.Handle("GET /api/flujo/panel", s.autenticar(http.HandlerFunc(s.resumenFlujo)))
+	mux.Handle("GET /api/flujo/configuracion-pago", s.autenticar(http.HandlerFunc(s.configuracionPago)))
 	mux.Handle("GET /api/flujo/cotizacion-propuesta/{id}", s.autenticar(http.HandlerFunc(s.proponerCotizacionFlujo)))
 	mux.Handle("GET /api/flujo/{recurso}/{id}", s.autenticar(http.HandlerFunc(s.listarFlujo)))
 	mux.Handle("GET /api/flujo/usuarios/{id}/perfiles", s.autenticar(http.HandlerFunc(s.obtenerPerfilesUsuario)))
@@ -97,6 +101,8 @@ func (s *Servidor) rutas() http.Handler {
 	mux.Handle("GET /api/flujo/comprobantes/{id}", s.autenticar(http.HandlerFunc(s.comprobantesPago)))
 	mux.Handle("GET /api/flujo/archivo/{id}", s.autenticar(http.HandlerFunc(s.descargarComprobante)))
 	s.registrarRutasPortal(mux)
+	s.registrarRutasRetiroQR(mux)
+	s.registrarRutasPrecios(mux)
 	mux.HandleFunc("POST /api/flow/confirmacion", s.confirmarFlow)
 	mux.HandleFunc("POST /api/flow/retorno", s.retornoFlow)
 
@@ -166,7 +172,7 @@ func (s *Servidor) recuperar(siguiente http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if recuperado := recover(); recuperado != nil {
-				s.logger.Error("panic recuperado", "panic", recuperado, "metodo", r.Method, "ruta", r.URL.Path, "pila", string(debug.Stack()))
+				s.logger.Error("panic recuperado", "panic", recuperado, "metodo", r.Method, "ruta", rutaRegistroHTTP(r.URL.Path), "pila", string(debug.Stack()))
 				escribirError(w, http.StatusInternalServerError, "error_interno", "Ocurrio un error interno", nil)
 			}
 		}()
@@ -189,8 +195,23 @@ func (s *Servidor) registrar(siguiente http.Handler) http.Handler {
 		inicio := time.Now()
 		rw := &respuestaEstado{ResponseWriter: w, estado: http.StatusOK}
 		siguiente.ServeHTTP(rw, r)
-		s.logger.Info("solicitud HTTP", "metodo", r.Method, "ruta", r.URL.Path, "estado", rw.estado, "duracion_ms", time.Since(inicio).Milliseconds(), "remoto", r.RemoteAddr)
+		s.logger.Info("solicitud HTTP", "metodo", r.Method, "ruta", rutaRegistroHTTP(r.URL.Path), "estado", rw.estado, "duracion_ms", time.Since(inicio).Milliseconds(), "remoto", r.RemoteAddr)
 	})
+}
+
+func rutaRegistroHTTP(ruta string) string {
+	for _, prefijo := range []string{"/retiro/", "/api/flujo/retiro-qr/"} {
+		if segmentos, sensible := strings.CutPrefix(ruta, prefijo); sensible {
+			_, accion, _ := strings.Cut(segmentos, "/")
+			switch accion {
+			case "imagen", "emitir", "entregar":
+				return prefijo + "{token}/" + accion
+			default:
+				return prefijo + "{token}"
+			}
+		}
+	}
+	return ruta
 }
 
 func (s *Servidor) validarOrigen(siguiente http.Handler) http.Handler {

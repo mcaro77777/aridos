@@ -80,84 +80,121 @@ func autorizarRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFl
 	if err != nil {
 		return nil, err
 	}
-	saldo, err := saldoFlujo(ctx, tx, e.ID)
+	simulado, err := hayPagoSimuladoFlujo(ctx, tx, e.ID)
 	if err != nil {
 		return nil, err
 	}
+	if simulado {
+		return nil, conflicto("Esta compra de prueba requiere validación de identidad y comprobante en el MOP")
+	}
+	return autorizarOrdenRetiroFlujo(ctx, tx, p, e, o)
+}
+
+func hayPagoSimuladoFlujo(ctx context.Context, tx *sql.Tx, orden int64) (bool, error) {
+	var simulado bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos
+		WHERE orden_id=? AND canal='simulado' AND estado='confirmado')`, orden).Scan(&simulado)
+	return simulado, err
+}
+
+func autorizarOrdenRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo, o ordenFlujo) (int64, error) {
+	saldo, err := saldoFlujo(ctx, tx, e.ID)
+	if err != nil {
+		return 0, err
+	}
 	if saldo != 0 || o.estado != "emitida" || o.solicitud.Valid {
-		return nil, conflicto("La orden debe estar vigente, pagada por el monto exacto y sin retiro previo")
+		return 0, conflicto("La orden debe estar vigente, pagada por el monto exacto y sin retiro previo")
 	}
 	var planta int64
 	if err = tx.QueryRowContext(ctx, "SELECT id FROM plantas WHERE id=? AND activa=1", e.Planta).Scan(&planta); err != nil {
-		return nil, err
+		return 0, err
 	}
 	if (e.Tipo != "cim" && e.Tipo != "centro_costo") || validarLargo("Referencia", e.Nombre, 1, 64) != nil {
-		return nil, conflicto("Indica el tipo y el código de referencia CIM o centro de costo")
+		return 0, conflicto("Indica el tipo y el código de referencia CIM o centro de costo")
 	}
 	solicitud, err := insertarID(ctx, tx, "INSERT INTO solicitudes(tipo_referencia,codigo_referencia,anio,solicitante_id,fecha_compra,numero_memo,numero_cea) SELECT ?,?,YEAR(emitida_en),?,DATE(emitida_en),NULLIF(?,''),NULLIF(?,'') FROM ordenes_pago_aridos WHERE id=?", e.Tipo, e.Nombre, o.cliente, e.Referencia, e.Codigo, e.ID)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO solicitudes_materiales(solicitud_id,material_id,cantidad_comprada,precio_unitario_aplicado_clp) SELECT ?,cm.material_id,cm.cantidad_m3,cm.precio_unitario_clp FROM ordenes_pago_aridos o JOIN cotizaciones_aridos_materiales cm ON cm.cotizacion_id=o.cotizacion_id WHERE o.id=?", solicitud, e.ID); err != nil {
-		return nil, err
+		return 0, err
 	}
 	retiro, err := insertarID(ctx, tx, "INSERT INTO retiros_aridos(orden_id,autorizado_por) VALUES(?,?)", e.ID, p.ID)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT material_id,cantidad_comprada FROM solicitudes_materiales WHERE solicitud_id=? ORDER BY material_id", solicitud)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	var lineas []lineaFlujo
 	for rows.Next() {
 		var l lineaFlujo
 		if err = rows.Scan(&l.Material, &l.Cantidad); err != nil {
 			rows.Close()
-			return nil, err
+			return 0, err
 		}
 		lineas = append(lineas, l)
 	}
 	if err = rows.Err(); err != nil {
 		rows.Close()
-		return nil, err
+		return 0, err
 	}
 	rows.Close()
 	if len(lineas) == 0 {
-		return nil, conflicto("La orden no contiene materiales")
+		return 0, conflicto("La orden no contiene materiales")
 	}
 	for _, l := range lineas {
 		if err = cambioRequerido(tx.ExecContext(ctx, "UPDATE inventario_aridos SET reservado_m3=reservado_m3+? WHERE planta_id=? AND material_id=? AND fisico_m3-reservado_m3>=?", m3(l.Cantidad), planta, l.Material, m3(l.Cantidad))); err != nil {
-			return nil, err
+			return 0, err
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO reservas_aridos(retiro_id,planta_id,material_id,cantidad_m3) VALUES(?,?,?,?)", retiro, planta, l.Material, m3(l.Cantidad)); err != nil {
-			return nil, err
+			return 0, err
 		}
 		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, nil, "reserva", "Autorización de retiro", "", 0, l.Cantidad); err != nil {
-			return nil, err
+			return 0, err
 		}
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE ordenes_pago_aridos SET solicitud_id=? WHERE id=?", solicitud, e.ID); err != nil {
-		return nil, err
+		return 0, err
 	}
 	return retiro, nil
 }
 
 func coordinarViajeFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
-	if err := accesoPlanta(ctx, tx, p, e.Planta); err != nil {
+	var orden int64
+	if err := tx.QueryRowContext(ctx, "SELECT orden_id FROM retiros_aridos WHERE id=?", e.ID).Scan(&orden); err != nil {
 		return nil, err
 	}
+	simulado, err := hayPagoSimuladoFlujo(ctx, tx, orden)
+	if err != nil {
+		return nil, err
+	}
+	if simulado {
+		return nil, conflicto("Abre la ficha QR del retiro de prueba para registrar la entrega")
+	}
+	return coordinarViajeAutorizadoFlujo(ctx, tx, p, e)
+}
+
+func coordinarViajeAutorizadoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (int64, error) {
+	if err := accesoPlanta(ctx, tx, p, e.Planta); err != nil {
+		return 0, err
+	}
 	if !fechaValida(e.Fecha) {
-		return nil, conflicto("Indica la fecha del viaje")
+		return 0, conflicto("Indica la fecha del viaje")
 	}
 	id, err := insertarID(ctx, tx, "INSERT INTO viajes_aridos(retiro_id,planta_id,programado_para,estado,observaciones,coordinado_por) SELECT r.id,?,?,'programado',?,? FROM retiros_aridos r WHERE r.id=? AND r.estado='autorizado' AND EXISTS(SELECT 1 FROM reservas_aridos a WHERE a.retiro_id=r.id AND a.planta_id=? AND a.cantidad_m3>a.entregado_m3+a.liberado_m3)", e.Planta, e.Fecha, e.Nota, p.ID, e.ID, e.Planta)
 	if err == nil && id == 0 {
-		return nil, conflicto("El retiro no tiene material pendiente en esa planta")
+		return 0, conflicto("El retiro no tiene material pendiente en esa planta")
 	}
 	return id, err
 }
 
 func despacharFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
+	return despacharViajeFlujo(ctx, tx, p, e, false)
+}
+
+func despacharViajeFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo, desdeQR bool) (any, error) {
 	if err := validarLineasFlujo(e.Lineas, false); err != nil {
 		return nil, err
 	}
@@ -174,6 +211,15 @@ func despacharFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (
 	o, err := leerOrden(ctx, tx, orden)
 	if err != nil {
 		return nil, err
+	}
+	if !desdeQR {
+		simulado, err := hayPagoSimuladoFlujo(ctx, tx, orden)
+		if err != nil {
+			return nil, err
+		}
+		if simulado {
+			return nil, conflicto("Abre la ficha QR del retiro de prueba para registrar la entrega")
+		}
 	}
 	saldo, err := saldoFlujo(ctx, tx, orden)
 	if err != nil {

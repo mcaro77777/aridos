@@ -86,6 +86,10 @@ func llamarFlow(ctx context.Context, metodo, ruta string, params url.Values) (da
 }
 
 func (s *Servidor) iniciarFlow(w http.ResponseWriter, r *http.Request) {
+	if s.modoPruebas {
+		s.errorFlujo(w, conflicto("El modo de pruebas permite únicamente el pago simulado"))
+		return
+	}
 	p := perfilActual(r)
 	if !p.permite("cliente") || p.ID == 0 {
 		s.errorFlujo(w, errSinPermiso)
@@ -181,6 +185,10 @@ func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, 
 }
 
 func (s *Servidor) confirmarFlow(w http.ResponseWriter, r *http.Request) {
+	if s.modoPruebas {
+		s.errorFlujo(w, conflicto("El modo de pruebas permite únicamente el pago simulado"))
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil || len(r.PostForm.Get("token")) < 8 || len(r.PostForm.Get("token")) > 200 {
 		escribirError(w, 400, "token_invalido", "Notificación inválida", nil)

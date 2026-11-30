@@ -278,12 +278,29 @@ func (s *Servidor) crearMaterial(w http.ResponseWriter, r *http.Request) {
 		escribirValidacion(w, err)
 		return
 	}
-	resultado, err := s.db.ExecContext(r.Context(), `INSERT INTO materiales (codigo, nombre, unidad_medida, precio_unitario_actual_clp, activo) VALUES (?, ?, ?, ?, ?)`, x.Codigo, x.Nombre, x.UnidadMedida, valorEnteroOpcional(x.PrecioUnitarioActualCLP), x.Activo)
+	actor := perfilActual(r)
+	if x.PrecioUnitarioActualCLP != nil && actor.ID <= 0 {
+		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual para registrar un precio"))
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
 	}
-	id, _ := resultado.LastInsertId()
+	defer tx.Rollback()
+	id, err := insertarID(ctx, tx, `INSERT INTO materiales (codigo, nombre, unidad_medida, precio_unitario_actual_clp, activo) VALUES (?, ?, ?, ?, ?)`, x.Codigo, x.Nombre, x.UnidadMedida, valorEnteroOpcional(x.PrecioUnitarioActualCLP), x.Activo)
+	if err == nil && x.PrecioUnitarioActualCLP != nil {
+		err = registrarCambioPrecio(ctx, tx, actor.ID, id, nil, x.PrecioUnitarioActualCLP, "Precio inicial al crear material en Catálogos")
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
 	x, err = s.buscarMaterial(r, id)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
@@ -297,15 +314,23 @@ func (s *Servidor) editarMaterial(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	x, err := s.buscarMaterial(r, id)
-	if err != nil {
-		errorBaseDatos(w, s.logger, err)
-		return
-	}
 	var e cambiosMaterial
 	if !leerJSON(w, r, &e) {
 		return
 	}
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	defer tx.Rollback()
+	x, err := escanearMaterial(tx.QueryRowContext(ctx, consultaMaterialPorID+" FOR UPDATE", id))
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	precioAnterior := x.PrecioUnitarioActualCLP
 	if e.Codigo != nil {
 		x.Codigo = recortar(*e.Codigo)
 	}
@@ -325,7 +350,19 @@ func (s *Servidor) editarMaterial(w http.ResponseWriter, r *http.Request) {
 		escribirValidacion(w, err)
 		return
 	}
-	_, err = s.db.ExecContext(r.Context(), `UPDATE materiales SET codigo = ?, nombre = ?, unidad_medida = ?, precio_unitario_actual_clp = ?, activo = ? WHERE id = ?`, x.Codigo, x.Nombre, x.UnidadMedida, valorEnteroOpcional(x.PrecioUnitarioActualCLP), x.Activo, id)
+	cambioPrecio := !enterosOpcionalesIguales(precioAnterior, x.PrecioUnitarioActualCLP)
+	actor := perfilActual(r)
+	if cambioPrecio && actor.ID <= 0 {
+		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual para cambiar el precio"))
+		return
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE materiales SET codigo = ?, nombre = ?, unidad_medida = ?, precio_unitario_actual_clp = ?, activo = ? WHERE id = ?`, x.Codigo, x.Nombre, x.UnidadMedida, valorEnteroOpcional(x.PrecioUnitarioActualCLP), x.Activo, id)
+	if err == nil && cambioPrecio {
+		err = registrarCambioPrecio(ctx, tx, actor.ID, id, precioAnterior, x.PrecioUnitarioActualCLP, "Cambio desde Catálogos")
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
@@ -338,11 +375,16 @@ func (s *Servidor) editarMaterial(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, x)
 }
 
+const consultaMaterialPorID = `SELECT id, codigo, nombre, unidad_medida, precio_unitario_actual_clp, activo, creado_en, actualizado_en FROM materiales WHERE id = ?`
+
 func (s *Servidor) buscarMaterial(r *http.Request, id int64) (Material, error) {
+	return escanearMaterial(s.db.QueryRowContext(r.Context(), consultaMaterialPorID, id))
+}
+
+func escanearMaterial(row *sql.Row) (Material, error) {
 	var x Material
 	var precio sql.NullInt64
-	err := s.db.QueryRowContext(r.Context(), `SELECT id, codigo, nombre, unidad_medida, precio_unitario_actual_clp, activo, creado_en, actualizado_en FROM materiales WHERE id = ?`, id).
-		Scan(&x.ID, &x.Codigo, &x.Nombre, &x.UnidadMedida, &precio, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
+	err := row.Scan(&x.ID, &x.Codigo, &x.Nombre, &x.UnidadMedida, &precio, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
 	x.PrecioUnitarioActualCLP = punteroEntero(precio)
 	return x, err
 }

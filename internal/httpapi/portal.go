@@ -31,6 +31,9 @@ func (s *Servidor) registrarRutasPortal(mux *http.ServeMux) {
 	registrar("GET", "archivo/{id}", s.descargarComprobante)
 	registrar("POST", "comprobantes/{id}", s.adjuntarComprobante)
 	registrar("POST", "flow/{id}", s.iniciarFlow)
+	registrar("GET", "configuracion-pago", s.configuracionPago)
+	registrar("POST", "simular-pago", s.simularPago)
+	registrar("POST", "comprar", s.comprarDirecto)
 }
 
 func (s *Servidor) soloClientePortal(siguiente http.HandlerFunc) http.HandlerFunc {

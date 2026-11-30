@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, gestionAnterior, historicoGuard, moduloGuard, portalGuard } from './core/auth.guard';
+import { authGuard, gestionAnterior, historicoGuard, moduloGuard, portalGuard, retiroQrGuard } from './core/auth.guard';
 import { modulosPersonal } from './core/modulos';
 
 const cargarAcceso = () => import('./pages/acceso/acceso.component').then((m) => m.AccesoComponent);
@@ -45,6 +45,16 @@ export const routes: Routes = [
     data: { portalCliente: true },
     loadComponent: cargarShell,
     children: [{ path: '', pathMatch: 'full', loadComponent: cargarFlujo }],
+  },
+  {
+    path: 'retiro/:token',
+    title: 'Control de Áridos | Ficha de retiro',
+    canActivate: [retiroQrGuard],
+    loadComponent: cargarShell,
+    children: [{
+      path: '', pathMatch: 'full',
+      loadComponent: () => import('./pages/retiro-qr/ficha-retiro.component').then((m) => m.FichaRetiroComponent),
+    }],
   },
   ...rutasPersonal,
   { path: 'gestion', pathMatch: 'full', redirectTo: gestionAnterior },

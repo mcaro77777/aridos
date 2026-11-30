@@ -1,0 +1,418 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+)
+
+type plantaRetiroQR struct {
+	ID     int64  `json:"id"`
+	Nombre string `json:"nombre"`
+}
+
+type materialRetiroQR struct {
+	ID                int64   `json:"materialId"`
+	Material          string  `json:"material"`
+	Cantidad          float64 `json:"cantidadM3"`
+	PrecioUnitarioClp int64   `json:"precioUnitarioClp"`
+	TotalClp          int64   `json:"totalClp"`
+	Entregado         float64 `json:"entregadoM3"`
+	Pendiente         float64 `json:"pendienteM3"`
+}
+
+type comprobanteRetiroQR struct {
+	Folio      string    `json:"folio"`
+	RetiroID   int64     `json:"retiroId"`
+	PlantaID   int64     `json:"plantaId"`
+	Planta     string    `json:"planta"`
+	Ubicacion  string    `json:"ubicacion"`
+	EmitidoEn  time.Time `json:"emitidoEn"`
+	EmitidoPor string    `json:"emitidoPor"`
+}
+
+type fichaRetiroQR struct {
+	Token         string               `json:"token"`
+	Folio         string               `json:"folio"`
+	Cliente       string               `json:"cliente"`
+	RUT           string               `json:"rut"`
+	MontoClp      int64                `json:"montoClp"`
+	PagadoEn      time.Time            `json:"pagadoEn"`
+	Simulado      bool                 `json:"simulado"`
+	Estado        string               `json:"estado"`
+	PuedeEmitir   bool                 `json:"puedeEmitir"`
+	PuedeEntregar bool                 `json:"puedeEntregar"`
+	Plantas       []plantaRetiroQR     `json:"plantas"`
+	Comprobante   *comprobanteRetiroQR `json:"comprobante"`
+	Materiales    []materialRetiroQR   `json:"materiales"`
+}
+
+type filaRetiroQR struct {
+	Token       string    `json:"token"`
+	Folio       string    `json:"folio"`
+	Cliente     string    `json:"cliente"`
+	MontoClp    int64     `json:"montoClp"`
+	Simulado    bool      `json:"simulado"`
+	Estado      string    `json:"estado"`
+	Planta      *string   `json:"planta"`
+	PagadoEn    time.Time `json:"pagadoEn"`
+	Comprobante *string   `json:"comprobante"`
+}
+
+const desdeRetiroQR = ` FROM control_retiros_aridos q
+JOIN ordenes_pago_aridos o ON o.id=q.orden_id
+JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id
+JOIN pedidos_aridos pe ON pe.id=c.pedido_id
+JOIN solicitantes s ON s.id=pe.solicitante_id
+JOIN vista_saldo_cobro_aridos b ON b.orden_id=o.id
+LEFT JOIN retiros_aridos r ON r.id=q.retiro_id
+LEFT JOIN plantas p ON p.id=q.planta_id`
+
+const estadoRetiroQR = `CASE
+	WHEN r.estado='revocado' THEN 'revocado'
+	WHEN b.saldo_clp<>0 OR o.estado IN ('anulada','vencida') THEN 'pago_no_vigente'
+	WHEN r.estado IS NOT NULL THEN r.estado
+	ELSE 'pendiente_validacion' END`
+
+func (s *Servidor) registrarRutasRetiroQR(mux *http.ServeMux) {
+	mux.Handle("GET /api/flujo/retiro-qr", s.autenticar(http.HandlerFunc(s.listarRetirosQR)))
+	mux.Handle("GET /api/flujo/retiro-qr/{token}", s.autenticar(http.HandlerFunc(s.obtenerRetiroQR)))
+	mux.Handle("POST /api/flujo/retiro-qr/{token}/emitir", s.autenticar(http.HandlerFunc(s.emitirRetiroQR)))
+	mux.Handle("POST /api/flujo/retiro-qr/{token}/entregar", s.autenticar(http.HandlerFunc(s.entregarRetiroQR)))
+	mux.Handle("GET /api/flujo/retiro-qr/{token}/imagen", s.autenticar(http.HandlerFunc(s.imagenRetiroQR)))
+}
+
+func normalizarRUTRetiro(valor string) (string, bool) {
+	valor = strings.ToUpper(strings.TrimSpace(valor))
+	valor = strings.NewReplacer(".", "", "-", "").Replace(valor)
+	if len(valor) < 2 || len(valor) > 9 {
+		return "", false
+	}
+	digito := valor[len(valor)-1]
+	numero := strings.TrimLeft(valor[:len(valor)-1], "0")
+	if numero == "" {
+		return "", false
+	}
+	suma, factor := 0, 2
+	for i := len(numero) - 1; i >= 0; i-- {
+		d := numero[i]
+		if d < '0' || d > '9' {
+			return "", false
+		}
+		suma += int(d-'0') * factor
+		factor = 2 + (factor-1)%6
+	}
+	esperado := "0123456789K"[(11-suma%11)%11]
+	if digito != esperado {
+		return "", false
+	}
+	return numero + "-" + string(digito), true
+}
+
+func tokenValidoRetiroQR(token string) bool {
+	if len(token) != 43 {
+		return false
+	}
+	b, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	return err == nil && len(b) == 32
+}
+
+// Quien llama conserva el bloqueo de la orden, igual que al confirmar un pago.
+func registrarRetiroDigital(ctx context.Context, tx *sql.Tx, ordenID int64, rut string, simulado bool) (string, error) {
+	normalizado, valido := normalizarRUTRetiro(rut)
+	if !valido {
+		return "", conflicto("Ingresa un RUT válido del comprador")
+	}
+	var token, declarado string
+	var existenteSimulado bool
+	err := tx.QueryRowContext(ctx, `SELECT token,rut,simulado FROM control_retiros_aridos WHERE orden_id=?`, ordenID).
+		Scan(&token, &declarado, &existenteSimulado)
+	if err == nil {
+		if declarado != normalizado || existenteSimulado != simulado {
+			return "", conflicto("La orden ya tiene un RUT registrado para el retiro")
+		}
+		return token, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	var bytes [32]byte
+	if _, err = rand.Read(bytes[:]); err != nil {
+		return "", err
+	}
+	token = base64.RawURLEncoding.EncodeToString(bytes[:])
+	_, err = tx.ExecContext(ctx, `INSERT INTO control_retiros_aridos(orden_id,token,rut,simulado,creado_en)
+		VALUES(?,?,?,?,UTC_TIMESTAMP(3))`, ordenID, token, normalizado, simulado)
+	return token, err
+}
+
+func (s *Servidor) alcanceRetiroQR(p perfil) (string, []any, error) {
+	if !s.modoPruebas {
+		return "", nil, errSinPermiso
+	}
+	if p.permite("mop", "tesoreria") {
+		return "q.simulado=1", nil, nil
+	}
+	var condiciones []string
+	var args []any
+	if p.permite("operador_chancadora") {
+		condiciones = append(condiciones, `EXISTS(SELECT 1 FROM usuarios_plantas up
+			WHERE up.usuario_id=? AND up.planta_id=q.planta_id)`)
+		args = append(args, p.ID)
+	}
+	if p.permite("cliente") {
+		condiciones = append(condiciones, `EXISTS(SELECT 1 FROM usuarios_solicitantes us
+			WHERE us.usuario_id=? AND us.solicitante_id=pe.solicitante_id)`)
+		args = append(args, p.ID)
+	}
+	if len(condiciones) == 0 {
+		return "", nil, errSinPermiso
+	}
+	return "q.simulado=1 AND (" + strings.Join(condiciones, " OR ") + ")", args, nil
+}
+
+func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perfil) (fichaRetiroQR, error) {
+	ficha := fichaRetiroQR{Materiales: []materialRetiroQR{}, Plantas: []plantaRetiroQR{}}
+	if !tokenValidoRetiroQR(token) {
+		return ficha, sql.ErrNoRows
+	}
+	alcance, args, err := s.alcanceRetiroQR(p)
+	if err != nil {
+		return ficha, err
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return ficha, err
+	}
+	defer tx.Rollback()
+	var cotizacion int64
+	var retiro, planta sql.NullInt64
+	var folio, lugar, ubicacion, responsable sql.NullString
+	var emision sql.NullTime
+	err = tx.QueryRowContext(ctx, `SELECT q.token,o.folio,s.nombre,q.rut,o.monto_clp,q.creado_en,q.simulado,`+
+		estadoRetiroQR+`,o.cotizacion_id,q.comprobante_folio,q.retiro_id,q.planta_id,p.nombre,p.ubicacion,q.emitido_en,u.nombre`+
+		desdeRetiroQR+` LEFT JOIN usuarios u ON u.id=q.emitido_por WHERE q.token=? AND `+alcance, append([]any{token}, args...)...).
+		Scan(&ficha.Token, &ficha.Folio, &ficha.Cliente, &ficha.RUT, &ficha.MontoClp, &ficha.PagadoEn, &ficha.Simulado, &ficha.Estado,
+			&cotizacion, &folio, &retiro, &planta, &lugar, &ubicacion, &emision, &responsable)
+	if err != nil {
+		return ficha, err
+	}
+	if folio.Valid {
+		ficha.Comprobante = &comprobanteRetiroQR{
+			Folio: folio.String, RetiroID: retiro.Int64, PlantaID: planta.Int64, Planta: lugar.String,
+			Ubicacion: ubicacion.String, EmitidoEn: emision.Time, EmitidoPor: responsable.String,
+		}
+	}
+	ficha.Materiales, err = materialesDeRetiroQR(ctx, tx, cotizacion, retiro)
+	if err != nil {
+		return ficha, err
+	}
+	ficha.PuedeEmitir = p.ID > 0 && p.permite("mop") && ficha.Estado == "pendiente_validacion" && ficha.Comprobante == nil
+	if p.ID > 0 && p.permite("operador_chancadora") && ficha.Estado == "autorizado" && ficha.Comprobante != nil {
+		err = accesoPlanta(ctx, tx, p, ficha.Comprobante.PlantaID)
+		if err != nil && !errors.Is(err, errSinPermiso) {
+			return ficha, err
+		}
+		ficha.PuedeEntregar = err == nil
+	}
+	if ficha.PuedeEmitir {
+		ficha.Plantas, err = plantasParaRetiroQR(ctx, tx, cotizacion)
+		if err != nil {
+			return ficha, err
+		}
+	}
+	return ficha, tx.Commit()
+}
+
+func materialesDeRetiroQR(ctx context.Context, tx *sql.Tx, cotizacion int64, retiro sql.NullInt64) ([]materialRetiroQR, error) {
+	materiales := []materialRetiroQR{}
+	rows, err := tx.QueryContext(ctx, `SELECT cm.material_id,m.nombre,cm.cantidad_m3,cm.precio_unitario_clp,
+		ROUND(cm.cantidad_m3*cm.precio_unitario_clp,0),COALESCE(a.entregado_m3,0),
+		cm.cantidad_m3-COALESCE(a.entregado_m3,0)-COALESCE(a.liberado_m3,0)
+		FROM cotizaciones_aridos_materiales cm JOIN materiales m ON m.id=cm.material_id
+		LEFT JOIN reservas_aridos a ON a.retiro_id=? AND a.material_id=cm.material_id
+		WHERE cm.cotizacion_id=? ORDER BY m.nombre,m.id`, retiro, cotizacion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m materialRetiroQR
+		if err = rows.Scan(&m.ID, &m.Material, &m.Cantidad, &m.PrecioUnitarioClp, &m.TotalClp, &m.Entregado, &m.Pendiente); err != nil {
+			return nil, err
+		}
+		materiales = append(materiales, m)
+	}
+	return materiales, rows.Err()
+}
+
+func plantasParaRetiroQR(ctx context.Context, tx *sql.Tx, cotizacion int64) ([]plantaRetiroQR, error) {
+	plantas := []plantaRetiroQR{}
+	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.nombre FROM plantas p WHERE p.activa=1 AND NOT EXISTS (
+		SELECT 1 FROM cotizaciones_aridos_materiales cm
+		LEFT JOIN inventario_aridos i ON i.planta_id=p.id AND i.material_id=cm.material_id
+		WHERE cm.cotizacion_id=? AND (i.material_id IS NULL OR i.fisico_m3-i.reservado_m3<cm.cantidad_m3)
+	) ORDER BY p.nombre,p.id`, cotizacion)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p plantaRetiroQR
+		if err = rows.Scan(&p.ID, &p.Nombre); err != nil {
+			return nil, err
+		}
+		plantas = append(plantas, p)
+	}
+	return plantas, rows.Err()
+}
+
+func (s *Servidor) obtenerRetiroQR(w http.ResponseWriter, r *http.Request) {
+	ficha, err := s.cargarFichaRetiroQR(r.Context(), r.PathValue("token"), perfilActual(r))
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	escribirJSON(w, http.StatusOK, ficha)
+}
+
+func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
+	alcance, args, err := s.alcanceRetiroQR(perfilActual(r))
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	buscar := strings.TrimSpace(r.URL.Query().Get("buscar"))
+	if len(buscar) > 64 {
+		escribirError(w, 400, "folio_invalido", "El folio es demasiado largo", nil)
+		return
+	}
+	if buscar != "" {
+		alcance += ` AND (LEFT(o.folio,CHAR_LENGTH(?))=? OR LEFT(q.comprobante_folio,CHAR_LENGTH(?))=?)`
+		args = append(args, buscar, buscar, buscar, buscar)
+	}
+	rows, err := s.db.QueryContext(r.Context(), `SELECT q.token,o.folio,s.nombre,o.monto_clp,q.simulado,`+estadoRetiroQR+
+		`,p.nombre,q.creado_en,q.comprobante_folio`+desdeRetiroQR+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	defer rows.Close()
+	filas := []filaRetiroQR{}
+	for rows.Next() {
+		var fila filaRetiroQR
+		if err = rows.Scan(&fila.Token, &fila.Folio, &fila.Cliente, &fila.MontoClp, &fila.Simulado,
+			&fila.Estado, &fila.Planta, &fila.PagadoEn, &fila.Comprobante); err != nil {
+			s.errorFlujo(w, err)
+			return
+		}
+		filas = append(filas, fila)
+	}
+	if err = rows.Err(); err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	escribirJSON(w, http.StatusOK, map[string]any{"filas": filas})
+}
+
+type entradaRetiroQR struct {
+	Planta              int64  `json:"planta"`
+	RUT                 string `json:"rut"`
+	IdentidadVerificada bool   `json:"identidadVerificada"`
+}
+
+func (s *Servidor) emitirRetiroQR(w http.ResponseWriter, r *http.Request) {
+	p := perfilActual(r)
+	if !s.modoPruebas || !p.permite("mop") {
+		s.errorFlujo(w, errSinPermiso)
+		return
+	}
+	if p.ID == 0 {
+		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual del MOP para emitir el comprobante"))
+		return
+	}
+	var datos entradaRetiroQR
+	if !leerJSON(w, r, &datos) {
+		return
+	}
+	token := r.PathValue("token")
+	if !tokenValidoRetiroQR(token) {
+		s.errorFlujo(w, sql.ErrNoRows)
+		return
+	}
+	if err := s.emitirComprobanteRetiroQR(r.Context(), p, token, datos); err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	s.obtenerRetiroQR(w, r)
+}
+
+func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, token string, datos entradaRetiroQR) error {
+	rut, valido := normalizarRUTRetiro(datos.RUT)
+	if datos.Planta <= 0 || !datos.IdentidadVerificada || !valido {
+		return conflicto("Selecciona una planta y confirma el RUT de la cédula")
+	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var ordenID int64
+	if err = tx.QueryRowContext(ctx, `SELECT orden_id FROM control_retiros_aridos WHERE token=? AND simulado=1`, token).Scan(&ordenID); err != nil {
+		return err
+	}
+	orden, err := leerOrden(ctx, tx, ordenID)
+	if err != nil {
+		return err
+	}
+	var planta sql.NullInt64
+	var folioOrden, declarado string
+	if err = tx.QueryRowContext(ctx, `SELECT q.rut,q.planta_id,o.folio FROM control_retiros_aridos q
+		JOIN ordenes_pago_aridos o ON o.id=q.orden_id WHERE q.orden_id=? FOR UPDATE OF q`, ordenID).
+		Scan(&declarado, &planta, &folioOrden); err != nil {
+		return err
+	}
+	if declarado != rut {
+		return conflicto("El RUT de la cédula debe coincidir con el RUT de la compra")
+	}
+	if planta.Valid {
+		if planta.Int64 != datos.Planta {
+			return conflicto("El comprobante ya está emitido para otra planta")
+		}
+		return tx.Commit()
+	}
+	var pagoSimulado bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos
+		WHERE orden_id=? AND canal='simulado' AND estado='confirmado' AND monto_clp=?)`, ordenID, orden.monto).Scan(&pagoSimulado); err != nil {
+		return err
+	}
+	if !pagoSimulado {
+		return conflicto("El pago de prueba debe estar confirmado para autorizar el retiro")
+	}
+	// El registro histórico vincula las reservas a una referencia interna estable.
+	entrada := entradaFlujo{ID: ordenID, Planta: datos.Planta, Tipo: "centro_costo", Nombre: folioOrden}
+	retiro, err := autorizarOrdenRetiroFlujo(ctx, tx, p, entrada, orden)
+	if err != nil {
+		return err
+	}
+	folio, err := folioFlujo("RET")
+	if err != nil {
+		return err
+	}
+	if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE control_retiros_aridos
+		SET planta_id=?,retiro_id=?,comprobante_folio=?,emitido_por=?,emitido_en=UTC_TIMESTAMP(3)
+		WHERE orden_id=? AND comprobante_folio IS NULL`, datos.Planta, retiro, folio, p.ID, ordenID)); err != nil {
+		return err
+	}
+	if err = auditarAccionFlujo(ctx, tx, p.ID, ordenID, "retiro_qr", "emitir_comprobante", nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

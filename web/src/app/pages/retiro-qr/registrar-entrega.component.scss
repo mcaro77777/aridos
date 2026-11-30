@@ -1,0 +1,10 @@
+:host { display: block; min-width: 0; }
+h2 { margin-bottom: .35rem; }
+form > p { color: var(--texto-suave); }
+.carga-materiales { min-width: 0; margin-block: .9rem; padding: .75rem 1rem 1rem; border: 1px solid var(--borde); border-radius: var(--radio-control); }
+.carga-materiales legend { padding-inline: .35rem; font-weight: 650; }
+.carga-materiales small { color: var(--texto-suave); }
+.verificacion-entrega { display: flex; align-items: start; gap: .55rem; margin-block: .85rem; }
+.verificacion-entrega input { margin-top: .25rem; }
+.referencia-contingencia { max-width: 32rem; margin-block: .85rem; }
+.acciones { flex-wrap: wrap; }

@@ -50,6 +50,13 @@ export const authGuard: CanActivateFn = (_route, state) => {
   );
 };
 
+export const retiroQrGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  return auth.comprobar().pipe(map((autenticado) => autenticado
+    || router.createUrlTree(['/acceso'], { queryParams: { retorno: state.url } })));
+};
+
 export const portalGuard: CanActivateFn = (route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);

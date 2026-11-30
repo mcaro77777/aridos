@@ -10,10 +10,13 @@ import { ErrorApi } from '../../core/modelos';
 import { ModuloPersonal } from '../../core/modulos';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { BuscarRetiroComponent } from '../retiro-qr/buscar-retiro.component';
 import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } from './acceso-cuenta.component';
+import { CompraDirectaComponent } from './compra-directa.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, Seccion, secciones, tiposCliente } from './flujo-menus';
 import { InventarioChancadoraComponent } from './inventario-chancadora.component';
+import { PreciosAridosComponent } from './precios-aridos.component';
 
 type Valor = string | number | boolean | null;
 type Fila = Record<string, Valor>;
@@ -31,7 +34,7 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
 
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent],
+  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
@@ -40,9 +43,9 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           <h1>{{ tituloSeccion(pantalla) }}</h1>
           <p>{{ descripcionSeccion(pantalla) }}</p>
         </div>
-        @if (accionesVisibles().length || (enPortal && pantalla.clave !== 'pedidos')) {
+        @if (accionesVisibles().length || (enPortal && !modoPruebas() && pantalla.clave !== 'pedidos')) {
           <div class="acciones acciones-pagina">
-            @if (enPortal && pantalla.clave !== 'pedidos') {
+            @if (enPortal && !modoPruebas() && pantalla.clave !== 'pedidos') {
               <button class="boton" type="button" (click)="nuevaSolicitud()" [disabled]="guardando()"><app-icono nombre="mas" /> Nueva solicitud</button>
             }
             @for (accion of accionesVisibles(); track accion.clave; let primera = $first) {
@@ -69,6 +72,9 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           </select>
         </label>
       </nav>
+      @if (enPortal && modoPruebas() && pantalla.clave === 'pagos') {
+        <p class="alerta alerta--info">Modo de pruebas. Usa datos ficticios para simular el pago y generar el correo con QR.</p>
+      }
       @if (!usaInventario() && error() && !edicionCuenta() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (accionActual()?.clave === 'usuario' && cuentaExistente(); as existente) {
         <div class="alerta alerta--info">
@@ -198,6 +204,12 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
       @if (usaInventario()) {
         <app-inventario-chancadora [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
+      } @else if (pantalla.clave === 'comprobantes-retiro') {
+        <app-buscar-retiro />
+      } @else if (pantalla.clave === 'precios-aridos') {
+        <app-precios-aridos />
+      } @else if (pantalla.clave === 'comprar') {
+        <app-compra-directa />
       } @else {
       <div class="tarjeta herramientas-flujo">
         <div class="herramientas-flujo__fila">
@@ -363,6 +375,8 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
           </div>
         </section>
       }
+    } @else if (enPortal && modoPruebas() === null) {
+      <p class="tarjeta cargando" role="status">Abriendo el portal…</p>
     }
   `,
   styleUrl: './flujo.component.scss',
@@ -390,8 +404,16 @@ export class FlujoComponent {
   readonly enPortal = this.ruta.parent?.snapshot.data['portalCliente'] === true;
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
+  readonly modoPruebas = signal<boolean | null>(null);
   readonly disponibles = computed(() => {
-    const visibles = secciones.filter((s) => s.clave !== 'movimientos');
+    if (this.enPortal) {
+      const pruebas = this.modoPruebas();
+      if (pruebas === null) return [];
+      return secciones.filter((s) => this.puede(s.roles)
+        && (pruebas ? ['comprar', 'disponibilidad', 'pagos', 'viajes'].includes(s.clave) : s.clave !== 'comprar'));
+    }
+    const visibles = secciones.filter((s) => s.clave !== 'movimientos' && s.clave !== 'comprar'
+      && (s.clave !== 'comprobantes-retiro' || this.modoPruebas() === true));
     if (!this.modulo) return visibles.filter((s) => this.puede(s.roles));
     const { rol, seccionInicial } = this.modulo;
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0));
@@ -439,6 +461,12 @@ export class FlujoComponent {
   identidadVerificada = false;
 
   constructor() {
+    if (this.enPortal || this.puede(['mop','tesoreria','operador_chancadora'])) {
+      this.http.get<{ pagoSimulado: boolean }>(this.apiFlujo + 'configuracion-pago').pipe(takeUntilDestroyed()).subscribe({
+        next: (config) => this.modoPruebas.set(config.pagoSimulado === true),
+        error: () => this.modoPruebas.set(false),
+      });
+    }
     this.filtrarClientes.pipe(debounceTime(250), takeUntilDestroyed()).subscribe(() => {
       if (this.seccion() === 'clientes') this.cargar();
     });
@@ -495,6 +523,7 @@ export class FlujoComponent {
   }
 
   descripcionSeccion(seccion: Seccion): string {
+    if (this.enPortal && this.modoPruebas() && seccion.clave === 'pagos') return 'Consulta los pagos simulados de tus compras de prueba.';
     return (this.enPortal && seccionesCliente[seccion.clave]?.ayuda) || seccion.ayuda;
   }
 
@@ -562,7 +591,7 @@ export class FlujoComponent {
     this.error.set('');
     this.errorCarga.set(false);
     this.peticionDatos?.unsubscribe();
-    if (this.usaInventario()) {
+    if (this.usaInventario() || ['comprobantes-retiro', 'precios-aridos', 'comprar'].includes(seccion)) {
       this.peticionDatos = undefined;
       this.datos.set({ columnas: [], filas: [] });
       this.cargando.set(false);
@@ -932,7 +961,7 @@ export class FlujoComponent {
           return enviar();
         }))
       : enviar();
-    peticion.pipe(finalize(() => this.guardando.set(false))).subscribe({
+    peticion.pipe(takeUntilDestroyed(this.destruccion), finalize(() => this.guardando.set(false))).subscribe({
       next: (r) => {
         if (flow && r.url) { window.location.assign(r.url); return; }
         this.accionActual.set(null);
@@ -970,6 +999,7 @@ export class FlujoComponent {
       nombre_solicitante: 'Cliente', estado_cumplimiento: 'Estado de entrega',
       total_comprado: 'Comprado (m³)', total_entregado: 'Entregado (m³)', total_pendiente: 'Pendiente (m³)',
       disponible_m3: 'Disponible (m³)',
+      simulado: 'Simulado', tarjeta_simulada: 'Tarjeta simulada',
     };
     if (nombres[codigo]) return nombres[codigo];
     return codigo.replaceAll('_', ' ').replace(/m3$/,'m³').replace(/clp$/,'($)').replace(/^./, (c) => c.toUpperCase());
@@ -988,7 +1018,7 @@ export class FlujoComponent {
     if ((campo.startsWith('fecha') || campo.endsWith('_en') || campo.endsWith('_para')) && typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valor)) {
       return valor.slice(0, 10).split('-').reverse().join('/');
     }
-    if (['estado', 'estado_cumplimiento', 'tipo', 'tipo_referencia'].includes(campo)) return this.etiqueta(String(valor));
+    if (['estado', 'estado_cumplimiento', 'tipo', 'tipo_referencia', 'canal', 'medio'].includes(campo)) return this.etiqueta(String(valor));
     return String(valor);
   }
 

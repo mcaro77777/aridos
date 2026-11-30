@@ -1,0 +1,118 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"strings"
+)
+
+type entradaPagoSimulado struct {
+	ID  int64  `json:"id"`
+	RUT string `json:"rut"`
+}
+
+type resultadoPagoSimulado struct {
+	OrdenID  int64  `json:"ordenId"`
+	PagoID   int64  `json:"pagoId"`
+	Simulado bool   `json:"simulado"`
+	Token    string `json:"token"`
+}
+
+func (s *Servidor) configuracionPago(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	escribirJSON(w, http.StatusOK, map[string]bool{"pagoSimulado": s.modoPruebas})
+}
+
+func (s *Servidor) simularPago(w http.ResponseWriter, r *http.Request) {
+	if !s.modoPruebas {
+		escribirError(w, http.StatusNotFound, "accion_inexistente", "Acción no disponible", nil)
+		return
+	}
+	var entrada entradaPagoSimulado
+	if !leerJSON(w, r, &entrada) {
+		return
+	}
+	entrada.RUT = strings.TrimSpace(entrada.RUT)
+	if entrada.ID <= 0 || len(entrada.RUT) == 0 || len(entrada.RUT) > 24 {
+		s.errorFlujo(w, conflicto("Selecciona una orden e indica el RUT para el retiro de prueba"))
+		return
+	}
+
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	defer tx.Rollback()
+	resultado, err := s.confirmarPagoSimulado(ctx, tx, perfilActual(r), entrada)
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	escribirJSON(w, http.StatusOK, map[string]any{"resultado": resultado})
+}
+
+func (s *Servidor) confirmarPagoSimulado(ctx context.Context, tx *sql.Tx, p perfil, e entradaPagoSimulado) (resultadoPagoSimulado, error) {
+	resultado := resultadoPagoSimulado{OrdenID: e.ID, Simulado: true}
+	o, err := leerOrden(ctx, tx, e.ID)
+	if err != nil {
+		return resultado, err
+	}
+	if err := accesoCliente(ctx, tx, p, o.cliente); err != nil {
+		return resultado, err
+	}
+
+	// El bloqueo de la orden serializa reintentos y pagos concurrentes.
+	err = tx.QueryRowContext(ctx, `SELECT id FROM pagos_aridos
+		WHERE orden_id=? AND canal='simulado' AND estado='confirmado' LIMIT 1`, e.ID).Scan(&resultado.PagoID)
+	if err == nil {
+		resultado.Token, err = registrarRetiroDigital(ctx, tx, e.ID, e.RUT, true)
+		return resultado, err
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return resultado, err
+	}
+	if o.estado != "emitida" || o.solicitud.Valid {
+		return resultado, conflicto("La orden debe estar vigente y disponible para pagar")
+	}
+	var vigente, tienePagoPrevio bool
+	err = tx.QueryRowContext(ctx, `SELECT vence_en IS NULL OR vence_en>=UTC_TIMESTAMP(3),
+		EXISTS(SELECT 1 FROM pagos_aridos p WHERE p.orden_id=o.id AND p.estado IN ('pendiente','en_revision','confirmado'))
+		FROM ordenes_pago_aridos o WHERE o.id=?`, e.ID).Scan(&vigente, &tienePagoPrevio)
+	if err != nil {
+		return resultado, err
+	}
+	if !vigente || tienePagoPrevio {
+		return resultado, conflicto("Usa una orden de prueba vigente sin otros pagos pendientes o confirmados")
+	}
+	saldo, err := saldoFlujo(ctx, tx, e.ID)
+	if err != nil {
+		return resultado, err
+	}
+	if saldo != o.monto {
+		return resultado, conflicto("La orden de prueba debe tener el monto completo pendiente")
+	}
+
+	resultado.PagoID, err = insertarID(ctx, tx, `INSERT INTO pagos_aridos(
+		orden_id,cuenta_recaudadora_id,canal,medio,estado,monto_clp,pagado_en,confirmado_en,confirmado_por,creado_por)
+		VALUES (?,?,'simulado','tarjeta_simulada','confirmado',?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?,?)`,
+		e.ID, o.cuenta, o.monto, p.ID, p.ID)
+	if err != nil {
+		return resultado, err
+	}
+	resultado.Token, err = registrarRetiroDigital(ctx, tx, e.ID, e.RUT, true)
+	if err != nil {
+		return resultado, err
+	}
+	if err := auditarAccionFlujo(ctx, tx, p.ID, resultado.PagoID, "pago", "simular-tarjeta", nil); err != nil {
+		return resultado, err
+	}
+	return resultado, s.encolarCorreoCompra(ctx, tx, e.ID)
+}

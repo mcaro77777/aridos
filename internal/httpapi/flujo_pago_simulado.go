@@ -36,17 +36,15 @@ func (s *Servidor) autorizarPagoSimulado(ctx context.Context, db consultaCompraD
 	if s.modoPruebas {
 		return nil
 	}
-	// La autorización explícita de la cuenta la asigna el administrador.
-	// El registro público por sí solo no habilita la tarjeta simulada.
 	if !s.pagoSimulado || p.ID <= 0 || !slices.Contains(p.Roles, "cliente") {
 		return errSinPermiso
 	}
-	var habilitado bool
-	err := db.QueryRowContext(ctx, `SELECT u.pago_simulado_habilitado FROM usuarios u
+	var usuario int64
+	err := db.QueryRowContext(ctx, `SELECT u.id FROM usuarios u
 		WHERE u.id=? AND u.activo=1 AND EXISTS(
 			SELECT 1 FROM usuarios_roles ur WHERE ur.usuario_id=u.id AND ur.rol_codigo='cliente'
-		) FOR SHARE OF u`, p.ID).Scan(&habilitado)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !habilitado) {
+		) FOR SHARE OF u`, p.ID).Scan(&usuario)
+	if errors.Is(err, sql.ErrNoRows) {
 		return errSinPermiso
 	}
 	return err
@@ -76,7 +74,7 @@ func (s *Servidor) configuracionPago(w http.ResponseWriter, r *http.Request) {
 		var regla *conflictoError
 		switch {
 		case errors.Is(err, errSinPermiso):
-			estado.Motivo = "Esta cuenta no está habilitada para el pago de prueba. Consulta con Administración."
+			estado.Motivo = "Inicia sesión con una cuenta cliente activa para usar la tarjeta de prueba."
 		case errors.As(err, &regla):
 			estado.Motivo = regla.Error()
 		default:

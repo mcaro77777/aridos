@@ -47,14 +47,10 @@ func TestPagoSimuladoCompartidoMySQL(t *testing.T) {
 		}
 		return id
 	}
-	comprador := crear("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,'prueba')", strings.ToLower(identificador)+"@example.test", "Comprador QA")
-	crear("INSERT INTO usuarios_roles(usuario_id,rol_codigo) VALUES(?,'cliente')", comprador)
-	cliente := crear("INSERT INTO solicitantes(nombre) VALUES('Cliente QA')")
-	crear("INSERT INTO usuarios_solicitantes(usuario_id,solicitante_id,vinculado_por) VALUES(?,?,?)", comprador, cliente, comprador)
 	planta := crear("INSERT INTO plantas(codigo,nombre) VALUES(?,'Planta QA')", identificador)
 	material := crear("INSERT INTO materiales(codigo,nombre,unidad_medida,precio_unitario_actual_clp,activo) VALUES(?,'Material QA','m3',900,1)", identificador)
 	crear("INSERT INTO inventario_aridos(planta_id,material_id,fisico_m3) VALUES(?,?,10)", planta, material)
-	actor := perfil{ID: comprador, Roles: []string{"cliente"}}
+	var actor perfil
 	httpCall := func(metodo, ruta string, handler http.HandlerFunc, e any) *httptest.ResponseRecorder {
 		t.Helper()
 		cuerpo, err := json.Marshal(e)
@@ -67,9 +63,20 @@ func TestPagoSimuladoCompartidoMySQL(t *testing.T) {
 		handler(w, r)
 		return w
 	}
-	configuracion := func() estadoPagoPortal {
+	correo := strings.ToLower(identificador) + "@example.test"
+	t.Setenv("ARIDOS_REGISTRO_PUBLICO", "1")
+	t.Setenv("ARIDOS_REGISTRO_MODO", altaDirecta)
+	registro := solicitudRegistroPublico{Nombre: "Comprador QA", Correo: correo, Contrasena: "Clave temporal QA"}
+	if w := httpCall(http.MethodPost, "/api/auth/registro", s.solicitarRegistroPublico, registro); w.Code != http.StatusCreated {
+		t.Fatalf("no se pudo registrar la cuenta cliente de prueba: %d %s", w.Code, w.Body)
+	}
+	var comprador int64
+	if err := db.QueryRowContext(ctx, "SELECT id FROM usuarios WHERE correo=?", correo).Scan(&comprador); err != nil {
+		t.Fatal(err)
+	}
+	configuracion := func(servidor *Servidor) estadoPagoPortal {
 		t.Helper()
-		w := httpCall(http.MethodGet, "/api/portal/flujo/configuracion-pago", s.configuracionPago, nil)
+		w := httpCall(http.MethodGet, "/api/portal/flujo/configuracion-pago", servidor.configuracionPago, nil)
 		var estado estadoPagoPortal
 		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &estado) != nil {
 			t.Fatalf("respuesta de configuración inesperada: %d %s", w.Code, w.Body)
@@ -80,15 +87,18 @@ func TestPagoSimuladoCompartidoMySQL(t *testing.T) {
 		RUT: "11111111-1", Operacion: "90114387-a029-4f74-95c1-d2924f9d5bde", Total: 1800,
 		Lineas: []lineaCompraDirecta{{Material: material, Cantidad: 2}},
 	}
-	if estado := configuracion(); !estado.PagoSimulado || estado.ModoPruebas || estado.PagoHabilitado || estado.Motivo == "" {
-		t.Fatalf("un registro público no debe habilitar la simulación: %+v", estado)
+	otro := crear("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,'prueba')", "funcionario-"+correo, "Funcionario QA")
+	crear("INSERT INTO usuarios_roles(usuario_id,rol_codigo) VALUES(?,'mop')", otro)
+	actor = perfil{ID: otro, Roles: []string{"mop"}}
+	if estado := configuracion(s); !estado.PagoSimulado || estado.ModoPruebas || estado.PagoHabilitado || estado.Motivo == "" {
+		t.Fatalf("una cuenta sin perfil cliente no debe poder simular: %+v", estado)
 	}
 	if w := httpCall(http.MethodPost, "/api/portal/flujo/comprar", s.comprarDirecto, compra); w.Code != http.StatusForbidden {
-		t.Fatalf("compra sin habilitar: %d %s", w.Code, w.Body)
+		t.Fatalf("compra sin perfil cliente: %d %s", w.Code, w.Body)
 	}
-	crear("UPDATE usuarios SET pago_simulado_habilitado=1 WHERE id=?", comprador)
-	if estado := configuracion(); !estado.PagoSimulado || estado.ModoPruebas || !estado.PagoHabilitado || estado.Motivo != "" {
-		t.Fatalf("una cuenta habilitada debe poder simular: %+v", estado)
+	actor = perfil{ID: comprador, Roles: []string{"cliente"}}
+	if estado := configuracion(s); !estado.PagoSimulado || estado.ModoPruebas || !estado.PagoHabilitado || estado.Motivo != "" {
+		t.Fatalf("la cuenta recién registrada debe poder simular: %+v", estado)
 	}
 	if w := httpCall(http.MethodPost, "/api/portal/flujo/simular-pago", s.simularPago, nil); w.Code != http.StatusNotFound {
 		t.Fatalf("la ruta legado debe seguir reservada al esquema dedicado: %d %s", w.Code, w.Body)
@@ -101,7 +111,15 @@ func TestPagoSimuladoCompartidoMySQL(t *testing.T) {
 	crear(`INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,admite_flow,activa)
 		VALUES(?,'Cuenta QA','Banco QA','Corriente','123',1,1)`, codigoCuentaReal)
 	t.Setenv("ARIDOS_CUENTA_FLOW", codigoCuentaReal)
-	real := &Servidor{db: db}
+	real := &Servidor{db: db, logger: slog.Default()}
+	t.Setenv("FLOW_API_KEY", "")
+	t.Setenv("FLOW_SECRET_KEY", "")
+	if estado := configuracion(real); estado.PagoSimulado || estado.PagoHabilitado {
+		t.Fatalf("desactivar el simulador debe cerrar los pagos simulados nuevos: %+v", estado)
+	}
+	if w := httpCall(http.MethodPost, "/api/portal/flujo/comprar", real.comprarDirecto, compra); w.Code != http.StatusConflict {
+		t.Fatalf("se inició un pago con el simulador apagado y sin Flow: %d %s", w.Code, w.Body)
+	}
 	compraReal := compra
 	compraReal.Operacion = "1efc442e-5fba-4292-96d8-a5174374f420"
 	tx, err := db.BeginTx(ctx, nil)

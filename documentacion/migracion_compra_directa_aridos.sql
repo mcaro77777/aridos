@@ -14,16 +14,6 @@ PREPARE aridos_migrar_canal FROM @aridos_ampliar_canal_pago;
 EXECUTE aridos_migrar_canal;
 DEALLOCATE PREPARE aridos_migrar_canal;
 
-SET @aridos_permitir_tarjeta_simulada = IF(
-    EXISTS(SELECT 1 FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='usuarios' AND COLUMN_NAME='pago_simulado_habilitado'),
-    'SELECT 1',
-    'ALTER TABLE usuarios ADD COLUMN pago_simulado_habilitado BOOLEAN NOT NULL DEFAULT FALSE'
-);
-PREPARE aridos_migrar_permiso_tarjeta FROM @aridos_permitir_tarjeta_simulada;
-EXECUTE aridos_migrar_permiso_tarjeta;
-DEALLOCATE PREPARE aridos_migrar_permiso_tarjeta;
-
 CREATE TABLE IF NOT EXISTS control_retiros_aridos (
     orden_id BIGINT UNSIGNED PRIMARY KEY,
     token CHAR(43) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,

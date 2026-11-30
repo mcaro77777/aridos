@@ -65,7 +65,6 @@ func (s *Servidor) esquemaCompraDirectaListo(ctx context.Context, simulado bool)
 		AND (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('control_retiros_aridos','correos_compra_aridos','entregas_retiro_qr_aridos'))=3`
 	if simulado {
 		consulta += `
-		AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='usuarios' AND column_name='pago_simulado_habilitado')
 		AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='pagos_aridos' AND column_name='canal' AND LOCATE('''simulado''',column_type)>0)`
 	}
 	var esquemaListo bool

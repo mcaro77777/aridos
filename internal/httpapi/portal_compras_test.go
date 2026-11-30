@@ -7,7 +7,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -75,6 +77,21 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 	if err != nil || len(ajenas) != 1 || ajenas[0].OrdenID != nil {
 		t.Fatalf("Un usuario vinculado a la misma ficha vio una compra directa ajena: %+v (%v)", ajenas, err)
 	}
+	const rutaAtencion = "/api/atencion/compras"
+	consultaAtencion := func(ruta, id, rol string, h http.HandlerFunc) *httptest.ResponseRecorder {
+		peticion := httptest.NewRequest(http.MethodGet, ruta, nil)
+		peticion = peticion.WithContext(context.WithValue(peticion.Context(), clavePerfil, perfil{ID: mop, Roles: []string{rol}}))
+		peticion.SetPathValue("id", id)
+		respuesta := httptest.NewRecorder()
+		h(respuesta, peticion)
+		return respuesta
+	}
+	pendienteAtencion := consultaAtencion(rutaAtencion+"?buscar=11.111.111-1", "", "administrador", s.listarComprasAtencion)
+	var listadoPendiente struct{ Filas []compraAtencion }
+	if err := json.Unmarshal(pendienteAtencion.Body.Bytes(), &listadoPendiente); pendienteAtencion.Code != http.StatusOK || err != nil ||
+		len(listadoPendiente.Filas) == 0 || listadoPendiente.Filas[0].OrdenID != orden || listadoPendiente.Filas[0].Estado != "pendiente" {
+		t.Fatalf("La compra directa pendiente debe encontrarse por RUT: %s (%v)", pendienteAtencion.Body.String(), err)
+	}
 	perfilCompra := func(actor int64) string {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "/api/portal/flujo/perfil-compra", nil)
@@ -128,4 +145,42 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 		filas[0].Simulado || filas[0].Comprobante == nil || filas[0].PuedePagar || filas[0].PendienteM3 == nil || *filas[0].PendienteM3 != 4 {
 		t.Fatalf("El comprobante MOP de Flow no quedó visible en Mis compras: %+v (%v)", filas, err)
 	}
+
+	t.Run("consulta municipal sin exposición de datos ni acciones de retiro", func(t *testing.T) {
+		id := strconv.FormatInt(orden, 10)
+		if noAutorizada := consultaAtencion(rutaAtencion+"/"+id, id, "cliente", s.obtenerCompraAtencion); noAutorizada.Code != http.StatusForbidden {
+			t.Fatalf("El cliente no debe poder usar el acceso municipal: %d", noAutorizada.Code)
+		}
+		for _, valor := range []string{folio, *filas[0].Comprobante, "Comprador de prueba", strings.ToLower(folio) + "-comprador@example.test", "11.111.111-1", "%"} {
+			respuesta := consultaAtencion(rutaAtencion+"?buscar="+url.QueryEscape(valor), "", "atencion_municipal", s.listarComprasAtencion)
+			var listado struct {
+				Filas      []compraAtencion
+				Disponible bool
+			}
+			if err := json.Unmarshal(respuesta.Body.Bytes(), &listado); err != nil || respuesta.Code != http.StatusOK || !listado.Disponible {
+				t.Fatalf("Listado municipal inválido: %s (%v)", respuesta.Body.String(), err)
+			}
+			encontrada := false
+			for _, fila := range listado.Filas {
+				if fila.OrdenID == orden {
+					encontrada = true
+				}
+			}
+			if encontrada != (valor != "%") {
+				t.Fatalf("Búsqueda municipal no esperada para %q: %+v", valor, listado.Filas)
+			}
+		}
+		semilla(`UPDATE reservas_aridos SET entregado_m3=1 WHERE retiro_id=(SELECT id FROM retiros_aridos WHERE orden_id=?)`, orden)
+		respuesta := consultaAtencion(rutaAtencion+"/"+id, id, "atencion_municipal", s.obtenerCompraAtencion)
+		var detalle struct {
+			compraAtencion
+			Materiales []materialCompraAtencion
+		}
+		if err := json.Unmarshal(respuesta.Body.Bytes(), &detalle); err != nil || respuesta.Code != http.StatusOK || detalle.Estado != "parcial" ||
+			detalle.PendienteM3 == nil || *detalle.PendienteM3 != 3 || len(detalle.Materiales) != 1 || detalle.Materiales[0].EntregadoM3 != 1 ||
+			detalle.Materiales[0].PendienteM3 != 3 || strings.Contains(respuesta.Body.String(), token) || strings.Contains(respuesta.Body.String(), "11111111-1") ||
+			strings.Contains(respuesta.Body.String(), "@example.test") || respuesta.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("Detalle municipal inválido: %s (%v)", respuesta.Body.String(), err)
+		}
+	})
 }

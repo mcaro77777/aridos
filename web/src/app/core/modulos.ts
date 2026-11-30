@@ -8,8 +8,8 @@ export interface ModuloPersonal {
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
   {
-    ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'pedidos',
-    descripcion: 'Atiende solicitudes y prepara cotizaciones y órdenes de pago.',
+    ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'seguimiento',
+    descripcion: 'Ayuda a los vecinos a comprar y a saber cuándo pueden retirar sus áridos.',
   },
   {
     ruta: 'tesoreria', rol: 'tesoreria', nombre: 'Tesorería', seccionInicial: 'pagos',

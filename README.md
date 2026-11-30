@@ -71,7 +71,7 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 | Área | Acceso directo | Pantalla inicial |
 |---|---|---|
 | Clientes | `/portal` | Registro e inicio de sesión del portal |
-| Atención municipal | `/atencion` | Solicitudes pendientes de cotizar |
+| Atención municipal | `/atencion` | Buscar compra y ver el siguiente paso |
 | Tesorería | `/tesoreria` | Pagos por verificar |
 | Chancadora | `/chancadora` | Retiros autorizados |
 | MOP | `/mop` | Panel ejecutivo |
@@ -80,19 +80,19 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 El personal también puede entrar por `/acceso`. Una cuenta con un perfil de personal va a su módulo. Con varios perfiles, puede elegir desde esa entrada. Administración puede acceder a los módulos del personal.
 
 1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. Puede operar en todos los módulos del personal. **Historial de cambios** permite consultar la cuenta que hizo cada modificación y cuándo la registró.
-2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Clientes**, busca la ficha para crearla, editarla o habilitar el acceso al portal. Atención municipal también puede registrar una ficha desde **Nueva solicitud** para atender en ventanilla.
-3. El operador ingresa el stock inicial y los movimientos por planta y material. Atención municipal emite las cotizaciones y las órdenes. Tesorería coteja el pago con la cartola antes de autorizar el retiro. El despacho se hace desde **Viajes y despachos**. En la autorización se registra la referencia CIM o de centro de costo para enlazar con el historial.
+2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Atención municipal → Clientes**, busca, crea o edita la ficha para ayudar al vecino a acceder al portal.
+3. El operador ingresa el stock inicial y registra sus movimientos por planta y material. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. La chancadora registra las entregas desde la ficha del retiro.
 4. El MOP puede revisar las rendiciones, comparar períodos de igual duración y exportar los registros. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
 
 Si una cuenta tiene **Cliente** y perfiles de personal, usa el mismo correo y contraseña en `/portal` y en sus módulos de trabajo. En **Mi portal** ve solo los registros vinculados a su ficha de cliente.
 
 Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, monta almacenamiento persistente de escritura para el usuario del contenedor, por ejemplo en `/app/documentos-privados`, y usa esa ruta en la variable. Mantén ese directorio fuera de `ClientApp`. Los comprobantes se adjuntan desde el detalle de un pago bancario en revisión.
 
-### Preparar y enviar una cotización
+### Atención en ventanilla
 
-En **Atención municipal → Solicitudes**, usa **Preparar cotización** en la fila pendiente. La propuesta trae los materiales, las cantidades y los precios vigentes del catálogo. La fecha de vigencia sugerida es de siete días corridos y se puede editar junto con los materiales, cantidades y precios. Si falta una tarifa, indícala en la propuesta o actualízala en **Administración → Catálogos → Materiales**.
+En **Atención municipal → Buscar compra**, pide el folio del comprobante o busca por nombre o correo. El resultado indica si falta confirmar el pago, si el vecino debe ir al MOP, o si puede retirar material en la planta. En el detalle puedes consultar los materiales, las cantidades y el saldo pendiente de retiro.
 
-En atención presencial, usa **Emitir cotización** y abre su detalle en **Cotizaciones** del módulo municipal para imprimirla. El portal usa las tarifas vigentes para las compras directas.
+En **Trámites anteriores** puedes abrir **Solicitudes**, **Cotizaciones** y **Compras y órdenes de pago**. Para preparar una cotización de una solicitud anterior, usa **Preparar cotización** en su fila. La propuesta carga los materiales, las cantidades, los precios vigentes y una fecha de vigencia sugerida de siete días. Puedes ajustar esos datos antes de emitirla e imprimirla desde **Cotizaciones**.
 
 ### Registro de clientes
 

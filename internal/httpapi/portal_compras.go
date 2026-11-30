@@ -30,6 +30,20 @@ func tablaMySQLNoExiste(err error) bool {
 	return errors.As(err, &e) && e.Number == 1146
 }
 
+func estadoSeguimientoCompraSQL(expresionQR string) string {
+	return `CASE
+		WHEN r.estado='revocado' THEN 'revocado'
+		WHEN ` + expresionQR + ` IS NOT NULL AND (b.saldo_clp<>0 OR o.estado IN ('anulada','vencida')) THEN 'pago_no_vigente'
+		WHEN o.estado IN ('anulada','vencida') THEN 'anulada'
+		WHEN r.estado='cerrado' THEN 'cerrado'
+		WHEN r.estado='autorizado' AND EXISTS(SELECT 1 FROM reservas_aridos a WHERE a.retiro_id=r.id AND a.entregado_m3>0) THEN 'parcial'
+		WHEN r.estado='autorizado' THEN 'autorizado'
+		WHEN b.saldo_clp=0 THEN 'pendiente_validacion'
+		WHEN pa.estado='en_revision' THEN 'en_revision'
+		WHEN pa.estado='rechazado' THEN 'rechazado'
+		ELSE 'pendiente' END`
+}
+
 func (s *Servidor) listarComprasDelPortal(w http.ResponseWriter, r *http.Request) {
 	pagina := 1
 	if valor := r.URL.Query().Get("pagina"); valor != "" {
@@ -94,17 +108,7 @@ func (s *Servidor) comprasDelPortal(ctx context.Context, usuario int64, pagina i
 	consulta := `SELECT orden_id,folio,total,estado,fecha,token,simulado,comprobante,planta,pendiente,puede_pagar
 		FROM (
 			SELECT o.id AS orden_id,o.folio,o.monto_clp AS total,
-				CASE
-					WHEN r.estado='revocado' THEN 'revocado'
-					WHEN ` + folioQR + ` IS NOT NULL AND (b.saldo_clp<>0 OR o.estado IN ('anulada','vencida')) THEN 'pago_no_vigente'
-					WHEN o.estado IN ('anulada','vencida') THEN 'anulada'
-					WHEN r.estado='cerrado' THEN 'cerrado'
-					WHEN r.estado='autorizado' AND EXISTS(SELECT 1 FROM reservas_aridos a WHERE a.retiro_id=r.id AND a.entregado_m3>0) THEN 'parcial'
-					WHEN r.estado='autorizado' THEN 'autorizado'
-					WHEN b.saldo_clp=0 THEN 'pendiente_validacion'
-					WHEN pa.estado='en_revision' THEN 'en_revision'
-					WHEN pa.estado='rechazado' THEN 'rechazado'
-					ELSE 'pendiente' END AS estado,o.emitida_en AS fecha,
+				` + estadoSeguimientoCompraSQL(folioQR) + ` AS estado,o.emitida_en AS fecha,
 				` + qrCampos + `,
 				(SELECT SUM(a.cantidad_m3-a.entregado_m3-a.liberado_m3) FROM reservas_aridos a WHERE a.retiro_id=r.id) AS pendiente,
 				(` + operacionPago + `) AS puede_pagar,o.id AS id_orden

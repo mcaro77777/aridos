@@ -25,6 +25,7 @@ export const secciones: Seccion[] = [
   { clave: 'panel', titulo: 'Panel ejecutivo', ayuda: 'Compara órdenes, pagos, abonos y despachos con el período inmediatamente anterior.', roles: [mop, tesoreria], acciones: [] },
   { clave: 'comprar', titulo: 'Comprar áridos', ayuda: 'Elige cuánto necesitas de cada material y revisa el total antes de pagar.', roles: [cliente], acciones: [] },
   { clave: 'mis-compras', titulo: 'Mis compras', ayuda: 'Revisa tu pago, abre el QR y consulta qué hacer para retirar tus áridos.', roles: [cliente], acciones: [] },
+  { clave: 'seguimiento', titulo: 'Buscar compra', ayuda: 'Consulta en qué etapa está la compra del vecino y cuál es el siguiente paso.', roles: [atencion], acciones: [] },
   { clave: 'pedidos', titulo: 'Solicitudes', ayuda: 'Solicita áridos o revisa los pedidos pendientes de cotizar.', roles: [cliente, atencion], acciones: [
     { clave: 'pedido', titulo: 'Nueva solicitud', roles: [cliente, atencion], lineas: 'pedido', campos: [
       ['cliente', 'Cliente', 'clientes', true], ['referencia', 'Datos de contacto', 'text'], ['nota', 'Observaciones', 'text'],
@@ -120,4 +121,5 @@ export const secciones: Seccion[] = [
     ] },
   ] },
   { clave: 'auditoria', titulo: 'Historial de cambios', ayuda: 'Consulta quién registró cada cambio y cuándo se hizo.', roles: [], acciones: [] },
+  { clave: 'tramites-anteriores', titulo: 'Trámites anteriores', ayuda: 'Consulta las solicitudes, cotizaciones y órdenes del trámite anterior.', roles: [atencion], acciones: [] },
 ];

@@ -1,0 +1,141 @@
+<div class="entrada-atencion">
+  <section class="tarjeta tarjeta__contenido">
+    <form class="formulario-busqueda" role="search" aria-label="Buscar una compra" (ngSubmit)="buscar(busqueda())">
+      <div class="campo">
+        <label for="atencion-busqueda">Folio, nombre, correo o RUT completo</label>
+        <input #campoBusqueda id="atencion-busqueda" name="buscar" type="search" autocomplete="off" maxlength="254"
+          placeholder="AR-12345 o Ana Pérez" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)">
+      </div>
+      <div class="acciones-busqueda">
+        <button type="submit" class="boton" [disabled]="buscando()">
+          <app-icono nombre="buscar" /> Buscar
+        </button>
+        @if (busqueda() || termino()) {
+          <button type="button" class="boton boton--secundario" (click)="limpiar(campoBusqueda)">Limpiar</button>
+        }
+      </div>
+    </form>
+  </section>
+
+  <details class="tarjeta ayuda-compra">
+    <summary>Ayudar a comprar</summary>
+    <div class="ayuda-compra__contenido">
+      <ol>
+        <li>El cliente abre el portal en su teléfono y entra con su cuenta o crea una.</li>
+        <li>Elige el material, escribe la cantidad y paga.</li>
+        <li>Una vez confirmado el pago, muestra el QR y su cédula en el MOP.</li>
+      </ol>
+      <button type="button" class="boton boton--secundario" (click)="copiarEnlace()">Copiar enlace del portal</button>
+      @if (mostrarEnlace()) {
+        <div class="campo enlace-portal">
+          <label for="atencion-enlace-portal">Enlace del portal</label>
+          <input #campoPortal id="atencion-enlace-portal" type="text" [value]="enlacePortal" readonly (focus)="campoPortal.select()">
+        </div>
+      }
+      <span class="aviso-enlace" role="status">{{ avisoEnlace() }}</span>
+    </div>
+  </details>
+</div>
+
+<section class="tarjeta resultados-atencion" aria-labelledby="atencion-compras-titulo" [attr.aria-busy]="buscando()">
+  <header class="tarjeta__cabecera resultados-atencion__cabecera">
+    <div>
+      <h2 id="atencion-compras-titulo">{{ termino() ? 'Resultados de la búsqueda' : 'Compras recientes' }}</h2>
+      @if (resultados(); as consulta) {
+        @if (consulta.hayMas) { <p>Se muestran {{ consulta.filas.length }} compras. Busca por folio para acotar la lista.</p> }
+        @else if (consulta.filas.length) {
+          <p role="status">{{ consulta.filas.length }} {{ consulta.filas.length === 1 ? 'compra' : 'compras' }}</p>
+        }
+      }
+    </div>
+    @if (resultados()?.filas?.length) {
+      <button type="button" class="boton boton--secundario" (click)="buscar(termino())">Actualizar</button>
+    }
+  </header>
+
+  @if (buscando()) {
+    <div class="cargando" role="status">Buscando compras…</div>
+  } @else if (error()) {
+    <div class="tarjeta__contenido">
+      <div class="alerta alerta--error acciones-aviso" role="alert">
+        {{ error() }}
+        <button type="button" class="boton boton--secundario" (click)="buscar(termino())">Reintentar</button>
+      </div>
+    </div>
+  } @else if (resultados(); as consulta) {
+    @if (!consulta.disponible) {
+      <app-estado-vacio titulo="Las compras en línea no están disponibles" detalle="Pide ayuda a quien administra el sistema." icono="alerta" />
+    } @else if (!consulta.filas.length) {
+      <app-estado-vacio
+        [titulo]="termino() ? 'No encontramos esa compra' : 'Todavía no hay compras en línea'"
+        [detalle]="termino() ? 'Revisa el dato e intenta con el folio que aparece en el correo o en Mis compras.' : 'Las compras realizadas en el portal aparecerán aquí.'"
+        icono="buscar" />
+    } @else {
+      <ul class="lista-compras">
+        @for (compra of consulta.filas; track compra.ordenId) {
+          @let estado = orientacion(compra.estado);
+          @let abierta = compraAbierta() === compra.ordenId;
+          <li class="compra" [class.compra--abierta]="abierta">
+            <div class="compra__fila">
+              <div class="compra__identidad">
+                <strong>{{ compra.cliente }}</strong>
+                <p>Folio <strong>{{ compra.folio }}</strong> · {{ compra.fecha | date:'dd/MM/yyyy' }}</p>
+              </div>
+              <div class="compra__estado">
+                <div class="compra__insignias">
+                  <span class="insignia estado-compra" [attr.data-tono]="estado.tono">{{ estado.nombre }}</span>
+                  @if (compra.simulado) { <span class="insignia">Pago simulado</span> }
+                </div>
+                <p>{{ estado.paso }}</p>
+              </div>
+              <button type="button" class="boton boton--secundario detalle-boton"
+                [attr.aria-expanded]="abierta" [attr.aria-controls]="'atencion-compra-' + compra.ordenId"
+                (click)="alternarDetalle(compra.ordenId)">
+                {{ abierta ? 'Cerrar detalle' : 'Ver detalle' }}<span class="solo-lector"> de {{ compra.folio }}</span>
+              </button>
+            </div>
+
+            <div class="ficha-compra" [id]="'atencion-compra-' + compra.ordenId" [hidden]="!abierta">
+              @if (abierta) {
+                @if (errorDetalle()) {
+                  <div class="alerta alerta--error acciones-aviso" role="alert">
+                    {{ errorDetalle() }}
+                    <button type="button" class="boton boton--secundario" (click)="abrirDetalle(compra.ordenId)">Reintentar</button>
+                  </div>
+                } @else if (detalle(); as ficha) {
+                  @let estadoActual = orientacion(ficha.estado);
+                  @if (estadoActual.explicacion) { <p class="detalle-explicacion">{{ estadoActual.explicacion }}</p> }
+                  <dl class="datos-compra">
+                    <div><dt>Total de la compra</dt><dd class="numero">{{ ficha.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</dd></div>
+                    @if (ficha.comprobante) { <div><dt>Comprobante del MOP</dt><dd>{{ ficha.comprobante }}</dd></div> }
+                    @if (ficha.planta) { <div><dt>Lugar de retiro</dt><dd>{{ ficha.planta }}</dd></div> }
+                    @if (ficha.estado === 'parcial' && ficha.pendienteM3 != null) {
+                      <div><dt>Saldo por retirar</dt><dd class="numero">{{ ficha.pendienteM3 | number:'1.0-3' }} m³</dd></div>
+                    }
+                  </dl>
+                  @if (ficha.materiales.length) {
+                    <h3>Materiales</h3>
+                    <ul class="materiales-compra">
+                      @for (material of ficha.materiales; track $index) {
+                        <li>
+                          <strong>{{ material.material }}</strong>
+                          <p>{{ material.cantidadM3 | number:'1.0-3' }} m³ solicitados</p>
+                          @if (tieneRetiro(ficha.estado)) {
+                            <p>{{ material.entregadoM3 | number:'1.0-3' }} m³ entregados</p>
+                            <p>{{ material.pendienteM3 | number:'1.0-3' }} m³ por retirar</p>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  }
+                } @else {
+                  <p class="detalle-explicacion" role="status">Abriendo detalle…</p>
+                }
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>

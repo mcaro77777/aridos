@@ -2,7 +2,7 @@ import { formatDate } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { debounceTime, finalize, Subject, Subscription, switchMap } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
@@ -13,6 +13,7 @@ import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { BuscarRetiroComponent } from '../retiro-qr/buscar-retiro.component';
 import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } from './acceso-cuenta.component';
+import { AtencionComprasComponent } from './atencion-compras.component';
 import { CompraDirectaComponent, ConfiguracionPago } from './compra-directa.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
@@ -27,6 +28,13 @@ type Linea = { material: number; cantidad: number; precio: number };
 
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
+const tramitesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes']);
+const ayudasTramitesAtencion: Record<string, string> = {
+  pedidos: 'Revisar solicitudes o registrar una atención presencial.',
+  cotizaciones: 'Revisar cotizaciones y preparar su impresión.',
+  ordenes: 'Consultar órdenes emitidas y sus instrucciones de pago.',
+};
+const seccionesConVistaPropia = new Set(['comprobantes-retiro', 'precios-aridos', 'seguimiento', 'tramites-anteriores']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 
@@ -55,10 +63,15 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
 
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent, MisComprasComponent],
+  imports: [FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent,
+    CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent, MisComprasComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
+      @if (enTramiteAnterior()) {
+        <a class="volver-tramites" [routerLink]="guardando() ? null : []" [queryParams]="{seccion: 'tramites-anteriores'}"
+          [attr.aria-disabled]="guardando() ? 'true' : null">Volver a Trámites anteriores</a>
+      }
       <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal">
         <div>
           <h1>{{ pantalla.titulo }}</h1>
@@ -76,18 +89,19 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         }
       </header>
-      <nav class="secciones" [class.secciones--portal]="enPortal" [attr.aria-label]="enPortal ? 'Opciones de tu portal' : 'Secciones del módulo'">
+      <nav class="secciones" [class.secciones--portal]="enPortal" [class.secciones--atencion]="enAtencion"
+        [attr.aria-label]="enPortal ? 'Opciones de tu portal' : enAtencion ? 'Opciones de Atención municipal' : 'Secciones del módulo'">
         <div class="secciones__opciones">
-          @for (item of disponibles(); track item.clave) {
-            <button type="button" class="seccion" [class.activa]="seccion() === item.clave"
-              [attr.aria-current]="seccion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ item.titulo }}</button>
+          @for (item of menuSecciones(); track item.clave) {
+            <button type="button" class="seccion" [class.activa]="seccionMenu() === item.clave"
+              [attr.aria-current]="seccionMenu() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ item.titulo }}</button>
           }
         </div>
-        @if (!enPortal) {
+        @if (!enPortal && !enAtencion) {
           <label class="campo secciones__selector">
             <span class="campo__etiqueta">Sección</span>
-            <select [ngModel]="seccion()" (ngModelChange)="abrir($event)" [disabled]="guardando()">
-              @for (item of disponibles(); track item.clave) { <option [value]="item.clave">{{ item.titulo }}</option> }
+            <select [ngModel]="seccionMenu()" (ngModelChange)="abrir($event)" [disabled]="guardando()">
+              @for (item of menuSecciones(); track item.clave) { <option [value]="item.clave">{{ item.titulo }}</option> }
             </select>
           </label>
         }
@@ -218,7 +232,18 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         </form>
       }
-      @if (usaInventario()) {
+      @if (pantalla.clave === 'seguimiento') {
+        <app-atencion-compras />
+      } @else if (pantalla.clave === 'tramites-anteriores') {
+        <div class="tramites-anteriores">
+          @for (tramite of tramitesAtencion(); track tramite.clave) {
+            <a class="tarjeta tramite-anterior" [routerLink]="[]" [queryParams]="{seccion: tramite.clave}">
+              <strong>{{ tramite.titulo }}</strong>
+              <span>{{ ayudasTramitesAtencion[tramite.clave] }}</span>
+            </a>
+          }
+        </div>
+      } @else if (usaInventario()) {
         <app-inventario-chancadora [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
       } @else if (pantalla.clave === 'comprobantes-retiro') {
@@ -424,6 +449,8 @@ export class FlujoComponent {
   private origenEditorCuenta?: HTMLElement;
   readonly modulo = (this.ruta.snapshot.data['modulo'] ?? this.ruta.parent?.snapshot.data['modulo']) as ModuloPersonal | undefined;
   readonly enPortal = this.ruta.parent?.snapshot.data['portalCliente'] === true;
+  readonly enAtencion = this.modulo?.rol === 'atencion_municipal';
+  readonly ayudasTramitesAtencion = ayudasTramitesAtencion;
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
   readonly configuracionPago = signal<ConfiguracionPago | null>(null);
@@ -437,10 +464,19 @@ export class FlujoComponent {
     const visibles = secciones.filter((s) => s.clave !== 'movimientos' && !seccionesPortal.has(s.clave));
     if (!this.modulo) return visibles.filter((s) => this.puede(s.roles));
     const { rol, seccionInicial } = this.modulo;
-    const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0));
+    const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0))
+      .map((s) => this.enAtencion && s.clave === 'inventario'
+        ? { ...s, titulo: 'Disponibilidad', ayuda: 'Consulta cuánto material hay disponible en cada planta.' }
+        : s);
     const inicial = permitidas.find((s) => s.clave === seccionInicial);
     return inicial ? [inicial, ...permitidas.filter((s) => s !== inicial)] : permitidas;
   });
+  readonly tramitesAtencion = computed(() => this.disponibles().filter((s) => tramitesAnterioresAtencion.has(s.clave)));
+  readonly menuSecciones = computed(() => this.enAtencion
+    ? this.disponibles().filter((s) => !tramitesAnterioresAtencion.has(s.clave))
+    : this.disponibles());
+  readonly enTramiteAnterior = computed(() => this.enAtencion && tramitesAnterioresAtencion.has(this.seccion()));
+  readonly seccionMenu = computed(() => this.enTramiteAnterior() ? 'tramites-anteriores' : this.seccion());
   readonly actual = computed(() => this.disponibles().find((s) => s.clave === this.seccion()));
   readonly usaInventario = computed(() => !this.enPortal && this.seccion() === 'inventario');
   readonly puedeAdministrar = computed(() => this.auth.sesion()?.roles.includes('administrador') ?? false);
@@ -602,7 +638,7 @@ export class FlujoComponent {
     this.error.set('');
     this.errorCarga.set(false);
     this.peticionDatos?.unsubscribe();
-    if (this.usaInventario() || ['comprobantes-retiro', 'precios-aridos'].includes(seccion) || seccionesPortal.has(seccion)) {
+    if (this.usaInventario() || seccionesConVistaPropia.has(seccion) || seccionesPortal.has(seccion)) {
       this.peticionDatos = undefined;
       this.datos.set({ columnas: [], filas: [] });
       this.cargando.set(false);

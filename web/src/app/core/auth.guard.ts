@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, RedirectFunction, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from './auth.service';
-import { ModuloPersonal, modulosDisponibles } from './modulos';
+import { ModuloPersonal, modulosDisponibles, seccionesAnterioresAtencion } from './modulos';
 import { secciones } from '../pages/flujo/flujo-menus';
 
 export const moduloGuard: CanMatchFn = (route) => {
@@ -17,7 +17,9 @@ export const gestionAnterior: RedirectFunction = ({ queryParams }) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const clave = typeof queryParams['seccion'] === 'string' ? queryParams['seccion'] : '';
-  const seccion = secciones.find((item) => item.clave === clave);
+  const accesoAnteriorAtencion = seccionesAnterioresAtencion.has(clave);
+  const seccion = secciones.find((item) => item.clave === clave)
+    ?? (accesoAnteriorAtencion ? secciones.find((item) => item.clave === 'seguimiento') : undefined);
   const parametros = seccion ? { seccion: clave } : {};
 
   return auth.comprobar().pipe(map((autenticado) => {
@@ -25,7 +27,9 @@ export const gestionAnterior: RedirectFunction = ({ queryParams }) => {
       const retorno = router.serializeUrl(router.createUrlTree(['/gestion'], { queryParams: parametros }));
       return router.createUrlTree(['/acceso'], { queryParams: { retorno } });
     }
-    if (auth.esCliente()) return router.createUrlTree(['/portal/cuenta'], { queryParams: parametros });
+    if (auth.esCliente()) {
+      return router.createUrlTree(['/portal/cuenta'], { queryParams: accesoAnteriorAtencion ? { seccion: 'mis-compras' } : parametros });
+    }
     if (!seccion) return router.createUrlTree(['/acceso']);
 
     const roles = auth.sesion()?.roles ?? [];
@@ -35,7 +39,10 @@ export const gestionAnterior: RedirectFunction = ({ queryParams }) => {
     const asignados = compatibles.filter((modulo) => roles.includes(modulo.rol));
     const disponibles = asignados.length ? asignados : compatibles;
     const destino = disponibles.find((modulo) => modulo.seccionInicial === clave) ?? disponibles[0];
-    return destino ? router.createUrlTree(['/' + destino.ruta], { queryParams: parametros }) : router.createUrlTree(['/acceso']);
+    const destinoAtencion = destino?.rol === 'atencion_municipal' && accesoAnteriorAtencion;
+    return destino ? router.createUrlTree(['/' + destino.ruta], {
+      queryParams: destinoAtencion ? { seccion: 'seguimiento' } : parametros,
+    }) : router.createUrlTree(['/acceso']);
   }));
 };
 

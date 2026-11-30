@@ -71,7 +71,7 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 | Área | Acceso directo | Pantalla inicial |
 |---|---|---|
 | Clientes | `/portal` | Registro e inicio de sesión del portal |
-| Atención municipal | `/atencion` | Buscar compra y ver el siguiente paso |
+| Atención municipal | `/atencion` | Compras y su siguiente paso |
 | Tesorería | `/tesoreria` | Pagos por verificar |
 | Chancadora | `/chancadora` | Retiros autorizados |
 | MOP | `/mop` | Panel ejecutivo |
@@ -90,9 +90,7 @@ Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, mo
 
 ### Atención en ventanilla
 
-En **Atención municipal → Buscar compra**, pide el folio del comprobante o busca por nombre o correo. El resultado indica si falta confirmar el pago, si el vecino debe ir al MOP, o si puede retirar material en la planta. En el detalle puedes consultar los materiales, las cantidades y el saldo pendiente de retiro.
-
-En **Trámites anteriores** puedes abrir **Solicitudes**, **Cotizaciones** y **Compras y órdenes de pago**. Para preparar una cotización de una solicitud anterior, usa **Preparar cotización** en su fila. La propuesta carga los materiales, las cantidades, los precios vigentes y una fecha de vigencia sugerida de siete días. Puedes ajustar esos datos antes de emitirla e imprimirla desde **Cotizaciones**.
+El vecino elige los materiales, indica cuánto necesita y paga directamente en el portal. En **Atención municipal → Compras**, busca el folio del comprobante, el nombre, el correo o el RUT completo. La pantalla indica si falta confirmar el pago, si el vecino debe ir al MOP o si puede retirar en la planta. El detalle muestra los materiales y cuánto queda por retirar.
 
 ### Registro de clientes
 

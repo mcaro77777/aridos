@@ -6,6 +6,8 @@ export interface ModuloPersonal {
   descripcion: string;
 }
 
+export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes', 'tramites-anteriores']);
+
 export const modulosPersonal: readonly ModuloPersonal[] = [
   {
     ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'seguimiento',

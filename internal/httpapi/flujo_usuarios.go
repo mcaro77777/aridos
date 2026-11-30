@@ -36,7 +36,7 @@ func leerAsignacionUsuario(ctx context.Context, db consultaAsignacionUsuario, id
 		COALESCE((SELECT JSON_ARRAYAGG(rol_codigo) FROM usuarios_roles WHERE usuario_id=u.id), JSON_ARRAY()),
 		COALESCE((SELECT JSON_ARRAYAGG(planta_id) FROM usuarios_plantas WHERE usuario_id=u.id), JSON_ARRAY()),
 		EXISTS(SELECT 1 FROM usuarios_solicitantes WHERE usuario_id=u.id)
-		FROM usuarios u WHERE u.id=?`, id).Scan(&roles, &plantas, &actual.VinculadoCliente)
+		FROM usuarios u WHERE u.id=? AND BINARY u.clave_hash<>?`, id, marcaAdministradorConfigurado).Scan(&roles, &plantas, &actual.VinculadoCliente)
 	if err != nil {
 		return actual, err
 	}
@@ -285,12 +285,16 @@ func bloquearEdicionUsuario(ctx context.Context, tx *sql.Tx, actor, objetivo int
 	}
 	for _, id := range ids {
 		var activo bool
-		err := tx.QueryRowContext(ctx, "SELECT activo FROM usuarios WHERE id=? FOR UPDATE", id).Scan(&activo)
+		var marca string
+		err := tx.QueryRowContext(ctx, "SELECT activo,clave_hash FROM usuarios WHERE id=? FOR UPDATE", id).Scan(&activo, &marca)
 		if id == actor && (errors.Is(err, sql.ErrNoRows) || (err == nil && !activo)) {
 			return errSinPermiso
 		}
 		if err != nil {
 			return err
+		}
+		if id == objetivo && marca == marcaAdministradorConfigurado {
+			return conflicto("El acceso del administrador configurado se administra desde las variables del servicio")
 		}
 	}
 	if actor == 0 {

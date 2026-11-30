@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -30,6 +31,31 @@ const seccionesCliente: Record<string, { titulo: string; ayuda: string; vacio: s
   pagos: { titulo: 'Pagos y comprobantes', ayuda: 'Consulta tus pagos y adjunta un comprobante cuando esté en revisión.', vacio: 'Todavía no tienes pagos registrados', detalle: 'Aquí podrás seguir el estado de tus pagos y revisar sus comprobantes.', icono: 'cheque' },
   viajes: { titulo: 'Retiros y entregas', ayuda: 'Consulta cuándo puedes retirar tus áridos y las entregas que ya se realizaron.', vacio: 'Todavía no tienes retiros ni entregas', detalle: 'Cuando se programe un retiro o se registre una entrega, aparecerá aquí.', icono: 'camion' },
   'historico-cliente': { titulo: 'Compras anteriores', ayuda: 'Consulta el historial de compras vinculado a tu cuenta.', vacio: 'Tu cuenta no tiene compras anteriores vinculadas', detalle: 'Si compraste áridos antes, Atención municipal puede ayudarte a revisar ese historial.', icono: 'solicitudes' },
+};
+
+const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
+
+const etiquetasAuditoria: Record<string, Record<string, string>> = {
+  entidad: {
+    chofer: 'Chofer', cliente: 'Cliente', entrega: 'Entrega', flujo: 'Operación', material: 'Material',
+    pago: 'Pago', retiro_qr: 'Retiro con QR', solicitante: 'Solicitante', solicitud: 'Solicitud', usuario: 'Usuario', vehiculo: 'Vehículo',
+  },
+  origen: { usuario: 'Cuenta de usuario', sistema: 'Sistema', flow: 'Flow' },
+  accion: {
+    aceptar: 'Aceptar cotización', actualizar_perfiles: 'Actualizar perfiles', anular: 'Anular registro',
+    autorizar: 'Autorizar retiro', cambiar_clave: 'Cambiar contraseña', cliente: 'Registrar cliente',
+    confirmar: 'Confirmar pago', 'confirmar-pago': 'Confirmar abono bancario', 'conciliar-flow': 'Conciliar liquidación Flow',
+    coordinar: 'Programar viaje', cotizar: 'Emitir cotización', cuenta: 'Registrar cuenta recaudadora',
+    despachar: 'Registrar carga efectiva', emitir_comprobante: 'Emitir comprobante de retiro',
+    entregar: 'Registrar entrega con QR', entregar_contingencia: 'Registrar entrega de contingencia',
+    'habilitar-portal': 'Habilitar acceso al portal', 'informar-pago': 'Informar pago bancario', orden: 'Emitir orden de pago',
+    pedido: 'Registrar solicitud', planta: 'Registrar planta', 'precio-actualizado': 'Cambiar precio',
+    'rechazar-pago': 'Rechazar comprobante de pago', rechazar: 'Rechazar cotización',
+    registro_directo: 'Registrar cuenta de cliente', registro_publico: 'Confirmar registro de cliente', rendir: 'Emitir rendición',
+    'revertir-despacho': 'Corregir despacho y reintegrar stock', 'revisar-rendicion': 'Revisar rendición', rol: 'Agregar perfil',
+    'simular-tarjeta': 'Simular pago con tarjeta', stock: 'Registrar movimiento de stock', usuario: 'Crear cuenta de usuario',
+    'vincular-historial': 'Vincular historial de cliente',
+  },
 };
 
 @Component({
@@ -424,7 +450,8 @@ export class FlujoComponent {
   readonly usaInventario = computed(() => !this.enPortal && this.seccion() === 'inventario');
   readonly puedeAdministrar = computed(() => this.auth.sesion()?.roles.includes('administrador') ?? false);
   readonly accionesVisibles = computed(() => (this.actual()?.acciones ?? []).filter((accion) =>
-    this.puede(accion.roles) && !this.accionesClienteFila.includes(accion.clave)));
+    this.puede(accion.roles) && !this.accionesClienteFila.includes(accion.clave)
+    && (!this.modoPruebas() || !operacionesDePagoReal.has(accion.clave))));
   readonly accionCotizar = computed(() => this.accionesVisibles().find((accion) => accion.clave === 'cotizar'));
   readonly pedidoCotizar = signal<number | null>(null);
   readonly datos = signal<Datos>({ columnas: [], filas: [] });
@@ -487,11 +514,10 @@ export class FlujoComponent {
   puede(roles: string[]): boolean {
     if (this.enPortal) return this.auth.tienePerfilCliente() && roles.includes('cliente');
     const propios = this.auth.sesion()?.roles ?? [];
-    const admin = propios.includes('administrador');
-    if (!this.modulo) return admin || roles.some((rol) => propios.includes(rol));
+    if (this.puedeAdministrar()) return roles.length === 0 || roles.some((rol) => rol !== 'cliente');
+    if (!this.modulo) return roles.some((rol) => propios.includes(rol));
     const { rol } = this.modulo;
-    if (roles.length === 0) return admin && (rol === 'administrador' || rol === 'atencion_municipal');
-    return roles.includes(rol) && (admin || propios.includes(rol));
+    return roles.includes(rol) && propios.includes(rol);
   }
 
   esVentanilla(): boolean {
@@ -540,6 +566,9 @@ export class FlujoComponent {
     }
     if (clave === 'disponibilidad') {
       return { titulo: 'Aún no hay stock registrado', detalle: 'La disponibilidad aparecerá aquí cuando la planta registre su stock.', icono: 'solicitudes' };
+    }
+    if (clave === 'auditoria') {
+      return { titulo: 'Aún no hay cambios registrados', detalle: 'Las operaciones registradas aparecerán aquí con su responsable y la fecha.', icono: 'solicitudes' };
     }
     const presentacion = this.enPortal ? seccionesCliente[clave] : undefined;
     return presentacion
@@ -634,7 +663,7 @@ export class FlujoComponent {
   }
 
   conPeriodo(clave: string): boolean {
-    return ['panel','pedidos','cotizaciones','ordenes','pagos','viajes','abonos','rendiciones'].includes(clave);
+    return ['panel','pedidos','cotizaciones','ordenes','pagos','viajes','abonos','rendiciones','auditoria'].includes(clave);
   }
 
   enlaceCsv(): string {
@@ -1000,6 +1029,7 @@ export class FlujoComponent {
       total_comprado: 'Comprado (m³)', total_entregado: 'Entregado (m³)', total_pendiente: 'Pendiente (m³)',
       disponible_m3: 'Disponible (m³)',
       simulado: 'Simulado', tarjeta_simulada: 'Tarjeta simulada',
+      ocurrido_en: 'Fecha y hora', accion: 'Acción',
     };
     if (nombres[codigo]) return nombres[codigo];
     return codigo.replaceAll('_', ' ').replace(/m3$/,'m³').replace(/clp$/,'($)').replace(/^./, (c) => c.toUpperCase());
@@ -1007,6 +1037,13 @@ export class FlujoComponent {
 
   mostrar(valor: Valor, campo: string): string {
     if (valor == null || valor === '') return '—';
+    if (this.seccion() === 'auditoria') {
+      if (campo === 'ocurrido_en' && typeof valor === 'string') {
+        const fecha = new Date(valor);
+        return Number.isNaN(fecha.getTime()) ? valor : formatDate(fecha, 'dd/MM/yyyy HH:mm:ss', 'es-CL');
+      }
+      if (etiquetasAuditoria[campo]) return etiquetasAuditoria[campo][String(valor)] ?? this.etiqueta(String(valor).replaceAll('-', '_'));
+    }
     if (campo.endsWith('_clp')) return new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(Number(valor));
     if (campo.endsWith('_m3') || ['total_comprado', 'total_entregado', 'total_pendiente'].includes(campo)) {
       return new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 }).format(Number(valor));

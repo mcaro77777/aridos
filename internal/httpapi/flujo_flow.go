@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,7 +92,7 @@ func (s *Servidor) iniciarFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := perfilActual(r)
-	if !p.permite("cliente") || p.ID == 0 {
+	if !slices.Contains(p.Roles, "cliente") || p.ID == 0 {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
@@ -106,7 +107,7 @@ func (s *Servidor) iniciarFlow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	enlace, err := s.crearCheckoutFlow(ctx, tx, p, id)
+	enlace, err := s.crearCheckoutFlow(ctx, tx, perfil{ID: p.ID, Roles: []string{"cliente"}}, id)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -180,8 +181,11 @@ func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, 
 	query.Set("token", data.Token)
 	u.RawQuery = query.Encode()
 	enlace := u.String()
-	_, err = tx.ExecContext(ctx, "INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,monto_clp,folio_cobro,orden_flow,creado_por,observaciones) VALUES(?,?,'flow',?,?,?,?,?)", id, o.cuenta, saldo, referencia, strconv.FormatInt(data.FlowOrder, 10), p.ID, enlace)
-	return enlace, err
+	pagoID, err := insertarID(ctx, tx, "INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,monto_clp,folio_cobro,orden_flow,creado_por,observaciones) VALUES(?,?,'flow',?,?,?,?,?)", id, o.cuenta, saldo, referencia, strconv.FormatInt(data.FlowOrder, 10), p.ID, enlace)
+	if err != nil {
+		return "", err
+	}
+	return enlace, auditarAccionFlujo(ctx, tx, p.ID, pagoID, "pago", "iniciar-flow", nil)
 }
 
 func (s *Servidor) confirmarFlow(w http.ResponseWriter, r *http.Request) {

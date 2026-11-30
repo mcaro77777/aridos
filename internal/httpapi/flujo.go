@@ -122,9 +122,8 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 	if !leerJSON(w, r, &entrada) {
 		return
 	}
-	actor := p
-	if actor.ID == 0 && nombreAccion != "usuario" && nombreAccion != "planta" {
-		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual para realizar esta operación."))
+	if p.ID <= 0 {
+		s.errorFlujo(w, errSinPermiso)
 		return
 	}
 	ctx := r.Context()
@@ -134,13 +133,13 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	resultado, err := accion.ejecutar(ctx, tx, actor, entrada)
-	if err == nil && (actor.ID != 0 || nombreAccion == "planta") {
+	resultado, err := accion.ejecutar(ctx, tx, p, entrada)
+	if err == nil {
 		id := entrada.ID
 		if nuevo, ok := resultado.(int64); ok && nuevo > 0 {
 			id = nuevo
 		}
-		err = auditarAccionFlujo(ctx, tx, actor.ID, id, "flujo", nombreAccion, nil)
+		err = auditarAccionFlujo(ctx, tx, p.ID, id, "flujo", nombreAccion, nil)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -216,9 +215,6 @@ func crearUsuarioFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo
 	e.Correo = strings.ToLower(strings.TrimSpace(e.Correo))
 	if !correoValido(e.Correo) || !largoClaveValido(e.Clave) || validarLargo("Nombre", e.Nombre, 1, 255) != nil {
 		return nil, conflicto("Indica un nombre, correo válido y contraseña de al menos 12 caracteres")
-	}
-	if p.ID == 0 && e.Rol != "administrador" {
-		return nil, conflicto("La cuenta inicial debe tener perfil administrador")
 	}
 	hash, err := hashClave(e.Clave)
 	if err != nil {

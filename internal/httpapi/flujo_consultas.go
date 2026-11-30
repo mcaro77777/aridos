@@ -51,7 +51,10 @@ var consultasFlujo = map[string]consultaFlujo{
 			FROM usuarios_roles ur JOIN roles r ON r.codigo=ur.rol_codigo WHERE ur.usuario_id=u.id),'') AS perfiles,
 		COALESCE((SELECT GROUP_CONCAT(p.nombre ORDER BY p.nombre SEPARATOR ' | ')
 			FROM usuarios_plantas up JOIN plantas p ON p.id=up.planta_id WHERE up.usuario_id=u.id),'') AS plantas,
-		u.activo FROM usuarios u`, "", "", ""},
+		u.activo FROM usuarios u WHERE BINARY u.clave_hash<>'` + marcaAdministradorConfigurado + `'`, "", "", ""},
+	"auditoria": {nil, `SELECT a.ocurrido_en,COALESCE(u.nombre,IF(a.origen='flow','Flow','Sistema')) AS responsable,
+		a.entidad,NULLIF(a.entidad_id,0) AS referencia,a.accion,a.origen
+		FROM auditoria_aridos a LEFT JOIN usuarios u ON u.id=a.usuario_id`, "", "", "a.ocurrido_en"},
 	"roles": {nil, "SELECT codigo,nombre FROM roles", "", "", ""},
 	"clientes": {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, `SELECT s.id,s.nombre,s.tipo,s.activo,` + accesoPortalSolicitanteSQL + ` AS acceso_portal
 		FROM solicitantes s WHERE (s.activo=1 OR ?=1)`, "s.id", "", ""},

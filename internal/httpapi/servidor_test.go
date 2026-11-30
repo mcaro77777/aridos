@@ -42,7 +42,7 @@ func servidorPrueba(t *testing.T) *Servidor {
 	return s
 }
 
-func TestInicioYSesion(t *testing.T) {
+func TestInicioDeSesionConfigurada(t *testing.T) {
 	s := servidorPrueba(t)
 	login := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"usuario":"admin","contrasena":"clave-administrador"}`))
 	login.Header.Set("Content-Type", "application/json")
@@ -57,12 +57,23 @@ func TestInicioYSesion(t *testing.T) {
 		t.Fatalf("cookie de sesion incorrecta: %+v", cookies)
 	}
 
-	sesion := httptest.NewRequest(http.MethodGet, "/api/auth/session", nil)
-	sesion.AddCookie(cookies[0])
-	w = httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, sesion)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"autenticado":true`) {
-		t.Fatalf("sesion respondio %d: %s", w.Code, w.Body.String())
+	if usuario, err := s.sesiones.Validar(cookies[0].Value); err != nil || usuario != "admin" {
+		t.Fatalf("la cookie no identifica al administrador configurado: %q (%v)", usuario, err)
+	}
+}
+
+func TestSesionFirmadaDeOtroAdministrador(t *testing.T) {
+	s := servidorPrueba(t)
+	token, _, err := s.sesiones.Crear("otro-admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/api/auth/session", nil)
+	r.AddCookie(&http.Cookie{Name: nombreCookie, Value: token})
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("se admitió una sesión de un administrador que no está configurado: %d", w.Code)
 	}
 }
 

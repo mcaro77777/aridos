@@ -89,13 +89,12 @@ export class AppShellComponent {
     return (this.auth.sesion()?.roles ?? []).map((rol) => etiquetas[rol] ?? rol).join(', ');
   });
   readonly historico = computed(() => {
+    if (this.enPortal) return false;
     const roles = this.auth.sesion()?.roles ?? [];
     const rolModulo = this.modulo?.rol;
-    return !this.enPortal && (!rolModulo || rolModulo === 'mop' || rolModulo === 'administrador')
-      && (roles.includes('administrador') || roles.includes('mop'));
+    return roles.includes('administrador') || ((!rolModulo || rolModulo === 'mop') && roles.includes('mop'));
   });
-  readonly catalogos = computed(() => !this.enPortal && (!this.modulo || this.modulo.rol === 'administrador')
-    && this.auth.sesion()?.roles.includes('administrador') === true);
+  readonly catalogos = computed(() => !this.enPortal && this.auth.sesion()?.roles.includes('administrador') === true);
 
   constructor() {
     const vistaMovil = window.matchMedia('(max-width: 900px)');

@@ -79,8 +79,8 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 
 El personal también puede entrar por `/acceso`. Una cuenta con un perfil de personal va a su módulo. Con varios perfiles, puede elegir desde esa entrada. Administración puede acceder a los módulos del personal.
 
-1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. En **Usuarios y roles**, crea una cuenta de perfil **Administrador** o usa **Editar perfiles** en la cuenta que ya tiene ese correo. Puedes agregar o quitar perfiles desde la misma fila y usar **Cambiar contraseña** para las cuentas registradas.
-2. Entra con esa cuenta individual. Registra las plantas y las cuentas recaudadoras autorizadas. Crea las cuentas del personal en **Usuarios y roles** y asigna a cada operador su planta. En **Clientes**, busca la ficha para crearla, editarla o habilitar el acceso al portal. Atención municipal también puede registrar una ficha desde **Nueva solicitud** para atender en ventanilla.
+1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. Puede operar en todos los módulos del personal. **Historial de cambios** permite consultar la cuenta que hizo cada modificación y cuándo la registró.
+2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Clientes**, busca la ficha para crearla, editarla o habilitar el acceso al portal. Atención municipal también puede registrar una ficha desde **Nueva solicitud** para atender en ventanilla.
 3. El operador ingresa el stock inicial y los movimientos por planta y material. Atención municipal emite las cotizaciones y las órdenes. Tesorería coteja el pago con la cartola antes de autorizar el retiro. El despacho se hace desde **Viajes y despachos**. En la autorización se registra la referencia CIM o de centro de costo para enlazar con el historial.
 4. El MOP puede revisar las rendiciones, comparar períodos de igual duración y exportar los registros. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
 
@@ -126,7 +126,7 @@ Copia `.env.example` como `.env` y reemplaza todos los valores que comienzan con
 | Variable | Obligatoria | Descripción |
 |---|---:|---|
 | `DATABASE_DSN` | Sí | Conexión MySQL en formato del controlador Go: `usuario:clave@tcp(host:3306)/gestion_aridos?charset=utf8mb4&parseTime=true&loc=UTC`. |
-| `APP_ADMIN_USER` | Sí | Nombre de acceso del administrador. La aplicación lo valida desde el entorno; no lo guarda en MySQL. |
+| `APP_ADMIN_USER` | Sí | Nombre de acceso del administrador. Se valida desde el entorno y se usa para identificar sus operaciones en la auditoría de MySQL. |
 | `APP_ADMIN_PASSWORD` | Sí | Clave larga y única del administrador, validada desde el entorno. |
 | `APP_AUTH_SECRET` | Sí | Secreto aleatorio para proteger la autenticación; usa como mínimo 32 bytes. |
 | `APP_ENV` | No | `development` en local o `production` en Easypanel. En producción habilita las protecciones de cookie correspondientes. |

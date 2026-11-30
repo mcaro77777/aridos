@@ -118,4 +118,5 @@ export const secciones: Seccion[] = [
       ['referencia', 'Número de cuenta', 'text', true], ['monto', 'Habilitar Flow en esta cuenta', 'boolean'],
     ] },
   ] },
+  { clave: 'auditoria', titulo: 'Historial de cambios', ayuda: 'Consulta quién registró cada cambio y cuándo se hizo.', roles: [], acciones: [] },
 ];

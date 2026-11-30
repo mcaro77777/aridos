@@ -93,6 +93,9 @@ func (s *Servidor) adjuntarComprobante(w http.ResponseWriter, r *http.Request) {
 		doc, err = insertarID(ctx, tx, "INSERT INTO documentos_aridos(pago_id,tipo,clave_archivo,nombre_archivo,tipo_mime,visible_cliente,creado_por) VALUES(?,'comprobante',?,?,?,1,?)", id, key, "comprobante"+extension, tipo, p.ID)
 	}
 	if err == nil {
+		err = auditarAccionFlujo(ctx, tx, p.ID, doc, "documento", "adjuntar-comprobante", nil)
+	}
+	if err == nil {
 		err = tx.Commit()
 	}
 	if err != nil {

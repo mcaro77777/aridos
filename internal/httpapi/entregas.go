@@ -168,6 +168,9 @@ func (s *Servidor) registrarEntrega(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil {
+		err = auditarAccionFlujo(r.Context(), tx, perfilActual(r).ID, entregaID, "entrega", "registrar", nil)
+	}
+	if err == nil {
 		err = tx.Commit()
 	}
 	if err != nil {
@@ -270,6 +273,9 @@ func (s *Servidor) anularEntrega(w http.ResponseWriter, r *http.Request) {
 				SET estado = 'anulada',
 				    observaciones = CONCAT_WS(CHAR(10), NULLIF(TRIM(observaciones), ''), CONCAT('[ANULACION] ', ?))
 				WHERE id = ?`, entrada.Motivo, entregaID)
+			if err == nil {
+				err = auditarAccionFlujo(r.Context(), tx, perfilActual(r).ID, entregaID, "entrega", "anular", nil)
+			}
 		}
 	}
 	if err == nil {

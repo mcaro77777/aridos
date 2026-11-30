@@ -93,6 +93,12 @@ func TestFlujoAridosMySQL(t *testing.T) {
 
 	const clave = "Clave exclusiva QA!"
 	bootstrap := iniciar("admin-qa", "clave-local-qa")
+	llamada("GET", "/api/auth/session", "", bootstrap, 200)
+	var idAdministradorConfigurado int64
+	if err := db.QueryRow("SELECT id FROM usuarios WHERE correo=? AND nombre='admin-qa'", identificadorAdministradorConfigurado("admin-qa")).Scan(&idAdministradorConfigurado); err != nil || idAdministradorConfigurado <= 0 {
+		t.Fatalf("El administrador configurado no tiene identidad de auditoría: %d (%v)", idAdministradorConfigurado, err)
+	}
+	llamada("GET", fmt.Sprintf("/api/flujo/usuarios/%d/perfiles", idAdministradorConfigurado), "", bootstrap, 404)
 	accion(bootstrap, "usuario", fmt.Sprintf("{\"nombre\":\"Admin QA\",\"correo\":\"admin@example.test\",\"clave\":%q,\"rol\":\"administrador\"}", clave))
 	admin := iniciar("admin@example.test", clave)
 	planta := accion(admin, "planta", "{\"nombre\":\"Planta QA\",\"codigo\":\"QA\"}")
@@ -426,7 +432,7 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	}
 	var altaAuditada bool
 	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM auditoria_aridos
-		WHERE entidad='flujo' AND entidad_id=? AND accion='planta' AND origen='sistema' AND usuario_id IS NULL)`, segundaPlanta).Scan(&altaAuditada); err != nil || !altaAuditada {
+		WHERE entidad='flujo' AND entidad_id=? AND accion='planta' AND origen='usuario' AND usuario_id=?)`, segundaPlanta, idAdministradorConfigurado).Scan(&altaAuditada); err != nil || !altaAuditada {
 		t.Fatalf("El alta de planta desde el administrador configurado debe quedar auditada: %t (%v)", altaAuditada, err)
 	}
 	plantaInactiva := semilla("INSERT INTO plantas(codigo,nombre,activa) VALUES('QA3','Planta inactiva QA',0)")
@@ -537,8 +543,8 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	if err := db.QueryRow("SELECT detalle,usuario_id,origen FROM auditoria_aridos WHERE entidad='usuario' AND entidad_id=? AND accion='cambiar_clave'", idCuenta("planta@example.test")).Scan(&detalleClave, &actorClave, &origenClave); err != nil {
 		t.Fatalf("El cambio de contraseña no quedó auditado: %v", err)
 	}
-	if detalleClave.Valid || actorClave.Valid || origenClave != "sistema" {
-		t.Fatal("El cambio del administrador configurado debe quedar auditado como sistema, sin datos de contraseña")
+	if detalleClave.Valid || !actorClave.Valid || actorClave.Int64 != idAdministradorConfigurado || origenClave != "usuario" {
+		t.Fatal("El cambio debe identificar al administrador configurado y excluir los datos de la contraseña")
 	}
 
 	operadorConCliente := fmt.Sprintf(`{"perfiles":["cliente","operador_chancadora","mop"],"plantas":[%d,%d]}`, planta, segundaPlanta)
@@ -623,14 +629,21 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	rutaPrecio := fmt.Sprintf("/api/flujo/precios-aridos/%d", material)
 	cambioPrecio := fmt.Sprintf(`{"precio":%d,"precioAnterior":%d,"motivo":"Tarifa anual QA"}`, precioVigente+1500, precioVigente)
 	llamada("PUT", rutaPrecio, cambioPrecio, cliente, 403)
-	llamada("PUT", rutaPrecio, cambioPrecio, mop, 200)
+	llamada("PUT", rutaPrecio, cambioPrecio, bootstrap, 200)
 	llamada("PUT", rutaPrecio, cambioPrecio, mop, 409)
 	var historia struct{ Filas []cambioPrecioArido }
 	respuestaPrecio := llamada("GET", rutaPrecio+"/historial", "", mop, 200)
 	if err := json.Unmarshal(respuestaPrecio.Body.Bytes(), &historia); err != nil || len(historia.Filas) != 1 ||
 		historia.Filas[0].Anterior == nil || *historia.Filas[0].Anterior != precioVigente ||
 		historia.Filas[0].Nuevo == nil || *historia.Filas[0].Nuevo != precioVigente+1500 || historia.Filas[0].Motivo != "Tarifa anual QA" ||
-		historia.Filas[0].RegistradoPor == "" || historia.Filas[0].RegistradoEn.IsZero() {
+		historia.Filas[0].RegistradoPor != "admin-qa" || historia.Filas[0].RegistradoEn.IsZero() {
 		t.Fatalf("La tarifa no quedó trazable: %s (%v)", respuestaPrecio.Body.String(), err)
+	}
+	llamada("GET", "/api/flujo/auditoria", "", mop, 403)
+	auditoria := llamada("GET", "/api/flujo/auditoria", "", bootstrap, 200)
+	if !strings.Contains(auditoria.Body.String(), `"responsable":"admin-qa"`) ||
+		!strings.Contains(auditoria.Body.String(), `"accion":"precio-actualizado"`) ||
+		strings.Contains(auditoria.Body.String(), "clave_hash") || strings.Contains(auditoria.Body.String(), "Tarifa anual QA") {
+		t.Fatalf("Error en la vista de auditoría: %s", auditoria.Body.String())
 	}
 }

@@ -453,6 +453,9 @@ func (s *Servidor) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 			err = insertarLineasSolicitud(r.Context(), tx, id, e.Materiales)
 		}
 		if err == nil {
+			err = auditarAccionFlujo(r.Context(), tx, perfilActual(r).ID, id, "solicitud", "crear", nil)
+		}
+		if err == nil {
 			err = tx.Commit()
 		}
 		if err == nil {
@@ -547,6 +550,9 @@ func (s *Servidor) editarSolicitud(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			err = insertarLineasSolicitud(r.Context(), tx, id, actual.Materiales)
 		}
+	}
+	if err == nil {
+		err = auditarAccionFlujo(r.Context(), tx, perfilActual(r).ID, id, "solicitud", "editar", nil)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -710,6 +716,9 @@ func (s *Servidor) anularSolicitud(w http.ResponseWriter, r *http.Request) {
 			SET estado = 'anulada',
 			    observaciones = CONCAT_WS(CHAR(10), NULLIF(TRIM(observaciones), ''), CONCAT('[ANULACION] ', ?))
 			WHERE id = ?`, entrada.Motivo, id)
+		if err == nil {
+			err = auditarAccionFlujo(r.Context(), tx, perfilActual(r).ID, id, "solicitud", "anular", nil)
+		}
 	}
 	if err == nil {
 		err = tx.Commit()

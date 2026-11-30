@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"strings"
@@ -64,6 +65,36 @@ func punteroTexto(v sql.NullString) *string {
 	}
 	s := v.String
 	return &s
+}
+
+func (s *Servidor) crearRegistroCatalogo(ctx context.Context, actor int64, entidad, consulta string, argumentos ...any) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	id, err := insertarID(ctx, tx, consulta, argumentos...)
+	if err != nil {
+		return 0, err
+	}
+	if err := auditarAccionFlujo(ctx, tx, actor, id, entidad, "crear", nil); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+func guardarEdicionCatalogo(ctx context.Context, tx *sql.Tx, actor, id int64, entidad string, anteriorActivo, activo bool) error {
+	accion := "editar"
+	if anteriorActivo != activo {
+		accion = "desactivar"
+		if activo {
+			accion = "activar"
+		}
+	}
+	if err := auditarAccionFlujo(ctx, tx, actor, id, entidad, accion, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Solicitantes.
@@ -137,12 +168,12 @@ func (s *Servidor) crearSolicitante(w http.ResponseWriter, r *http.Request) {
 	if e.Activo != nil {
 		activo = *e.Activo
 	}
-	resultado, err := s.db.ExecContext(r.Context(), `INSERT INTO solicitantes (nombre, tipo, activo) VALUES (?, ?, ?)`, e.Nombre, e.Tipo, activo)
+	id, err := s.crearRegistroCatalogo(r.Context(), perfilActual(r).ID, "solicitante",
+		`INSERT INTO solicitantes (nombre, tipo, activo) VALUES (?, ?, ?)`, e.Nombre, e.Tipo, activo)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
 	}
-	id, _ := resultado.LastInsertId()
 	x, err := s.buscarSolicitante(r, id)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
@@ -156,15 +187,23 @@ func (s *Servidor) editarSolicitante(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actual, err := s.buscarSolicitante(r, id)
-	if err != nil {
-		errorBaseDatos(w, s.logger, err)
-		return
-	}
 	var e cambiosSolicitante
 	if !leerJSON(w, r, &e) {
 		return
 	}
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	defer tx.Rollback()
+	actual, err := escanearSolicitante(tx.QueryRowContext(ctx, consultaSolicitantePorID+" FOR UPDATE", id))
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	anteriorActivo := actual.Activo
 	if e.Nombre != nil {
 		actual.Nombre = recortar(*e.Nombre)
 	}
@@ -178,7 +217,10 @@ func (s *Servidor) editarSolicitante(w http.ResponseWriter, r *http.Request) {
 		escribirValidacion(w, err)
 		return
 	}
-	_, err = s.db.ExecContext(r.Context(), `UPDATE solicitantes SET nombre = ?, tipo = ?, activo = ? WHERE id = ?`, actual.Nombre, actual.Tipo, actual.Activo, id)
+	_, err = tx.ExecContext(ctx, `UPDATE solicitantes SET nombre = ?, tipo = ?, activo = ? WHERE id = ?`, actual.Nombre, actual.Tipo, actual.Activo, id)
+	if err == nil {
+		err = guardarEdicionCatalogo(ctx, tx, perfilActual(r).ID, id, "solicitante", anteriorActivo, actual.Activo)
+	}
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
@@ -191,10 +233,15 @@ func (s *Servidor) editarSolicitante(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, actual)
 }
 
+const consultaSolicitantePorID = `SELECT id, nombre, tipo, activo, creado_en, actualizado_en FROM solicitantes WHERE id = ?`
+
 func (s *Servidor) buscarSolicitante(r *http.Request, id int64) (Solicitante, error) {
+	return escanearSolicitante(s.db.QueryRowContext(r.Context(), consultaSolicitantePorID, id))
+}
+
+func escanearSolicitante(row *sql.Row) (Solicitante, error) {
 	var x Solicitante
-	err := s.db.QueryRowContext(r.Context(), `SELECT id, nombre, tipo, activo, creado_en, actualizado_en FROM solicitantes WHERE id = ?`, id).
-		Scan(&x.ID, &x.Nombre, &x.Tipo, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
+	err := row.Scan(&x.ID, &x.Nombre, &x.Tipo, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
 	return x, err
 }
 
@@ -295,6 +342,9 @@ func (s *Servidor) crearMaterial(w http.ResponseWriter, r *http.Request) {
 		err = registrarCambioPrecio(ctx, tx, actor.ID, id, nil, x.PrecioUnitarioActualCLP, "Precio inicial al crear material en Catálogos")
 	}
 	if err == nil {
+		err = auditarAccionFlujo(ctx, tx, actor.ID, id, "material", "crear", nil)
+	}
+	if err == nil {
 		err = tx.Commit()
 	}
 	if err != nil {
@@ -331,6 +381,7 @@ func (s *Servidor) editarMaterial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	precioAnterior := x.PrecioUnitarioActualCLP
+	anteriorActivo := x.Activo
 	if e.Codigo != nil {
 		x.Codigo = recortar(*e.Codigo)
 	}
@@ -361,7 +412,7 @@ func (s *Servidor) editarMaterial(w http.ResponseWriter, r *http.Request) {
 		err = registrarCambioPrecio(ctx, tx, actor.ID, id, precioAnterior, x.PrecioUnitarioActualCLP, "Cambio desde Catálogos")
 	}
 	if err == nil {
-		err = tx.Commit()
+		err = guardarEdicionCatalogo(ctx, tx, actor.ID, id, "material", anteriorActivo, x.Activo)
 	}
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
@@ -443,12 +494,12 @@ func (s *Servidor) crearChofer(w http.ResponseWriter, r *http.Request) {
 	if e.Activo != nil {
 		activo = *e.Activo
 	}
-	resultado, err := s.db.ExecContext(r.Context(), `INSERT INTO choferes (nombre, activo) VALUES (?, ?)`, nombre, activo)
+	id, err := s.crearRegistroCatalogo(r.Context(), perfilActual(r).ID, "chofer",
+		`INSERT INTO choferes (nombre, activo) VALUES (?, ?)`, nombre, activo)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
 	}
-	id, _ := resultado.LastInsertId()
 	x, err := s.buscarChofer(r, id)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
@@ -462,15 +513,23 @@ func (s *Servidor) editarChofer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	x, err := s.buscarChofer(r, id)
-	if err != nil {
-		errorBaseDatos(w, s.logger, err)
-		return
-	}
 	var e cambiosChofer
 	if !leerJSON(w, r, &e) {
 		return
 	}
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	defer tx.Rollback()
+	x, err := escanearChofer(tx.QueryRowContext(ctx, consultaChoferPorID+" FOR UPDATE", id))
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	anteriorActivo := x.Activo
 	if e.Nombre != nil {
 		x.Nombre = recortar(*e.Nombre)
 	}
@@ -481,7 +540,10 @@ func (s *Servidor) editarChofer(w http.ResponseWriter, r *http.Request) {
 		escribirValidacion(w, err)
 		return
 	}
-	_, err = s.db.ExecContext(r.Context(), `UPDATE choferes SET nombre = ?, activo = ? WHERE id = ?`, x.Nombre, x.Activo, id)
+	_, err = tx.ExecContext(ctx, `UPDATE choferes SET nombre = ?, activo = ? WHERE id = ?`, x.Nombre, x.Activo, id)
+	if err == nil {
+		err = guardarEdicionCatalogo(ctx, tx, perfilActual(r).ID, id, "chofer", anteriorActivo, x.Activo)
+	}
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
@@ -494,10 +556,15 @@ func (s *Servidor) editarChofer(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, x)
 }
 
+const consultaChoferPorID = `SELECT id, nombre, activo, creado_en, actualizado_en FROM choferes WHERE id = ?`
+
 func (s *Servidor) buscarChofer(r *http.Request, id int64) (Chofer, error) {
+	return escanearChofer(s.db.QueryRowContext(r.Context(), consultaChoferPorID, id))
+}
+
+func escanearChofer(row *sql.Row) (Chofer, error) {
 	var x Chofer
-	err := s.db.QueryRowContext(r.Context(), `SELECT id, nombre, activo, creado_en, actualizado_en FROM choferes WHERE id = ?`, id).
-		Scan(&x.ID, &x.Nombre, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
+	err := row.Scan(&x.ID, &x.Nombre, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
 	return x, err
 }
 
@@ -568,12 +635,12 @@ func (s *Servidor) crearVehiculo(w http.ResponseWriter, r *http.Request) {
 		escribirValidacion(w, err)
 		return
 	}
-	resultado, err := s.db.ExecContext(r.Context(), `INSERT INTO vehiculos (patente, descripcion, activo) VALUES (?, ?, ?)`, x.Patente, textoOpcional(x.Descripcion, 255), x.Activo)
+	id, err := s.crearRegistroCatalogo(r.Context(), perfilActual(r).ID, "vehiculo",
+		`INSERT INTO vehiculos (patente, descripcion, activo) VALUES (?, ?, ?)`, x.Patente, textoOpcional(x.Descripcion, 255), x.Activo)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
 	}
-	id, _ := resultado.LastInsertId()
 	x, err = s.buscarVehiculo(r, id)
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
@@ -587,15 +654,23 @@ func (s *Servidor) editarVehiculo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	x, err := s.buscarVehiculo(r, id)
-	if err != nil {
-		errorBaseDatos(w, s.logger, err)
-		return
-	}
 	var e cambiosVehiculo
 	if !leerJSON(w, r, &e) {
 		return
 	}
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	defer tx.Rollback()
+	x, err := escanearVehiculo(tx.QueryRowContext(ctx, consultaVehiculoPorID+" FOR UPDATE", id))
+	if err != nil {
+		errorBaseDatos(w, s.logger, err)
+		return
+	}
+	anteriorActivo := x.Activo
 	if e.Patente != nil {
 		x.Patente = recortar(*e.Patente)
 	}
@@ -609,7 +684,10 @@ func (s *Servidor) editarVehiculo(w http.ResponseWriter, r *http.Request) {
 		escribirValidacion(w, err)
 		return
 	}
-	_, err = s.db.ExecContext(r.Context(), `UPDATE vehiculos SET patente = ?, descripcion = ?, activo = ? WHERE id = ?`, x.Patente, textoOpcional(x.Descripcion, 255), x.Activo, id)
+	_, err = tx.ExecContext(ctx, `UPDATE vehiculos SET patente = ?, descripcion = ?, activo = ? WHERE id = ?`, x.Patente, textoOpcional(x.Descripcion, 255), x.Activo, id)
+	if err == nil {
+		err = guardarEdicionCatalogo(ctx, tx, perfilActual(r).ID, id, "vehiculo", anteriorActivo, x.Activo)
+	}
 	if err != nil {
 		errorBaseDatos(w, s.logger, err)
 		return
@@ -622,11 +700,16 @@ func (s *Servidor) editarVehiculo(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, x)
 }
 
+const consultaVehiculoPorID = `SELECT id, patente, patente_normalizada, descripcion, activo, creado_en, actualizado_en FROM vehiculos WHERE id = ?`
+
 func (s *Servidor) buscarVehiculo(r *http.Request, id int64) (Vehiculo, error) {
+	return escanearVehiculo(s.db.QueryRowContext(r.Context(), consultaVehiculoPorID, id))
+}
+
+func escanearVehiculo(row *sql.Row) (Vehiculo, error) {
 	var x Vehiculo
 	var descripcion sql.NullString
-	err := s.db.QueryRowContext(r.Context(), `SELECT id, patente, patente_normalizada, descripcion, activo, creado_en, actualizado_en FROM vehiculos WHERE id = ?`, id).
-		Scan(&x.ID, &x.Patente, &x.PatenteNormalizada, &descripcion, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
+	err := row.Scan(&x.ID, &x.Patente, &x.PatenteNormalizada, &descripcion, &x.Activo, &x.CreadoEn, &x.ActualizadoEn)
 	x.Descripcion = punteroTexto(descripcion)
 	return x, err
 }

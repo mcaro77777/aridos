@@ -86,12 +86,18 @@ func (s *Servidor) autenticar(siguiente http.Handler) http.Handler {
 			return
 		}
 		usuario, err := s.sesiones.Validar(cookie.Value)
-		if err != nil {
+		if err != nil || !seguridad.CredencialesIguales(usuario, s.usuarioAdministrador) {
 			escribirError(w, http.StatusUnauthorized, "sesion_invalida", "La sesion no es valida o vencio", nil)
 			return
 		}
+		p, err := s.perfilAdministradorConfigurado(r.Context())
+		if err != nil {
+			s.logger.Error("no se encontró la identidad del administrador", "error", err)
+			escribirError(w, http.StatusServiceUnavailable, "identidad_no_disponible", "No fue posible registrar la identidad del administrador. Intenta nuevamente.", nil)
+			return
+		}
 		ctx := context.WithValue(r.Context(), claveUsuario, usuario)
-		ctx = context.WithValue(ctx, clavePerfil, perfil{Roles: []string{"administrador"}})
+		ctx = context.WithValue(ctx, clavePerfil, p)
 		siguiente.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

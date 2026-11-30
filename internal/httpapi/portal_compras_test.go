@@ -25,7 +25,7 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := t.Context()
-	s := &Servidor{db: db}
+	s := &Servidor{db: db, origenPermitido: "https://aridos.example.test"}
 	folio, err := folioFlujo("PORTAL")
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 		t.Fatal("El portal recuperó un RUT de una compra pendiente")
 	}
 	// Un pago real ya confirmado por el proveedor, representado por una fila del fixture.
-	semilla(`INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,monto_clp,folio_cobro,orden_flow,
+	pago := semilla(`INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,monto_clp,folio_cobro,orden_flow,
 		estado,pagado_en,confirmado_en,creado_por) VALUES(?,?,'flow',28000,?,?,'confirmado',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?)`,
 		orden, cuenta, folio+"-P", folio+"-FLOW", comprador)
 	tx, err := db.BeginTx(ctx, nil)
@@ -181,6 +181,57 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 			detalle.Materiales[0].PendienteM3 != 3 || strings.Contains(respuesta.Body.String(), token) || strings.Contains(respuesta.Body.String(), "11111111-1") ||
 			strings.Contains(respuesta.Body.String(), "@example.test") || respuesta.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("Detalle municipal inválido: %s (%v)", respuesta.Body.String(), err)
+		}
+	})
+
+	t.Run("tesorería busca pagos y descarga el PDF vigente", func(t *testing.T) {
+		const ruta = "/api/flujo/pagos?ambito=tesoreria"
+		pendiente := semilla(`INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,estado,monto_clp,creado_por,creado_en,observaciones)
+			VALUES(?,?,'banco','en_revision',28000,?,'2084-01-23 12:00:00',?)`, orden, cuenta, comprador, folio+"-BANCO-%")
+		listar := func(w http.ResponseWriter, r *http.Request) {
+			r.SetPathValue("recurso", "pagos")
+			s.listarFlujo(w, r)
+		}
+		if w := consultaAtencion(ruta, "", "cliente", listar); w.Code != http.StatusForbidden {
+			t.Fatalf("El ámbito de Tesorería devolvió %d al cliente", w.Code)
+		}
+		for _, caso := range []struct {
+			filtros string
+			pago    int64
+			pdf     bool
+		}{
+			{"&buscar=" + folio + "&estado=confirmado&tipo=real", pago, true},
+			{"&buscar=" + folio + "&tipo=simulado", 0, false},
+			{"&buscar=" + url.QueryEscape(folio+"-BANCO-%") + "&pendientes=1&desde=2084-01-23&hasta=2084-01-23", pendiente, false},
+			{"&buscar=" + url.QueryEscape(folio+"-BANCO-_") + "&pendientes=1", 0, false},
+		} {
+			w := consultaAtencion(ruta+caso.filtros, "", "tesoreria", listar)
+			var salida struct {
+				Filas []struct {
+					ID                    int64
+					Cliente               string
+					ComprobanteDisponible bool `json:"comprobante_disponible"`
+				}
+			}
+			err := json.Unmarshal(w.Body.Bytes(), &salida)
+			if w.Code != http.StatusOK || err != nil ||
+				(caso.pago == 0 && len(salida.Filas) != 0) || (caso.pago != 0 &&
+				(len(salida.Filas) != 1 || salida.Filas[0].ID != caso.pago || salida.Filas[0].Cliente != "Comprador de prueba" ||
+					salida.Filas[0].ComprobanteDisponible != caso.pdf)) {
+				t.Fatalf("Consulta de Tesorería inválida para %s: %d %s (%v)", caso.filtros, w.Code, w.Body.String(), err)
+			}
+		}
+		id := strconv.FormatInt(pago, 10)
+		rutaPDF := "/api/tesoreria/pagos/" + id + "/comprobante"
+		if w := consultaAtencion(rutaPDF, id, "atencion_municipal", s.comprobantePagoTesoreria); w.Code != http.StatusForbidden {
+			t.Fatalf("La descarga de Tesorería devolvió %d a Atención municipal", w.Code)
+		}
+		if w := consultaAtencion(rutaPDF, id, "tesoreria", s.comprobantePagoTesoreria); w.Code != http.StatusOK ||
+			w.Header().Get("Content-Type") != "application/pdf" || !strings.HasPrefix(w.Body.String(), "%PDF") {
+			t.Fatalf("PDF de Tesorería inválido: %d %s", w.Code, w.Header().Get("Content-Type"))
+		}
+		if w := consultaAtencion(rutaPDF, strconv.FormatInt(pendiente, 10), "tesoreria", s.comprobantePagoTesoreria); w.Code != http.StatusNotFound {
+			t.Fatalf("Un pago sin PDF devolvió %d", w.Code)
 		}
 	})
 }

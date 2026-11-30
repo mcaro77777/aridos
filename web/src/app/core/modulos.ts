@@ -7,6 +7,8 @@ export interface ModuloPersonal {
 }
 
 export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes', 'tramites-anteriores']);
+export const seccionesTesoreria = new Set(['pagos', 'abonos', 'rendiciones', 'inventario']);
+export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes']);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
   {
@@ -15,7 +17,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
   },
   {
     ruta: 'tesoreria', rol: 'tesoreria', nombre: 'Tesorería', seccionInicial: 'pagos',
-    descripcion: 'Verifica pagos, concilia abonos y autoriza retiros.',
+    descripcion: 'Consulta los pagos de las compras y prepara las conciliaciones y rendiciones.',
   },
   {
     ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'inventario',

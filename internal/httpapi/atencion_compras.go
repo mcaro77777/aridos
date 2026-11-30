@@ -55,7 +55,7 @@ func destinosCompraAtencion(c *compraAtencion) []any {
 		&c.Simulado, &c.Comprobante, &c.Planta, &c.PendienteM3}
 }
 
-var escaparBusquedaAtencion = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+var escaparBusquedaFlujo = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 
 func (s *Servidor) listarComprasAtencion(w http.ResponseWriter, r *http.Request) {
 	if !perfilActual(r).permite("atencion_municipal") {
@@ -72,7 +72,7 @@ func (s *Servidor) listarComprasAtencion(w http.ResponseWriter, r *http.Request)
 	consulta := "SELECT " + columnasCompraAtencion() + desdeComprasAtencion
 	args := []any{s.modoPruebas}
 	if buscar != "" {
-		patron := "%" + escaparBusquedaAtencion.Replace(buscar) + "%"
+		patron := "%" + escaparBusquedaFlujo.Replace(buscar) + "%"
 		consulta += ` AND (o.folio LIKE ? ESCAPE '!' OR q.comprobante_folio LIKE ? ESCAPE '!'
 			OR cl.nombre LIKE ? ESCAPE '!' OR u.correo LIKE ? ESCAPE '!'`
 		args = append(args, patron, patron, patron, patron)

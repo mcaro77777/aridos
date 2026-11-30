@@ -1,0 +1,100 @@
+<section class="tarjeta tarjeta__contenido herramientas-pagos">
+  <form class="formulario-pagos" role="search" aria-label="Buscar pagos" (ngSubmit)="aplicar()">
+    <div class="campo">
+      <label for="tesoreria-buscar-pagos">Folio, nombre del cliente o referencia de pago</label>
+      <input #campoBusqueda id="tesoreria-buscar-pagos" name="buscar" type="search" autocomplete="off" maxlength="100"
+        placeholder="Ej. AR-12345" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)">
+    </div>
+    <div class="acciones">
+      <button class="boton" type="submit" [disabled]="controlesBloqueados()"><app-icono nombre="buscar" /> Buscar</button>
+      @if (busqueda() || termino()) {
+        <button class="boton boton--secundario" type="button" (click)="limpiar(campoBusqueda)" [disabled]="controlesBloqueados()">Limpiar</button>
+      }
+    </div>
+  </form>
+  <div class="segmentos-pagos" role="group" aria-label="Filtrar pagos">
+    @for (opcion of segmentos; track opcion.clave) {
+      <button type="button" [attr.aria-pressed]="segmento() === opcion.clave" [disabled]="controlesBloqueados()"
+        (click)="aplicar(opcion.clave)">{{ opcion.titulo }}</button>
+    }
+  </div>
+  <details class="filtro-fechas">
+    <summary>{{ fechaFiltrada() ? 'Fechas filtradas' : 'Filtrar por fecha' }}</summary>
+    <form class="filtro-fechas__campos" (ngSubmit)="aplicarFechas()">
+      <label class="campo"><span class="campo__etiqueta">Desde</span>
+        <input type="date" name="desde" [ngModel]="desde()" (ngModelChange)="desde.set($event)">
+      </label>
+      <label class="campo"><span class="campo__etiqueta">Hasta</span>
+        <input type="date" name="hasta" [ngModel]="hasta()" (ngModelChange)="hasta.set($event)">
+      </label>
+      <div class="acciones">
+        <button class="boton boton--secundario" type="submit" [disabled]="controlesBloqueados() || fechaInvalida()">Aplicar fechas</button>
+        @if (desde() || hasta() || fechaFiltrada()) {
+          <button class="boton boton--texto" type="button" (click)="quitarFechas()" [disabled]="controlesBloqueados()">Quitar fechas</button>
+        }
+      </div>
+      @if (fechaInvalida()) { <p class="error-campo" role="alert">La fecha final debe ser igual o posterior a la inicial.</p> }
+    </form>
+  </details>
+</section>
+
+<section class="tarjeta listado-pagos" aria-labelledby="tesoreria-listado-pagos" [attr.aria-busy]="cargando()">
+  <header class="tarjeta__cabecera cabecera-pagos">
+    <div>
+      <h2 id="tesoreria-listado-pagos">{{ termino() ? 'Resultados de la búsqueda' : 'Pagos registrados' }}</h2>
+      @if (!cargando() && !error() && filas().length) {
+        <p role="status">{{ filas().length }} {{ filas().length === 1 ? 'pago' : 'pagos' }}</p>
+      }
+    </div>
+    <div class="acciones">
+      <button type="button" class="boton boton--secundario" [disabled]="controlesBloqueados()" (click)="actualizar.emit()">Actualizar</button>
+      @if (csv() && !controlesBloqueados() && !error() && filas().length) {
+        <a class="boton boton--secundario" [href]="csv()">Exportar CSV</a>
+      }
+    </div>
+  </header>
+  @if (cargando()) {
+    <div class="cargando" role="status">Cargando pagos…</div>
+  } @else if (error()) {
+    <div class="tarjeta__contenido">
+      <p class="alerta alerta--error" role="alert">{{ error() }}</p>
+    </div>
+  } @else if (!filas().length) {
+    <app-estado-vacio [titulo]="tituloVacio()" [detalle]="detalleVacio()" icono="buscar" />
+  } @else {
+    <ul class="lista-pagos">
+      @for (fila of filas(); track fila['id']) {
+        @let estadoFila = estado(fila);
+        @let fechaPago = fecha(fila['pagado_en']);
+        @let fechaRegistro = fecha(fila['creado_en'] ?? fila['fecha']);
+        @let montoFila = monto(fila);
+        @let paso = indicacion(fila);
+        <li class="pago">
+          <div class="pago__identidad">
+            <strong>{{ fila['cliente'] || 'Cliente sin nombre' }}</strong>
+            <p>Folio <strong>{{ fila['folio'] }}</strong>
+              @if (fechaPago) { · <time [attr.datetime]="fechaPago">{{ fechaPago | date:'dd/MM/yyyy' }}</time> }
+              @else if (fechaRegistro) { · Registrado <time [attr.datetime]="fechaRegistro">{{ fechaRegistro | date:'dd/MM/yyyy' }}</time> }
+            </p>
+          </div>
+          <div class="pago__estado">
+            <div class="pago__insignias">
+              <span class="insignia estado-pago" [attr.data-tono]="estadoFila.tono">{{ estadoFila.titulo }}</span>
+              @if (fila['canal'] === 'simulado') { <span class="insignia">Pago simulado</span> }
+              @else { <span class="pago__canal">{{ canal(fila) }}</span> }
+            </div>
+            @if (paso) { <p>{{ paso }}</p> }
+          </div>
+          <strong class="pago__monto">
+            <span class="solo-lector">Monto </span>
+            {{ montoFila === null ? 'Sin monto' : (montoFila | currency:'CLP':'symbol-narrow':'1.0-0') }}
+          </strong>
+          <button #botonDetalle type="button" class="boton boton--secundario detalle-pago" [disabled]="guardando()"
+            (click)="abrirDetalle.emit({ fila, origen: botonDetalle })">
+            Ver detalle<span class="solo-lector"> del pago {{ fila['id'] }} del folio {{ fila['folio'] }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</section>

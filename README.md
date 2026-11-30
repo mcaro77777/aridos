@@ -72,7 +72,7 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 |---|---|---|
 | Clientes | `/portal` | Registro e inicio de sesión del portal |
 | Atención municipal | `/atencion` | Compras y su siguiente paso |
-| Tesorería | `/tesoreria` | Pagos por verificar |
+| Tesorería | `/tesoreria` | Buscar y revisar pagos |
 | Chancadora | `/chancadora` | Retiros autorizados |
 | MOP | `/mop` | Panel ejecutivo |
 | Administración | `/administracion` | Usuarios y roles |
@@ -91,6 +91,12 @@ Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, mo
 ### Atención en ventanilla
 
 El vecino elige los materiales, indica cuánto necesita y paga directamente en el portal. En **Atención municipal → Compras**, busca el folio del comprobante, el nombre, el correo o el RUT completo. La pantalla indica si falta confirmar el pago, si el vecino debe ir al MOP o si puede retirar en la planta. El detalle muestra los materiales y cuánto queda por retirar.
+
+### Tesorería
+
+En **Pagos**, busca por folio, cliente o referencia. Puedes filtrar por fecha y ver los pagos por revisar, los confirmados o los simulados. El detalle permite descargar el comprobante digital cuando está disponible. Para un pago bancario en revisión, compara el comprobante con la cartola y elige **Confirmar abono bancario** o **Rechazar comprobante** en el mismo detalle.
+
+En **Conciliación**, registra depósitos y comisiones de pagos confirmados de Flow. En **Rendiciones**, emite el cierre de los abonos conciliados para que el MOP lo revise. En **Disponibilidad**, consulta el saldo de materiales por planta.
 
 ### Registro de clientes
 

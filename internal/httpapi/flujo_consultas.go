@@ -27,6 +27,12 @@ const ordenConPagoSimuladoSQL = `EXISTS(SELECT 1 FROM pagos_aridos pa
 
 const marcaPagoSimuladoSQL = `CASE WHEN ` + ordenConPagoSimuladoSQL + ` THEN 'Pago simulado' END AS marca_pago`
 
+const columnasPagosFlujo = `SELECT pa.id,o.folio,pa.canal,pa.medio,pa.estado,pa.monto_clp,pa.pagado_en,
+	CASE WHEN pa.canal='flow' AND pa.estado='pendiente' THEN NULL ELSE pa.observaciones END AS observaciones`
+
+const tablasPagosFlujo = ` FROM pagos_aridos pa JOIN ordenes_pago_aridos o ON o.id=pa.orden_id
+	JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id`
+
 const movimientosInventarioSQL = `WITH historial AS (
 	SELECT x.*,
 		x.cambio_fisico_m3-x.cambio_reservado_m3 AS cambio_disponible_m3,
@@ -78,7 +84,7 @@ var consultasFlujo = map[string]consultaFlujo{
 	"cotizacion-lineas": {[]string{"cliente", "atencion_municipal"}, "SELECT l.material_id,m.nombre AS material,l.cantidad_m3,l.precio_unitario_clp AS precio,ROUND(l.cantidad_m3*l.precio_unitario_clp) AS total_clp FROM cotizaciones_aridos_materiales l JOIN cotizaciones_aridos c ON c.id=l.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN materiales m ON m.id=l.material_id WHERE c.id=? AND c.estado<>'borrador'", "p.solicitante_id", "", ""},
 	"ordenes":           {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, "SELECT o.id,o.folio,s.nombre AS cliente,o.estado," + marcaPagoSimuladoSQL + ",o.monto_clp,b.pagado_clp,b.saldo_clp,o.emitida_en,o.instrucciones_pago,sl.numero_memo,sl.numero_cea FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN solicitantes s ON s.id=p.solicitante_id JOIN vista_saldo_cobro_aridos b ON b.orden_id=o.id LEFT JOIN solicitudes sl ON sl.id=o.solicitud_id", "s.id", "", "o.emitida_en"},
 	"orden-materiales":  {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, "SELECT m.nombre AS material,cm.cantidad_m3 AS comprado_m3,COALESCE(v.cantidad_entregada,0) AS entregado_m3,cm.cantidad_m3-COALESCE(v.cantidad_entregada,0) AS pendiente_m3 FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN cotizaciones_aridos_materiales cm ON cm.cotizacion_id=c.id JOIN materiales m ON m.id=cm.material_id LEFT JOIN vista_saldos_solicitud_material v ON v.solicitud_id=o.solicitud_id AND v.material_id=cm.material_id WHERE o.id=?", "p.solicitante_id", "", ""},
-	"pagos":             {[]string{"cliente", "tesoreria", "mop"}, "SELECT pa.id,o.folio,pa.canal,pa.medio,pa.estado,pa.monto_clp,pa.pagado_en,CASE WHEN pa.canal='flow' AND pa.estado='pendiente' THEN NULL ELSE pa.observaciones END AS observaciones FROM pagos_aridos pa JOIN ordenes_pago_aridos o ON o.id=pa.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id", "p.solicitante_id", "", "pa.pagado_en"},
+	"pagos":             {[]string{"cliente", "tesoreria", "mop"}, columnasPagosFlujo + tablasPagosFlujo, "p.solicitante_id", "", "pa.pagado_en"},
 	"inventario": {[]string{"operador_chancadora", "atencion_municipal", "tesoreria", "mop"}, `SELECT i.planta_id,i.planta,i.material_id,i.material,
 		a.cambio_fisico_m3 AS saldo_inicial_m3,i.fisico_m3,i.reservado_m3,i.disponible_m3
 		FROM vista_inventario_aridos i LEFT JOIN movimientos_inventario_aridos a
@@ -108,6 +114,15 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filtros := r.URL.Query()
+	ambitoTesoreria := recurso == "pagos" && filtros.Get("ambito") == "tesoreria"
+	if ambitoTesoreria {
+		if !p.permite("tesoreria") {
+			s.errorFlujo(w, errSinPermiso)
+			return
+		}
+		c.sql = tablasPagosFlujo + " JOIN solicitantes s ON s.id=p.solicitante_id"
+		c.tiempo = "COALESCE(pa.pagado_en,pa.creado_en)"
+	}
 	esInventario := recurso == "inventario" || recurso == "movimientos"
 	ambitoChancadora := (esInventario || recurso == "plantas") && filtros.Get("ambito") == "chancadora"
 	if ambitoChancadora && !p.permite("operador_chancadora") {
@@ -178,6 +193,9 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 			agregar("pa.estado=?", "en_revision")
 		}
 	}
+	if ambitoTesoreria && !aplicarFiltrosPagosTesoreria(w, filtros, agregar) {
+		return
+	}
 	if c.tiempo != "" {
 		if desde := filtros.Get("desde"); fechaValida(desde) {
 			agregar(c.tiempo+">=?", desde)
@@ -205,12 +223,21 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 	default:
 		if c.tiempo != "" {
 			q += " ORDER BY " + c.tiempo + " DESC"
+			if ambitoTesoreria {
+				q += ",pa.id DESC"
+			}
 		}
 		if !esCSV {
 			q += " LIMIT 500"
 		}
 	}
-	rows, err := s.db.QueryContext(r.Context(), q, args...)
+	var rows *sql.Rows
+	var err error
+	if ambitoTesoreria {
+		rows, err = s.consultarPagosTesoreria(r.Context(), q, args)
+	} else {
+		rows, err = s.db.QueryContext(r.Context(), q, args...)
+	}
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
@@ -225,6 +252,11 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
+	}
+	if ambitoTesoreria {
+		for _, fila := range datos {
+			fila["comprobante_disponible"] = fmt.Sprint(fila["comprobante_disponible"]) == "1"
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if esCSV {

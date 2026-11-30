@@ -1,0 +1,76 @@
+:host {
+  display: grid;
+  gap: .85rem;
+  min-width: 0;
+}
+
+.herramientas-pagos { display: grid; gap: .9rem; }
+
+.formulario-pagos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .65rem;
+}
+
+.formulario-pagos input, .boton { min-height: 44px; }
+.segmentos-pagos { display: flex; flex-wrap: wrap; gap: .45rem; }
+
+.segmentos-pagos button {
+  min-height: 44px;
+  padding: .4rem .85rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-control);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.segmentos-pagos button:hover { background: var(--hover); }
+.segmentos-pagos button[aria-pressed='true'] { background: var(--primario-suave); border-color: var(--primario-borde); color: var(--primario-oscuro); }
+.segmentos-pagos button:disabled { opacity: .55; cursor: not-allowed; }
+
+.filtro-fechas summary { width: fit-content; min-height: 44px; padding: .65rem 0; color: var(--primario-oscuro); font-weight: 650; cursor: pointer; }
+.filtro-fechas__campos { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+.filtro-fechas__campos > .campo { flex: 0 1 10.5rem; }
+.filtro-fechas__campos input { min-height: 44px; }
+.filtro-fechas__campos .error-campo { flex: 1 0 100%; margin: 0; }
+
+.listado-pagos { overflow: hidden; }
+.cabecera-pagos p { margin: .25rem 0 0; color: var(--texto-suave); }
+.lista-pagos { list-style: none; padding: 0; margin: 0; }
+
+.pago {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(5rem, auto) auto;
+  align-items: center;
+  gap: .65rem 1.15rem;
+  padding: .9rem 1.2rem;
+}
+
+.pago:not(:last-child) { border-bottom: 1px solid var(--borde-suave); }
+.pago__identidad, .pago__estado, .pago__monto { overflow-wrap: anywhere; }
+.pago__identidad p, .pago__estado p { margin: .25rem 0 0; color: var(--texto-suave); font-size: .88rem; }
+.pago__insignias { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.pago__canal { color: var(--texto-suave); font-size: .88rem; }
+.pago__monto { text-align: end; font-variant-numeric: tabular-nums; }
+
+.estado-pago[data-tono='exito'] { background: var(--exito-suave); color: var(--exito); }
+.estado-pago[data-tono='advertencia'] { background: var(--advertencia-suave); color: var(--advertencia); }
+.estado-pago[data-tono='peligro'] { background: var(--peligro-suave); color: var(--peligro); }
+
+@media (max-width: 840px) {
+  .pago { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pago__monto { text-align: start; }
+  .detalle-pago { justify-self: end; }
+}
+
+@media (max-width: 540px) {
+  .formulario-pagos, .pago { grid-template-columns: minmax(0, 1fr); }
+  .formulario-pagos .boton { flex: 1 1 auto; }
+  .segmentos-pagos button { flex: 1 1 calc(50% - .45rem); }
+  .filtro-fechas__campos > .campo { flex: 1 1 9rem; }
+  .cabecera-pagos { flex-wrap: wrap; }
+  .detalle-pago { justify-self: start; }
+}

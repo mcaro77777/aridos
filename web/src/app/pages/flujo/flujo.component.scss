@@ -145,8 +145,8 @@
   .acciones-pagina .boton { min-width: min(100%, 8rem); white-space: normal; }
   .secciones__opciones { display: none; }
   .secciones__selector { display: flex; }
-  .secciones--atencion .secciones__opciones { display: flex; }
-  .secciones--atencion .seccion { flex: 1 1 auto; min-height: 44px; padding: .45rem .55rem; text-align: center; }
+  .secciones--visibles .secciones__opciones { display: flex; }
+  .secciones--visibles .seccion { flex: 1 1 auto; min-height: 44px; padding: .45rem .55rem; text-align: center; }
   .herramientas-flujo__acciones { width: 100%; margin-left: 0; }
   .herramientas-flujo .boton { min-height: 2.7rem; }
   .herramientas-flujo__acciones .boton { flex: 1 1 auto; }

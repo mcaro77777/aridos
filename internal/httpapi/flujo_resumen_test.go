@@ -48,7 +48,7 @@ func TestResumenExcluyeDineroSimuladoMySQL(t *testing.T) {
 		}
 		return salida.Filas
 	}
-	antes := consultar("resumen", s.resumenFlujo)[0]
+	antes := consultar("resumen", s.resumenFlujo)
 	folio, err := folioFlujo("QA")
 	if err != nil {
 		t.Fatal(err)
@@ -69,23 +69,40 @@ func TestResumenExcluyeDineroSimuladoMySQL(t *testing.T) {
 	cliente := insertar("INSERT INTO solicitantes(nombre) VALUES('Cliente QA informe')")
 	cuenta := insertar(`INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta)
 		VALUES(?,'Pruebas','Banco QA','vista','QA')`, folio)
-	for _, pago := range []struct {
-		canal string
-		monto int64
-	}{{"banco", 2100}, {"simulado", 9800}} {
+	crearCompra := func(sufijo string, monto int64, emitidaEn string) int64 {
 		pedido := insertar("INSERT INTO pedidos_aridos(solicitante_id,origen,creado_por) VALUES(?,'portal',?)", cliente, actor)
-		cotizacion := insertar("INSERT INTO cotizaciones_aridos(pedido_id,folio,emitida_por) VALUES(?,?,?)", pedido, folio+"-C-"+pago.canal, actor)
-		orden := insertar(`INSERT INTO ordenes_pago_aridos(folio,cotizacion_id,cuenta_recaudadora_id,monto_clp,instrucciones_pago,emitida_por,emitida_en)
-			VALUES(?,?,?,?,'Prueba',?,?)`, folio+"-"+pago.canal, cotizacion, cuenta, pago.monto, actor, fecha)
-		insertar(`INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,estado,monto_clp,pagado_en,confirmado_en,confirmado_por,creado_por)
-			VALUES(?,?,?,'confirmado',?,?,?,?,?)`, orden, cuenta, pago.canal, pago.monto, fecha, fecha, actor, actor)
+		cotizacion := insertar("INSERT INTO cotizaciones_aridos(pedido_id,folio,emitida_por) VALUES(?,?,?)", pedido, folio+"-C-"+sufijo, actor)
+		return insertar(`INSERT INTO ordenes_pago_aridos(folio,cotizacion_id,cuenta_recaudadora_id,monto_clp,instrucciones_pago,emitida_por,emitida_en)
+			VALUES(?,?,?,?,'Prueba',?,?)`, folio+"-"+sufijo, cotizacion, cuenta, monto, actor, emitidaEn)
 	}
-	despues := consultar("resumen", s.resumenFlujo)[0]
-	for campo, diferencia := range map[string]int64{"ordenes": 2, "emitido_clp": 2100, "pagado_clp": 2100, "conciliado_clp": 0} {
-		anterior, errA := strconv.ParseInt(fmt.Sprint(antes[campo]), 10, 64)
-		actual, errD := strconv.ParseInt(fmt.Sprint(despues[campo]), 10, 64)
-		if errA != nil || errD != nil || actual-anterior != diferencia {
-			t.Errorf("%s: de %v a %v, se esperaba un cambio de %d", campo, antes[campo], despues[campo], diferencia)
+	confirmarPago := func(orden int64, canal string, monto int64, pagadoEn string) int64 {
+		return insertar(`INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,estado,monto_clp,pagado_en,confirmado_en,confirmado_por,creado_por)
+			VALUES(?,?,?,'confirmado',?,?,?,?,?)`, orden, cuenta, canal, monto, pagadoEn, pagadoEn, actor, actor)
+	}
+	confirmarPago(crearCompra("banco", 2100, fecha), "banco", 2100, fecha)
+	confirmarPago(crearCompra("simulado", 9800, fecha), "simulado", 9800, fecha)
+	crearCompra("sin-pago", 7000, fecha)
+	confirmarPago(crearCompra("incompleta", 3200, fecha), "banco", 1200, fecha)
+	const fechaAnterior = "2084-01-22"
+	dividida := crearCompra("pago-dividido", 4300, fechaAnterior)
+	confirmarPago(dividida, "banco", 1000, fechaAnterior)
+	confirmarPago(dividida, "banco", 1500, fecha)
+	confirmarPago(dividida, "banco", 1800, fecha)
+	pagoDevuelto := confirmarPago(crearCompra("con-devolucion", 5000, fecha), "banco", 5000, fecha)
+	insertar(`INSERT INTO devoluciones_aridos(pago_id,monto_clp,estado,motivo,registrada_por,confirmada_en)
+		VALUES(?,800,'confirmada','Prueba de devolución',?,?)`, pagoDevuelto, actor, fecha)
+
+	despues := consultar("resumen", s.resumenFlujo)
+	for i, campos := range []map[string]int64{
+		{"ordenes": 5, "emitido_clp": 17300, "pagado_clp": 11600, "conciliado_clp": 0, "compras_pagadas": 2, "compras_simuladas": 1},
+		{"ordenes": 1, "pagado_clp": 1000, "compras_pagadas": 0, "compras_simuladas": 0},
+	} {
+		for campo, diferencia := range campos {
+			anterior, errA := strconv.ParseInt(fmt.Sprint(antes[i][campo]), 10, 64)
+			actual, errD := strconv.ParseInt(fmt.Sprint(despues[i][campo]), 10, 64)
+			if errA != nil || errD != nil || actual-anterior != diferencia {
+				t.Errorf("%s/%s: de %v a %v, se esperaba un cambio de %d", despues[i]["periodo"], campo, antes[i][campo], despues[i][campo], diferencia)
+			}
 		}
 	}
 	for _, fila := range consultar("ordenes", s.listarFlujo) {

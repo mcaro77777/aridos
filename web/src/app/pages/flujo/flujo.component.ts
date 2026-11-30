@@ -8,7 +8,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { ErrorApi } from '../../core/modelos';
-import { ModuloPersonal, seccionesAnterioresAtencion, seccionesAnterioresTesoreria, seccionesTesoreria } from '../../core/modulos';
+import { ModuloPersonal, seccionesAnterioresAtencion, seccionesAnterioresMop, seccionesAnterioresTesoreria, seccionesMop, seccionesTesoreria } from '../../core/modulos';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { BuscarRetiroComponent } from '../retiro-qr/buscar-retiro.component';
@@ -19,6 +19,7 @@ import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-prop
 import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
 import { InventarioChancadoraComponent } from './inventario-chancadora.component';
 import { MisComprasComponent } from './mis-compras.component';
+import { MopResumenComponent } from './mop-resumen.component';
 import { PreciosAridosComponent } from './precios-aridos.component';
 import { FiltroPagoTesoreria, TesoreriaPagosComponent } from './tesoreria-pagos.component';
 
@@ -26,7 +27,7 @@ type Valor = string | number | boolean | null;
 type Fila = Record<string, Valor>;
 type Datos = { columnas: string[]; filas: Fila[]; permiteCarga?: boolean };
 type Linea = { material: number; cantidad: number; precio: number };
-type PagoRevision = { id: number; folio: string };
+type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
@@ -40,6 +41,16 @@ const encabezadosTesoreria: Record<string, { titulo: string; ayuda: string }> = 
   abonos: { titulo: 'Conciliación', ayuda: 'Compara los pagos de Flow con los depósitos de la cuenta recaudadora.' },
   rendiciones: { titulo: 'Rendiciones', ayuda: 'Agrupa los abonos conciliados de un período y emite la rendición para el MOP.' },
   inventario: { titulo: 'Disponibilidad', ayuda: 'Consulta cuánto material hay disponible en cada planta.' },
+};
+
+const encabezadosMop: Record<string, { titulo: string; ayuda: string }> = {
+  'comprobantes-retiro': { titulo: 'Retiros', ayuda: 'Abre la compra, verifica la cédula y entrega el comprobante timbrado.' },
+  panel: { titulo: 'Resumen', ayuda: 'Revisa las compras, la recaudación y las entregas por período.' },
+  'precios-aridos': { titulo: 'Precios', ayuda: 'Actualiza el precio por m³ y consulta el historial de cambios.' },
+  inventario: { titulo: 'Disponibilidad', ayuda: 'Consulta el stock de áridos y los movimientos de cada planta.' },
+  rendiciones: { titulo: 'Rendiciones', ayuda: 'Revisa los cierres enviados por Tesorería y registra tu respuesta.' },
+  abonos: { titulo: 'Depósitos conciliados', ayuda: 'Consulta el detalle de los depósitos registrados por Tesorería.' },
+  viajes: { titulo: 'Despachos', ayuda: 'Consulta las cargas programadas y las entregas realizadas en cada planta.' },
 };
 
 const etiquetasAuditoria: Record<string, Record<string, string>> = {
@@ -68,7 +79,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
 @Component({
   selector: 'app-flujo',
   imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
-    CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent, MisComprasComponent],
+    CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
@@ -89,15 +100,15 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         }
       </header>
-      <nav class="secciones" [class.secciones--portal]="enPortal" [class.secciones--visibles]="enAtencion || enTesoreria"
+      <nav class="secciones" [class.secciones--portal]="enPortal" [class.secciones--visibles]="enAtencion || enTesoreria || enMop"
         [attr.aria-label]="enPortal ? 'Opciones de tu portal' : modulo ? 'Opciones de ' + modulo.nombre : 'Secciones del módulo'">
         <div class="secciones__opciones">
           @for (item of disponibles(); track item.clave) {
-            <button type="button" class="seccion" [class.activa]="seccion() === item.clave"
-              [attr.aria-current]="seccion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ item.titulo }}</button>
+            <button type="button" class="seccion" [class.activa]="seccionNavegacion() === item.clave"
+              [attr.aria-current]="seccionNavegacion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ item.titulo }}</button>
           }
         </div>
-        @if (!enPortal && !enAtencion && !enTesoreria) {
+        @if (!enPortal && !enAtencion && !enTesoreria && !enMop) {
           <label class="campo secciones__selector">
             <span class="campo__etiqueta">Sección</span>
             <select [ngModel]="seccion()" (ngModelChange)="abrir($event)" [disabled]="guardando()">
@@ -126,6 +137,9 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
       @if (accionActual()?.clave !== 'cotizar' ? accionActual() : null; as accion) {
         <form class="tarjeta formulario-flujo" (ngSubmit)="guardar()" aria-labelledby="titulo-operacion">
           <h2 id="titulo-operacion" #tituloOperacion tabindex="-1">{{ accion.titulo }}</h2>
+          @if (accion.clave === 'revisar-rendicion') {
+            <p>Marca la rendición como revisada si está conforme. Si hay algo que corregir, elige Observada y explica el motivo.</p>
+          }
           @if (clienteGestion; as ficha) {
             @if (accion.clave !== 'editar-cliente') { <p>{{ ficha['nombre'] }}</p> }
             @if (accion.clave === 'vincular-historial') {
@@ -142,8 +156,8 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           }
           <div class="rejilla-formulario">
             @for (campo of accion.campos; track campo[0]) {
-              @if (campo[0] === 'id' ? pagoRevision() : null; as pago) {
-                <div class="campo"><span class="campo__etiqueta">Pago seleccionado</span><strong>{{ pago.folio }}</strong></div>
+              @if (campo[0] === 'id' ? registroSeleccionado() : null; as registro) {
+                <div class="campo"><span class="campo__etiqueta">{{ registro.etiqueta }}</span><strong>{{ registro.folio }}</strong></div>
               } @else if (campoVisible(campo, accion)) {
               @if (campo[2] === 'clientes' && esVentanilla() && !altaCliente()) {
                 <label class="campo">
@@ -152,7 +166,8 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
                 </label>
               }
               <label class="campo">
-                <span class="campo__etiqueta">{{ campo[1] }}</span>
+                @let motivoObligatorio = accion.clave === 'revisar-rendicion' && campo[0] === 'nota' && valores['tipo'] === 'observada';
+                <span class="campo__etiqueta">{{ motivoObligatorio ? 'Motivo de la observación (obligatorio)' : campo[1] }}</span>
                 @if (campo[2].startsWith('multi:')) {
                   <select multiple [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]">
                     @for (opcion of opcionesCampo(campo, accion); track opcion.id) {
@@ -169,7 +184,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
                 } @else if (campo[2] === 'boolean') {
                   <input type="checkbox" [name]="campo[0]" [(ngModel)]="valores[campo[0]]">
                 } @else {
-                  <input [type]="campo[2]" [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3]" [attr.min]="campo[2] === 'number' ? 0 : null"
+                  <input [type]="campo[2]" [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3] || motivoObligatorio" [attr.min]="campo[2] === 'number' ? 0 : null"
                     [attr.minlength]="campo[2] === 'password' ? 12 : null" [attr.autocomplete]="campo[2] === 'password' ? 'new-password' : null"
                     [attr.maxlength]="campo[0] === 'nombre' && (accion.clave === 'cliente' || accion.clave === 'editar-cliente') ? 150 : null">
                 }
@@ -243,7 +258,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         <app-inventario-chancadora [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
       } @else if (pantalla.clave === 'comprobantes-retiro') {
-        <app-buscar-retiro />
+        <app-buscar-retiro [enMop]="enMop" />
       } @else if (pantalla.clave === 'precios-aridos') {
         <app-precios-aridos />
       } @else if (pantalla.clave === 'comprar') {
@@ -271,10 +286,16 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           @if (filtraPendientes(pantalla.clave)) {
             <label class="filtro-verificacion"><input type="checkbox" [ngModel]="soloPendientes" (ngModelChange)="cambiarFiltroPendientes($event)"> Solo pendientes</label>
           }
-          @if (!cargando() && datos().filas.length) {
+          @if (!usaPanelMop() && !cargando() && datos().filas.length) {
             <span class="total-registros"><strong>{{ datos().filas.length }}</strong> {{ datos().filas.length === 1 ? 'resultado' : 'resultados' }}</span>
           }
           <div class="acciones herramientas-flujo__acciones">
+            @if (enMop && pantalla.clave === 'panel') {
+              <button class="boton boton--secundario" type="button" (click)="abrir('viajes')">Ver despachos</button>
+            }
+            @if (enMop && pantalla.clave === 'rendiciones') {
+              <button class="boton boton--secundario" type="button" (click)="abrir('abonos')" [disabled]="guardando()">Ver depósitos conciliados</button>
+            }
             @if (conPeriodo(pantalla.clave)) {
               <button class="boton boton--secundario" type="button" [attr.aria-expanded]="mostrarFechas" aria-controls="fechas-flujo"
                 [class.filtro-activo]="periodoAplicado.desde || periodoAplicado.hasta" (click)="mostrarFechas = !mostrarFechas">
@@ -301,6 +322,10 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </form>
         }
       </div>
+      @if (usaPanelMop()) {
+        <app-mop-resumen [filas]="datos().filas" [cargando]="cargando()" [error]="errorCarga() ? error() : ''" />
+      } @else {
+      @let revisar = accionRevisarRendicion();
       <section class="tarjeta listado-flujo" [attr.aria-label]="pantalla.titulo" [attr.aria-busy]="cargando()">
         @if (cargando()) { <div class="cargando" role="status">Cargando registros…</div> }
         @else if (!datos().filas.length) {
@@ -311,14 +336,14 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         @else {
           <div class="tabla-contenedor">
             <table class="tabla tabla-flujo" [class.tabla-cuentas]="pantalla.clave === 'usuarios'" role="table">
-              <thead role="rowgroup"><tr role="row">@for (col of datos().columnas; track col) { <th scope="col" role="columnheader" [class.numero]="esNumero(col)">{{ etiqueta(col) }}</th> }
+              <thead role="rowgroup"><tr role="row">@for (col of columnasVisibles(); track col) { <th scope="col" role="columnheader" [class.numero]="esNumero(col)">{{ etiqueta(col) }}</th> }
                 @if (tieneDetalle(pantalla.clave)) { <th scope="col" role="columnheader">Detalle</th> }
-                @if ((pantalla.clave === 'clientes' || pantalla.clave === 'usuarios') && puede([])) { <th scope="col" role="columnheader">Acciones</th> }
+                @if (revisar || ((pantalla.clave === 'clientes' || pantalla.clave === 'usuarios') && puede([]))) { <th scope="col" role="columnheader">Acciones</th> }
               </tr></thead>
               <tbody role="rowgroup">
                 @for (fila of datos().filas; track $index) {
                   <tr role="row">
-                    @for (col of datos().columnas; track col) {
+                    @for (col of columnasVisibles(); track col) {
                       <td role="cell" [attr.data-etiqueta]="etiqueta(col)" [class.numero]="esNumero(col)">
                         @if (pantalla.clave === 'usuarios' && col === 'perfiles') {
                           <div class="perfiles-asignados">
@@ -330,6 +355,17 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
                           <span class="insignia insignia-flujo" [attr.data-tono]="tonoEstado(fila[col], col)">{{ mostrar(fila[col],col) }}</span>
                         } @else {
                           <span>{{ mostrar(fila[col],col) }}</span>
+                        }
+                      </td>
+                    }
+                    @if (revisar) {
+                      <td role="cell" class="celda-acciones">
+                        @if (fila['estado'] === 'emitida' || fila['estado'] === 'observada') {
+                          <button class="boton boton--secundario" type="button" [disabled]="guardando()"
+                            [attr.aria-label]="'Revisar rendición ' + fila['folio']"
+                            (click)="preparar(revisar, null, { id: idSolicitud(fila), folio: mostrar(fila['folio'], 'folio'), etiqueta: 'Rendición seleccionada' })">
+                            Revisar rendición
+                          </button>
                         }
                       </td>
                     }
@@ -383,6 +419,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         }
       </section>
       }
+      }
       @if (detalle(); as ficha) {
         <section class="tarjeta ficha-flujo" aria-labelledby="titulo-detalle-flujo">
           <div class="tarjeta__cabecera"><h2 id="titulo-detalle-flujo" #tituloDetalle tabindex="-1">{{ ficha.titulo }}</h2><div class="acciones">
@@ -428,7 +465,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
                 <div class="acciones barra">
                   @for (accion of accionesDelPago(); track accion.clave; let primera = $first) {
                     <button type="button" class="boton" [class.boton--secundario]="!primera" [disabled]="guardando()"
-                      (click)="preparar(accion, null, { id: ficha.id, folio: ficha.titulo })">{{ accion.titulo }}</button>
+                      (click)="preparar(accion, null, { id: ficha.id, folio: ficha.titulo, etiqueta: 'Pago seleccionado' })">{{ accion.titulo }}</button>
                   }
                 </div>
               }
@@ -471,19 +508,26 @@ export class FlujoComponent {
   readonly enPortal = this.ruta.parent?.snapshot.data['portalCliente'] === true;
   readonly enAtencion = this.modulo?.rol === 'atencion_municipal';
   readonly enTesoreria = this.modulo?.rol === 'tesoreria';
+  readonly enMop = this.modulo?.rol === 'mop';
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
   readonly configuracionPago = signal<ConfiguracionPago | null>(null);
   readonly modoPruebas = computed(() => this.configuracionPago()?.modoPruebas === true);
   readonly errorConfiguracionPago = signal(false);
   readonly folioDevuelto = computed(() => this.parametros().get('folio') ?? '');
-  readonly disponibles = computed(() => {
+  private readonly disponiblesEnRuta = computed(() => {
     if (this.enPortal) {
       return secciones.filter((s) => seccionesPortal.has(s.clave) && this.puede(s.roles));
     }
     const visibles = secciones.filter((s) => s.clave !== 'movimientos' && !seccionesPortal.has(s.clave));
     if (!this.modulo) return visibles.filter((s) => this.puede(s.roles));
     const { rol, seccionInicial } = this.modulo;
+    if (this.enMop) {
+      return [...seccionesMop, 'viajes', 'abonos'].flatMap((clave) => {
+        const seccion = visibles.find((s) => s.clave === clave && s.roles.includes(rol));
+        return seccion ? [{ ...seccion, ...encabezadosMop[clave] }] : [];
+      });
+    }
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0))
       .filter((s) => !this.enAtencion || !seccionesAnterioresAtencion.has(s.clave))
       .filter((s) => !this.enTesoreria || seccionesTesoreria.has(s.clave))
@@ -494,17 +538,34 @@ export class FlujoComponent {
     const inicial = permitidas.find((s) => s.clave === seccionInicial);
     return inicial ? [inicial, ...permitidas.filter((s) => s !== inicial)] : permitidas;
   });
-  readonly actual = computed(() => this.disponibles().find((s) => s.clave === this.seccion()));
+  readonly actual = computed(() => this.disponiblesEnRuta().find((s) => s.clave === this.seccion()));
+  readonly disponibles = computed(() => this.enMop
+    ? this.disponiblesEnRuta().filter((s) => s.clave !== 'viajes' && s.clave !== 'abonos')
+    : this.disponiblesEnRuta());
+  readonly seccionNavegacion = computed(() => {
+    const seccion = this.seccion();
+    if (this.enMop && seccion === 'abonos') return 'rendiciones';
+    if (this.enMop && seccion === 'viajes') return 'panel';
+    return seccion;
+  });
   readonly usaInventario = computed(() => !this.enPortal && this.seccion() === 'inventario');
+  readonly usaPanelMop = computed(() => this.enMop && this.seccion() === 'panel');
   readonly usaPagosTesoreria = computed(() => this.enTesoreria && this.seccion() === 'pagos');
   readonly puedeAdministrar = computed(() => this.auth.sesion()?.roles.includes('administrador') ?? false);
   readonly accionesVisibles = computed(() => (this.actual()?.acciones ?? []).filter((accion) =>
     this.puede(accion.roles) && !this.accionesClienteFila.includes(accion.clave)
     && (!this.enTesoreria || !this.usaPagosTesoreria() && accion.roles.includes('tesoreria'))
+    && !this.enMop
     && (!this.modoPruebas() || !operacionesDePagoReal.has(accion.clave))));
+  readonly accionRevisarRendicion = computed(() => this.enMop && this.seccion() === 'rendiciones'
+    ? this.actual()?.acciones.find((accion) => accion.clave === 'revisar-rendicion' && this.puede(accion.roles))
+    : undefined);
   readonly accionCotizar = computed(() => this.accionesVisibles().find((accion) => accion.clave === 'cotizar'));
   readonly pedidoCotizar = signal<number | null>(null);
   readonly datos = signal<Datos>({ columnas: [], filas: [] });
+  readonly columnasVisibles = computed(() => this.enMop && this.seccion() === 'rendiciones'
+    ? this.datos().columnas.filter((columna) => columna !== 'id')
+    : this.datos().columnas);
   readonly detalle = signal<{
     id: number; titulo: string; cliente: string; instrucciones: string; monto: Valor; datos: Datos; pagoPendiente: boolean;
     comprobantePago: boolean; canalPago: Valor; estadoPago: Valor; fechaPago: Valor; referenciaBanco: Valor; memo: string;
@@ -512,7 +573,7 @@ export class FlujoComponent {
   readonly accionesDelPago = computed(() => this.usaPagosTesoreria() && this.detalle()?.pagoPendiente && !this.modoPruebas()
     ? (this.actual()?.acciones ?? []).filter((accion) => revisionPagoBancario.has(accion.clave) && this.puede(accion.roles))
     : []);
-  readonly pagoRevision = signal<PagoRevision | null>(null);
+  readonly registroSeleccionado = signal<RegistroSeleccionado | null>(null);
   readonly accionActual = signal<Accion | null>(null);
   readonly edicionCuenta = signal<{ cuenta: CuentaAcceso; operacion: OperacionCuenta } | null>(null);
   readonly cuentaPropia = computed(() => {
@@ -556,18 +617,20 @@ export class FlujoComponent {
       if (this.accionActual()?.clave === 'pedido' && this.esVentanilla()) this.cargarOpciones('clientes');
     });
     effect(() => {
-      const permitidas = this.disponibles();
+      const permitidas = this.disponiblesEnRuta();
       const pedida = this.parametros().get('seccion');
       const accesoAnteriorAtencion = this.enAtencion && pedida !== null && seccionesAnterioresAtencion.has(pedida);
       const accesoAnteriorTesoreria = this.enTesoreria && pedida !== null && seccionesAnterioresTesoreria.has(pedida);
+      const accesoAnteriorMop = this.enMop && pedida !== null && seccionesAnterioresMop.has(pedida);
       const claveActualizada = this.enPortal && pedida && seccionesAnterioresCompras.has(pedida)
         ? 'mis-compras' : pedida === 'movimientos' ? 'inventario' : pedida;
-      const clave = accesoAnteriorAtencion ? 'seguimiento' : accesoAnteriorTesoreria ? 'pagos' : claveActualizada;
+      const clave = accesoAnteriorAtencion ? 'seguimiento' : accesoAnteriorTesoreria ? 'pagos'
+        : accesoAnteriorMop ? 'comprobantes-retiro' : claveActualizada;
       const destino = permitidas.find((s) => s.clave === clave) ?? permitidas[0];
       if (destino && destino.clave !== this.seccion() && !this.guardando()) {
         untracked(() => this.seleccionarSeccion(destino.clave));
       }
-      if ((this.enPortal || accesoAnteriorAtencion || this.enTesoreria) && pedida && clave !== pedida) {
+      if ((this.enPortal || accesoAnteriorAtencion || this.enTesoreria || this.enMop) && pedida && clave !== pedida) {
         void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: clave }, queryParamsHandling: 'merge', replaceUrl: true });
       }
     });
@@ -644,15 +707,18 @@ export class FlujoComponent {
   }
 
   private seleccionarSeccion(id: string): void {
+    const anterior = this.seccion();
+    const conservarPeriodo = this.enMop
+      && ((anterior === 'panel' && id === 'viajes') || (anterior === 'viajes' && id === 'panel'));
     this.seccion.set(id);
     this.peticionClientes?.unsubscribe();
     this.cancelarOperacion();
     this.cerrarEditorCuenta(false);
     this.cerrarDetalle(false);
     this.aviso.set('');
-    this.desde = '';
-    this.hasta = '';
-    this.periodoAplicado = { desde: '', hasta: '' };
+    if (!conservarPeriodo) this.periodoAplicado = { desde: '', hasta: '' };
+    this.desde = this.periodoAplicado.desde;
+    this.hasta = this.periodoAplicado.hasta;
     this.mostrarFechas = false;
     this.filtroClientes = '';
     this.mostrarInactivos = false;
@@ -742,7 +808,7 @@ export class FlujoComponent {
     const seccion = this.seccion();
     if (this.guardando() && origen) return;
     if (this.usaPagosTesoreria()) {
-      if (this.pagoRevision()) this.cancelarOperacion();
+      if (this.registroSeleccionado()) this.cancelarOperacion();
       this.detalle.set(null);
       this.origenDetalle = undefined;
     }
@@ -801,19 +867,19 @@ export class FlujoComponent {
   idSolicitud(fila: Fila): number { return Number(fila['id']); }
 
   cancelarOperacion(): void {
-    if (this.pagoRevision()) this.error.set('');
+    if (this.registroSeleccionado()) this.error.set('');
     this.accionActual.set(null);
-    this.pagoRevision.set(null);
+    this.registroSeleccionado.set(null);
   }
 
-  preparar(accion: Accion, pedidoCotizar: number | null = null, pago: PagoRevision | null = null): void {
+  preparar(accion: Accion, pedidoCotizar: number | null = null, registro: RegistroSeleccionado | null = null): void {
     if (this.guardando()) return;
     this.cuentaExistente.set(null);
     this.cerrarEditorCuenta(false);
     this.peticionClientes?.unsubscribe();
     this.opciones.update(({ clientes, ...resto }) => resto);
     this.pedidoCotizar.set(pedidoCotizar);
-    this.pagoRevision.set(pago);
+    this.registroSeleccionado.set(registro);
     this.accionActual.set(accion);
     this.valores = {};
     this.clienteGestion = null;
@@ -827,8 +893,8 @@ export class FlujoComponent {
     this.error.set('');
     this.aviso.set('');
     for (const [clave, , tipo] of accion.campos) {
-      if (pago && clave === 'id') {
-        this.valores[clave] = pago.id;
+      if (registro && clave === 'id') {
+        this.valores[clave] = registro.id;
         continue;
       }
       this.valores[clave] = tipo.startsWith('multi:') ? [] : null;
@@ -956,7 +1022,7 @@ export class FlujoComponent {
       pedido: 'Enviar solicitud', cliente: 'Guardar cliente', 'editar-cliente': 'Guardar cambios',
       'habilitar-portal': 'Habilitar acceso', 'vincular-historial': 'Vincular historial', usuario: 'Crear cuenta',
       'confirmar-pago': 'Confirmar abono', 'rechazar-pago': 'Rechazar comprobante', 'conciliar-flow': 'Guardar conciliación',
-      rendir: 'Emitir rendición',
+      rendir: 'Emitir rendición', 'revisar-rendicion': 'Guardar revisión',
     };
     return etiquetas[accion.clave] ?? 'Continuar';
   }
@@ -1059,6 +1125,10 @@ export class FlujoComponent {
       this.error.set('Elige el material y escribe una cantidad mayor que cero en cada línea.');
       return;
     }
+    if (accion.clave === 'revisar-rendicion' && payload['tipo'] === 'observada' && !String(payload['nota'] ?? '').trim()) {
+      this.error.set('Escribe qué debe corregir Tesorería.');
+      return;
+    }
     const crearCliente = accion.clave === 'pedido' && this.esVentanilla() && this.altaCliente();
     const nombre = this.clienteNuevoNombre.trim();
     if (crearCliente && !nombre) {
@@ -1103,10 +1173,14 @@ export class FlujoComponent {
           'rechazar-pago': 'Comprobante rechazado.',
           'conciliar-flow': 'Conciliación guardada.',
           rendir: 'Rendición emitida.',
+          'revisar-rendicion': 'Revisión de la rendición guardada.',
         };
         this.aviso.set(mensajes[accion.clave] ?? 'Operación guardada.');
         if (accion.clave === 'cliente' || accion.clave === 'editar-cliente') this.filtroClientes = String(payload['nombre']).trim();
         this.cargar();
+        if (accion.clave === 'revisar-rendicion') {
+          afterNextRender(() => this.mensajeExito()?.nativeElement.focus(), { injector: this.inyector });
+        }
       },
       error: (err: unknown) => {
         const api = err instanceof HttpErrorResponse ? (err.error as ErrorApi | null)?.error : null;
@@ -1130,6 +1204,7 @@ export class FlujoComponent {
       nombre_solicitante: 'Cliente', estado_cumplimiento: 'Estado de entrega',
       total_comprado: 'Comprado (m³)', total_entregado: 'Entregado (m³)', total_pendiente: 'Pendiente (m³)',
       disponible_m3: 'Disponible (m³)',
+      periodo_desde: 'Desde', periodo_hasta: 'Hasta', neto_clp: 'Monto neto ($)',
       marca_pago: 'Pago', simulado: 'Pago simulado', tarjeta_simulada: 'Tarjeta simulada',
       ocurrido_en: 'Fecha y hora', accion: 'Acción',
     };
@@ -1154,7 +1229,7 @@ export class FlujoComponent {
     if (campo === 'activo' && (this.seccion() === 'clientes' || this.seccion() === 'usuarios')) return Number(valor) ? 'Activa' : 'Inactiva';
     if (campo === 'tipo_referencia' && valor === 'cim') return 'CIM';
     if (campo === 'activo' || campo === 'activa' || campo === 'admite_flow') return Number(valor) ? 'Sí' : 'No';
-    if ((campo.startsWith('fecha') || campo.endsWith('_en') || campo.endsWith('_para')) && typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valor)) {
+    if ((campo.startsWith('fecha') || campo.startsWith('periodo_') || campo.endsWith('_en') || campo.endsWith('_para')) && typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}/.test(valor)) {
       return valor.slice(0, 10).split('-').reverse().join('/');
     }
     if (['estado', 'estado_cumplimiento', 'tipo', 'tipo_referencia', 'canal', 'medio'].includes(campo)) return this.etiqueta(String(valor));

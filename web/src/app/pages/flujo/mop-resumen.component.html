@@ -1,0 +1,43 @@
+<section class="resumen-mop" aria-label="Indicadores del período" [attr.aria-busy]="cargando()">
+  @if (cargando()) {
+    <div class="tarjeta cargando" role="status">Cargando el resumen…</div>
+  } @else if (error()) {
+    <p class="alerta alerta--error" role="alert">{{ error() }}</p>
+  } @else if (resumen(); as datos) {
+    <dl class="tarjeta periodos">
+      <div>
+        <dt>Período consultado</dt>
+        <dd>{{ datos.fechasActual }}</dd>
+      </div>
+      <div>
+        <dt>Período anterior</dt>
+        <dd>{{ datos.fechasAnterior }}</dd>
+      </div>
+    </dl>
+    <ul class="indicadores">
+      @for (indicador of datos.indicadores; track indicador.campo) {
+        <li class="tarjeta indicador">
+          <div class="indicador__etiqueta"><app-icono [nombre]="indicador.icono" /> <h2>{{ indicador.etiqueta }}</h2></div>
+          <strong class="indicador__valor">{{ indicador.actual }}</strong>
+          <p class="indicador__anterior">Anterior <span>{{ indicador.anterior }}</span></p>
+        </li>
+      }
+    </ul>
+    @if (datos.simuladasActual || datos.simuladasAnterior) {
+      <div class="tarjeta simuladas">
+        <div>
+          <h2>Compras con pago simulado</h2>
+          <p>Los montos corresponden a pagos reales. Los despachos incluyen las entregas de compras con pago simulado.</p>
+        </div>
+        <dl>
+          <div><dt>Período consultado</dt><dd>{{ datos.simuladasActual ?? '—' }}</dd></div>
+          <div><dt>Período anterior</dt><dd>{{ datos.simuladasAnterior ?? '—' }}</dd></div>
+        </dl>
+      </div>
+    }
+  } @else {
+    <div class="tarjeta">
+      <app-estado-vacio titulo="Aún no hay datos para comparar" detalle="Selecciona un período o usa Actualizar para volver a consultar." icono="calendario" />
+    </div>
+  }
+</section>

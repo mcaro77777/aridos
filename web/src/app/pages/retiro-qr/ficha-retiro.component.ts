@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -24,11 +24,14 @@ export class FichaRetiroComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destruccion = inject(DestroyRef);
+  private readonly inyector = inject(Injector);
   private readonly ruta = inject(ActivatedRoute);
   private readonly rutaToken = this.ruta.parent ?? this.ruta;
   private readonly parametros = toSignal(this.rutaToken.paramMap, { initialValue: this.rutaToken.snapshot.paramMap });
   private readonly api = '/api/flujo/retiro-qr/';
   private peticion?: Subscription;
+  private enfocarImpresion = false;
+  private readonly botonImprimir = viewChild<ElementRef<HTMLButtonElement>>('botonImprimir');
 
   readonly estados = estadosRetiroQr;
   readonly token = computed(() => this.parametros().get('token') ?? '');
@@ -76,6 +79,7 @@ export class FichaRetiroComponent {
     this.errorCarga.set('');
     this.errorEmision.set('');
     this.aviso.set('');
+    this.enfocarImpresion = false;
     this.qrCargado.set(false);
     this.errorQr.set(false);
     this.registrarEntrega.set(false);
@@ -118,8 +122,9 @@ export class FichaRetiroComponent {
     ).subscribe({
       next: (ficha) => {
         if (token !== this.token()) return;
+        this.enfocarImpresion = true;
         this.ficha.set(ficha);
-        this.aviso.set('Comprobante emitido. Imprímelo y aplica el timbre seco antes de entregarlo.');
+        this.aviso.set('Comprobante emitido. Imprímelo, aplica el timbre seco en relieve y entrega el papel al cliente.');
       },
       error: (err) => {
         if (token === this.token()) this.errorEmision.set(mensajeError(err, 'No se pudo emitir el comprobante.'));
@@ -129,6 +134,14 @@ export class FichaRetiroComponent {
 
   imprimir(): void {
     if (this.puedeImprimir() && this.qrCargado()) window.print();
+  }
+
+  qrListo(): void {
+    this.qrCargado.set(true);
+    if (this.enfocarImpresion) {
+      this.enfocarImpresion = false;
+      afterNextRender(() => this.botonImprimir()?.nativeElement.focus(), { injector: this.inyector });
+    }
   }
 
   cambiarCuenta(): void {

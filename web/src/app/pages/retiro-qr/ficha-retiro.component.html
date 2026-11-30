@@ -1,6 +1,6 @@
 <div class="vista-pantalla">
   <a class="boton boton--texto enlace-volver" [routerLink]="destinoVolver()" [queryParams]="seccionVolver()">
-    <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : 'Volver a comprobantes' }}
+    <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a Retiros' : 'Volver a comprobantes' }}
   </a>
   @if (cargando()) {
     <p class="tarjeta cargando" role="status">Cargando ficha de retiro…</p>
@@ -23,6 +23,9 @@
         @if (compra.simulado) { <span class="insignia insignia--parcial">Pago simulado</span> }
         <span class="insignia" [class.insignia--confirmada]="compra.estado === 'autorizado'" [class.insignia--anulada]="compra.estado === 'revocado' || compra.estado === 'pago_no_vigente'">{{ estados[compra.estado] }}</span>
         <button type="button" class="boton boton--secundario" (click)="cargar()" [disabled]="guardando()">Actualizar ficha</button>
+        @if (puedeImprimir()) {
+          <button #botonImprimir type="button" class="boton" (click)="imprimir()" [disabled]="!qrCargado()">Imprimir comprobante</button>
+        }
       </div>
     </header>
     @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
@@ -69,7 +72,7 @@
     @if (compra.puedeEmitir) {
       <form class="tarjeta tarjeta__contenido validar" aria-labelledby="titulo-validacion" (ngSubmit)="emitir()">
         <h2 id="titulo-validacion">Validar identidad y emitir comprobante</h2>
-        <p>Revisa la cédula del cliente y selecciona la planta donde retirará los áridos.</p>
+        <p>Comprueba que el nombre de la compra coincida con la cédula. Escribe el RUT de la cédula y confirma la planta de retiro.</p>
         @if (!compra.plantas?.length) {
           <div class="alerta alerta--info" role="status">Por ahora ninguna planta tiene el stock necesario para esta compra. Revisa el inventario y actualiza la ficha.</div>
         } @else {
@@ -102,12 +105,13 @@
           <h2 id="titulo-comprobante">Comprobante {{ comprobante.folio }}</h2>
           <p><strong>{{ comprobante.planta }}</strong> · Emitido por {{ comprobante.emitidoPor }} el {{ comprobante.emitidoEn | date:'dd/MM/yyyy HH:mm' }}</p>
           @if (comprobante.ubicacion) { <p>{{ comprobante.ubicacion }}</p> }
-          @if (compra.estado === 'autorizado' && !esCliente()) { <p>Al retirar, presenta el papel con timbre seco y la cédula.</p> }
+          @if (compra.estado === 'autorizado' && puedeImprimir()) {
+            <p>Indica al cliente en qué planta debe presentar su cédula y el comprobante con timbre seco.</p>
+          } @else if (compra.estado === 'autorizado' && !esCliente()) {
+            <p>Verifica el comprobante con timbre seco y la cédula antes de entregar.</p>
+          }
         </div>
         <div class="acciones">
-          @if (puedeImprimir()) {
-            <button type="button" class="boton" (click)="imprimir()" [disabled]="!qrCargado()">Imprimir comprobante</button>
-          }
           @if (compra.puedeEntregar && !registrarEntrega()) {
             <button type="button" class="boton" (click)="registrarEntrega.set(true)">Registrar entrega</button>
           }
@@ -133,7 +137,7 @@
           <p><strong>{{ comprobante.folio }}</strong> · Compra {{ compra.folio }}</p>
           @if (compra.simulado) { <p class="hoja__marca-prueba">PRUEBA · Pago simulado</p> }
         </div>
-        <img [src]="qr()" alt="Código QR de la ficha de retiro" width="136" height="136" (load)="qrCargado.set(true)" (error)="errorQr.set(true)">
+        <img [src]="qr()" alt="Código QR de la ficha de retiro" width="136" height="136" (load)="qrListo()" (error)="errorQr.set(true)">
       </header>
       <dl class="datos-compra">
         <div><dt>Cliente</dt><dd>{{ compra.cliente }}</dd></div>

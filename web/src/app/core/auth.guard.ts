@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, RedirectFunction, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from './auth.service';
-import { ModuloPersonal, modulosDisponibles, seccionesAnterioresAtencion, seccionesAnterioresTesoreria } from './modulos';
+import { ModuloPersonal, modulosDisponibles, seccionesAnterioresAtencion, seccionesAnterioresMop, seccionesAnterioresTesoreria } from './modulos';
 import { secciones } from '../pages/flujo/flujo-menus';
 
 export const moduloGuard: CanMatchFn = (route) => {
@@ -41,7 +41,8 @@ export const gestionAnterior: RedirectFunction = ({ queryParams }) => {
     const destino = disponibles.find((modulo) => modulo.seccionInicial === clave) ?? disponibles[0];
     if (!destino) return router.createUrlTree(['/acceso']);
     const seccionDestino = destino.rol === 'atencion_municipal' && accesoAnteriorAtencion ? 'seguimiento'
-      : destino.rol === 'tesoreria' && seccionesAnterioresTesoreria.has(clave) ? 'pagos' : clave;
+      : destino.rol === 'tesoreria' && seccionesAnterioresTesoreria.has(clave) ? 'pagos'
+      : destino.rol === 'mop' && seccionesAnterioresMop.has(clave) ? 'comprobantes-retiro' : clave;
     return router.createUrlTree(['/' + destino.ruta], { queryParams: { seccion: seccionDestino } });
   }));
 };

@@ -45,7 +45,7 @@
       <section class="tarjeta materiales" aria-labelledby="titulo-materiales-compra">
         <header class="tarjeta__cabecera materiales__encabezado">
           <h2 id="titulo-materiales-compra">¿Qué material necesitas y cuánto?</h2>
-          @if (config()?.pagoSimulado) { <span class="insignia insignia--parcial">Modo de pruebas</span> }
+          @if (config()?.pagoSimulado) { <span class="insignia insignia--parcial">Tarjeta de prueba</span> }
         </header>
         <ul class="materiales__lista">
           @for (fila of filas(); track fila.id) {
@@ -80,7 +80,7 @@
       <section class="tarjeta tarjeta__contenido resumen-compra" aria-labelledby="titulo-resumen-compra">
         <h2 id="titulo-resumen-compra">Total de tu compra</h2>
         <strong class="resumen-compra__total" aria-live="polite">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>
-        @if (config()?.pagoSimulado) {
+        @if (config()?.modoPruebas) {
           <p class="resumen-compra__correo">El comprobante se enviará a las casillas del ensayo.</p>
         } @else if (correo(); as direccion) {
           <p class="resumen-compra__correo">
@@ -91,19 +91,19 @@
 
         @if (mostrarRut()) {
           <label class="campo">
-            <span class="campo__etiqueta">{{ config()?.pagoSimulado ? 'RUT de prueba' : 'Tu RUT' }}</span>
+            <span class="campo__etiqueta">{{ config()?.modoPruebas ? 'RUT de prueba' : 'Tu RUT' }}</span>
             <input #campoRut type="text" name="rut" autocomplete="off" placeholder="11.111.111-1" maxlength="18"
               [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="pagando()"
               [attr.aria-invalid]="errorRut() ? 'true' : null" [attr.aria-describedby]="errorRut() ? 'rut-compra-error' : 'rut-compra-ayuda'">
             @if (errorRut()) { <small class="error-campo" id="rut-compra-error" role="alert">{{ errorRut() }}</small> }
-            @else { <small id="rut-compra-ayuda">{{ config()?.pagoSimulado ? 'Usa una identificación ficticia para el ensayo.' : 'El MOP cotejará este dato con tu cédula.' }}</small> }
+            @else { <small id="rut-compra-ayuda">{{ config()?.modoPruebas ? 'Usa una identificación ficticia para el ensayo.' : 'El MOP cotejará este dato con tu cédula.' }}</small> }
           </label>
         } @else {
           <button class="boton boton--texto editar-rut" type="button" (click)="editarRut()" [disabled]="pagando()">Cambiar RUT del retiro</button>
         }
 
         @if (config() && !config()?.pagoHabilitado) {
-          <p class="aviso-pago" role="status">El pago en línea aún no está disponible.</p>
+          <p class="aviso-pago" role="status">{{ config()?.motivo || 'El pago en línea aún no está disponible.' }}</p>
         }
         <button class="boton pagar" type="submit" [disabled]="!puedePagar()">
           @if (pagando()) { Estamos confirmando tu pago… }

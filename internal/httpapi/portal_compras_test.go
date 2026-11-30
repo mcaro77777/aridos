@@ -119,8 +119,9 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 		t.Fatalf("Una ficha real no debe aparecer en modo simulado: %v", err)
 	}
 	actor := perfil{ID: mop, Roles: []string{"mop"}}
-	if err := s.emitirComprobanteRetiroQR(ctx, actor, token, entradaRetiroQR{Planta: planta, RUT: "11111111-1", IdentidadVerificada: true}); err != nil {
-		t.Fatal(err)
+	compartido := &Servidor{db: db, pagoSimulado: true}
+	if err := compartido.emitirComprobanteRetiroQR(ctx, actor, token, entradaRetiroQR{Planta: planta, RUT: "11111111-1", IdentidadVerificada: true}); err != nil {
+		t.Fatalf("La tarjeta simulada no debe interrumpir un retiro con pago real: %v", err)
 	}
 	filas, err = s.comprasDelPortal(ctx, comprador, 1, true)
 	if err != nil || len(filas) != 2 || filas[0].Estado != "autorizado" || filas[0].Token == nil || *filas[0].Token != token ||

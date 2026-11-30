@@ -60,7 +60,7 @@ func (s *Servidor) listarComprasDelPortal(w http.ResponseWriter, r *http.Request
 	for i := range filas {
 		if filas[i].PuedePagar {
 			if habilitado == nil {
-				valor := !s.modoPruebas && s.compraDirectaActiva(ctx)
+				valor := !s.usaPagoSimulado() && s.compraDirectaActiva(ctx)
 				habilitado = &valor
 			}
 			filas[i].PuedePagar = *habilitado
@@ -80,11 +80,11 @@ func (s *Servidor) comprasDelPortal(ctx context.Context, usuario int64, pagina i
 		qrJoin = ` LEFT JOIN compras_directas_aridos d ON d.orden_id=o.id
 			LEFT JOIN control_retiros_aridos q ON q.orden_id=o.id
 			LEFT JOIN plantas p ON p.id=q.planta_id`
-		qrAlcance = ` AND (d.usuario_id IS NULL OR d.usuario_id=?)`
+		qrAlcance = ` AND (d.usuario_id IS NULL OR d.usuario_id=?) AND (?=0 OR q.simulado=1 OR q.token IS NULL)`
 		operacionPago = `d.usuario_id IS NOT NULL AND q.token IS NULL AND o.estado='emitida'
 			AND b.saldo_clp>0 AND (o.vence_en IS NULL OR o.vence_en>=UTC_TIMESTAMP(3))
 			AND (pa.id IS NULL OR (pa.canal='flow' AND (pa.estado='rechazado' OR (pa.estado='pendiente' AND pa.observaciones LIKE 'https://%'))))`
-		args = append(args, usuario)
+		args = append(args, usuario, s.modoPruebas)
 	}
 	folioQR := "NULL"
 	if conQR {
@@ -157,9 +157,9 @@ func (s *Servidor) perfilCompraDelPortal(w http.ResponseWriter, r *http.Request)
 		FROM control_retiros_aridos q JOIN compras_directas_aridos d ON d.orden_id=q.orden_id
 		JOIN ordenes_pago_aridos o ON o.id=q.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id
 		JOIN pedidos_aridos p ON p.id=c.pedido_id
-		WHERE d.usuario_id=? AND q.simulado=? AND EXISTS(SELECT 1 FROM usuarios_solicitantes u
+		WHERE d.usuario_id=? AND q.simulado IN (?,?) AND EXISTS(SELECT 1 FROM usuarios_solicitantes u
 			WHERE u.usuario_id=d.usuario_id AND u.solicitante_id=p.solicitante_id)
-		ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 1`, usuario, s.modoPruebas).Scan(&rut)
+		ORDER BY q.simulado,q.creado_en DESC,q.orden_id DESC LIMIT 1`, usuario, s.modoPruebas, s.usaPagoSimulado()).Scan(&rut)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) && !tablaMySQLNoExiste(err) {
 		s.errorFlujo(w, err)
 		return

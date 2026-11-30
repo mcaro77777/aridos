@@ -140,6 +140,7 @@
                     @if (mov.folio_orden) {
                       <strong>{{ mov.folio_orden }}{{ mov.codigo_referencia ? ' · ' + mov.codigo_referencia : '' }}</strong>
                     }
+                    @if (mov.marca_pago) { <small>{{ mov.marca_pago }}</small> }
                     @if (mov.cliente) { <span>Cliente {{ mov.cliente }}</span> }
                     <span>{{ mov.motivo }}</span>
                     @if (mov.tipo === 'despacho') { <small>Fecha de carga {{ mov.fecha_operativa | date:'dd/MM/yyyy':'UTC' }}</small> }

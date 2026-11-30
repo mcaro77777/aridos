@@ -25,27 +25,60 @@ import (
 
 type correoCompraConfig struct {
 	smtp          configRegistroSMTP
+	simulado      bool
 	destinatarios []string
 	copias        []string
 }
 
-func cargarCorreoCompra() (correoCompraConfig, error) {
-	usuario := strings.TrimSpace(os.Getenv("GMAIL_USER"))
-	clave := strings.Join(strings.Fields(os.Getenv("GMAIL_PASSWORD")), "")
-	if !correoValido(usuario) || clave == "" || strings.ContainsRune(clave, 0) {
-		return correoCompraConfig{}, errors.New("configura GMAIL_USER y GMAIL_PASSWORD")
-	}
+func destinatariosCompraSimulada() ([]string, error) {
 	destinatarios := strings.Split(os.Getenv("ARIDOS_CORREOS_PRUEBA"), ",")
 	for i, correo := range destinatarios {
 		destinatarios[i] = strings.ToLower(strings.TrimSpace(correo))
 	}
 	if len(destinatarios) != 2 || destinatarios[0] == destinatarios[1] || !correoValido(destinatarios[0]) || !correoValido(destinatarios[1]) {
-		return correoCompraConfig{}, errors.New("configura los dos destinatarios en ARIDOS_CORREOS_PRUEBA")
+		return nil, errors.New("configura los dos destinatarios en ARIDOS_CORREOS_PRUEBA")
+	}
+	return destinatarios, nil
+}
+
+func cargarGmailCompra() (configRegistroSMTP, error) {
+	usuario := strings.TrimSpace(os.Getenv("GMAIL_USER"))
+	clave := strings.Join(strings.Fields(os.Getenv("GMAIL_PASSWORD")), "")
+	if !correoValido(usuario) || clave == "" || strings.ContainsRune(clave, 0) {
+		return configRegistroSMTP{}, errors.New("configura GMAIL_USER y GMAIL_PASSWORD")
+	}
+	return configRegistroSMTP{host: "smtp.gmail.com", puerto: "587", tlsModo: "starttls", usuario: usuario, clave: clave, remitente: usuario}, nil
+}
+
+func cargarCorreoCompra() (correoCompraConfig, error) {
+	smtp, err := cargarGmailCompra()
+	if err != nil {
+		return correoCompraConfig{}, err
+	}
+	destinatarios, err := destinatariosCompraSimulada()
+	if err != nil {
+		return correoCompraConfig{}, err
 	}
 	return correoCompraConfig{
-		smtp:          configRegistroSMTP{host: "smtp.gmail.com", puerto: "587", tlsModo: "starttls", usuario: usuario, clave: clave, remitente: usuario},
+		smtp:          smtp,
+		simulado:      true,
 		destinatarios: destinatarios,
 	}, nil
+}
+
+func cargarCorreoCompraCompartida() (correoCompraConfig, error) {
+	smtp, err := cargarGmailCompra()
+	if err != nil {
+		return correoCompraConfig{}, err
+	}
+	copias, err := cargarCopiasCompra()
+	if err != nil {
+		return correoCompraConfig{}, err
+	}
+	if len(copias) != 2 {
+		return correoCompraConfig{}, errors.New("configura los dos correos en ARIDOS_CORREOS_COPIA")
+	}
+	return correoCompraConfig{smtp: smtp, simulado: true, copias: copias}, nil
 }
 
 func cargarCorreoCompraProduccion() (correoCompraConfig, error) {
@@ -53,13 +86,21 @@ func cargarCorreoCompraProduccion() (correoCompraConfig, error) {
 	if !valida {
 		return correoCompraConfig{}, errors.New("configura el servidor de correo en ARIDOS_SMTP_*")
 	}
+	copias, err := cargarCopiasCompra()
+	if err != nil {
+		return correoCompraConfig{}, err
+	}
+	return correoCompraConfig{smtp: smtp, copias: copias}, nil
+}
+
+func cargarCopiasCompra() ([]string, error) {
 	var copias []string
 	if lista := strings.TrimSpace(os.Getenv("ARIDOS_CORREOS_COPIA")); lista != "" {
 		vistos := make(map[string]bool)
 		for _, valor := range strings.Split(lista, ",") {
 			correo := strings.ToLower(strings.TrimSpace(valor))
 			if !correoValido(correo) {
-				return correoCompraConfig{}, errors.New("revisa las direcciones en ARIDOS_CORREOS_COPIA")
+				return nil, errors.New("revisa las direcciones en ARIDOS_CORREOS_COPIA")
 			}
 			if !vistos[correo] {
 				copias = append(copias, correo)
@@ -67,7 +108,7 @@ func cargarCorreoCompraProduccion() (correoCompraConfig, error) {
 			}
 		}
 	}
-	return correoCompraConfig{smtp: smtp, copias: copias}, nil
+	return copias, nil
 }
 
 func (s *Servidor) enlaceRetiroQR(token string) (string, error) {
@@ -111,18 +152,25 @@ func (s *Servidor) encolarCorreoCompra(ctx context.Context, tx *sql.Tx, ordenID 
 
 // IniciarCorreosCompra entrega los comprobantes encolados después de confirmar el pago.
 func (s *Servidor) IniciarCorreosCompra(ctx context.Context) {
-	var config correoCompraConfig
-	var err error
 	if s.modoPruebas {
-		config, err = cargarCorreoCompra()
-	} else {
-		config, err = cargarCorreoCompraProduccion()
+		config, err := cargarCorreoCompra()
+		s.iniciarColaCompra(ctx, config, err, true)
+		return
 	}
+	config, err := cargarCorreoCompraProduccion()
+	s.iniciarColaCompra(ctx, config, err, false)
+	compartida, err := cargarCorreoCompraCompartida()
+	if err == nil || s.usaPagoSimulado() {
+		s.iniciarColaCompra(ctx, compartida, err, true)
+	}
+}
+
+func (s *Servidor) iniciarColaCompra(ctx context.Context, config correoCompraConfig, err error, simulado bool) {
 	if err == nil {
 		_, err = s.enlaceRetiroQR("validacion")
 	}
 	if err != nil {
-		s.logger.Warn("los correos de compra quedan pendientes", "configuracion", err.Error())
+		s.logger.Warn("los correos de compra quedan pendientes", "pagoSimulado", simulado, "configuracion", err.Error())
 		return
 	}
 	go func() {
@@ -149,7 +197,7 @@ func (s *Servidor) IniciarCorreosCompra(ctx context.Context) {
 
 const avisoPagoNoVigente = "Pago sin vigencia"
 
-func (s *Servidor) tomarCorreoCompra(ctx context.Context) (ordenID int64, intento int, err error) {
+func (s *Servidor) tomarCorreoCompra(ctx context.Context, simulado bool) (ordenID int64, intento int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
@@ -159,7 +207,7 @@ func (s *Servidor) tomarCorreoCompra(ctx context.Context) (ordenID int64, intent
 		JOIN control_retiros_aridos q ON q.orden_id=co.orden_id
 		WHERE co.enviado_en IS NULL AND co.siguiente_intento_en<=UTC_TIMESTAMP(3) AND q.simulado=?
 		AND (co.ultimo_error IS NULL OR co.ultimo_error<>?)
-		ORDER BY co.siguiente_intento_en,co.orden_id LIMIT 1 FOR UPDATE SKIP LOCKED`, s.modoPruebas, avisoPagoNoVigente).Scan(&ordenID, &intento)
+		ORDER BY co.siguiente_intento_en,co.orden_id LIMIT 1 FOR UPDATE SKIP LOCKED`, simulado, avisoPagoNoVigente).Scan(&ordenID, &intento)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -173,14 +221,14 @@ func (s *Servidor) tomarCorreoCompra(ctx context.Context) (ordenID int64, intent
 }
 
 func (s *Servidor) procesarSiguienteCorreoCompra(ctx context.Context, config correoCompraConfig, enviar func(context.Context, []string, []byte) error) (bool, error) {
-	ordenID, intento, err := s.tomarCorreoCompra(ctx)
+	ordenID, intento, err := s.tomarCorreoCompra(ctx, config.simulado)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	recibo, token, propietario, vigente, err := s.leerReciboCorreoCompra(ctx, ordenID)
+	recibo, token, propietario, vigente, err := s.leerReciboCorreoCompra(ctx, ordenID, config.simulado)
 	if err != nil {
 		return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Lectura de la compra", err)
 	}
@@ -204,7 +252,7 @@ func (s *Servidor) procesarSiguienteCorreoCompra(ctx context.Context, config cor
 	return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Error de entrega SMTP", err)
 }
 
-func (s *Servidor) leerReciboCorreoCompra(ctx context.Context, ordenID int64) (recibo reciboPagoCompra, token, propietario string, vigente bool, err error) {
+func (s *Servidor) leerReciboCorreoCompra(ctx context.Context, ordenID int64, simulado bool) (recibo reciboPagoCompra, token, propietario string, vigente bool, err error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return recibo, "", "", false, err
@@ -216,7 +264,7 @@ func (s *Servidor) leerReciboCorreoCompra(ctx context.Context, ordenID int64) (r
 		COALESCE(comprador.correo,''),`+estadoRetiroQR+desdeRetiroQR+`
 		LEFT JOIN compras_directas_aridos cd ON cd.orden_id=o.id
 		LEFT JOIN usuarios comprador ON comprador.id=cd.usuario_id
-		WHERE o.id=? AND q.simulado=?`, ordenID, s.modoPruebas).
+		WHERE o.id=? AND q.simulado=?`, ordenID, simulado).
 		Scan(&recibo.folio, &token, &recibo.montoCLP, &recibo.pagadoEn, &recibo.simulado, &cotizacion, &propietario, &estado)
 	if err != nil {
 		return recibo, "", "", false, err
@@ -242,7 +290,7 @@ func (s *Servidor) reintentarCorreoCompra(ctx context.Context, ordenID int64, in
 func (c correoCompraConfig) mensaje(recibo reciboPagoCompra, enlace, propietario string) ([]byte, []string, error) {
 	para := c.destinatarios
 	var copias []string
-	if !recibo.simulado {
+	if !recibo.simulado || len(para) == 0 {
 		if !correoValido(propietario) {
 			return nil, nil, errors.New("la compra no tiene un correo de cliente válido")
 		}

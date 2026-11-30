@@ -28,8 +28,8 @@ func (s *Servidor) resumenFlujo(w http.ResponseWriter, r *http.Request) {
 	q := "WITH periodos AS (SELECT 'Seleccionado' periodo,CAST(? AS DATE) inicio,CAST(? AS DATE) fin UNION ALL SELECT 'Anterior',CAST(? AS DATE),CAST(? AS DATE)) " +
 		"SELECT t.periodo,t.inicio,t.fin, " +
 		"(SELECT COUNT(*) FROM ordenes_pago_aridos o WHERE o.emitida_en>=t.inicio AND o.emitida_en<DATE_ADD(t.fin,INTERVAL 1 DAY) AND o.estado<>'anulada') AS ordenes, " +
-		"(SELECT COALESCE(SUM(o.monto_clp),0) FROM ordenes_pago_aridos o WHERE o.emitida_en>=t.inicio AND o.emitida_en<DATE_ADD(t.fin,INTERVAL 1 DAY) AND o.estado<>'anulada') AS emitido_clp, " +
-		"(SELECT COALESCE(SUM(p.monto_clp),0) FROM pagos_aridos p WHERE p.pagado_en>=t.inicio AND p.pagado_en<DATE_ADD(t.fin,INTERVAL 1 DAY) AND p.estado='confirmado') AS pagado_clp, " +
+		"(SELECT COALESCE(SUM(o.monto_clp),0) FROM ordenes_pago_aridos o WHERE o.emitida_en>=t.inicio AND o.emitida_en<DATE_ADD(t.fin,INTERVAL 1 DAY) AND o.estado<>'anulada' AND NOT " + ordenConPagoSimuladoSQL + ") AS emitido_clp, " +
+		"(SELECT COALESCE(SUM(p.monto_clp),0) FROM pagos_aridos p WHERE p.pagado_en>=t.inicio AND p.pagado_en<DATE_ADD(t.fin,INTERVAL 1 DAY) AND p.estado='confirmado' AND p.canal<>'simulado') AS pagado_clp, " +
 		"(SELECT COALESCE(SUM(a.monto_neto_clp),0) FROM abonos_aridos a WHERE a.fecha_abono BETWEEN t.inicio AND t.fin AND a.estado='conciliado') AS conciliado_clp, " +
 		"(SELECT COUNT(*) FROM viajes_aridos v JOIN entregas e ON e.id=v.entrega_id WHERE e.fecha_entrega BETWEEN t.inicio AND t.fin AND e.estado='confirmada') AS viajes, " +
 		"(SELECT COALESCE(SUM(em.cantidad_entregada),0) FROM viajes_aridos v JOIN entregas e ON e.id=v.entrega_id JOIN entregas_materiales em ON em.entrega_id=e.id WHERE e.fecha_entrega BETWEEN t.inicio AND t.fin AND e.estado='confirmada') AS despachado_m3 FROM periodos t"

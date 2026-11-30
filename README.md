@@ -112,7 +112,34 @@ Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_RE
 - Flow usa `POST /api/flow/confirmacion` para notificar y `POST /api/flow/retorno` para volver a **Mis compras**. Al confirmar el pago se habilita la ficha con QR y el comprobante PDF, y se encola el correo. El MOP valida la identidad antes de autorizar y reservar el retiro. Revisa la [confirmación de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/order-confirmation).
 - El cliente siempre entra a **Comprar áridos** y consulta el estado en **Mis compras**. Cuando el pago en línea está pendiente de configuración, el portal muestra las tarifas y el historial, e indica que el botón de pago aún no está disponible.
 
-### Ensayo de compra directa y retiro con QR
+### Tarjeta simulada en `gestion_aridos`
+
+La tarjeta de ensayo aprueba la compra en el portal. El comprobante, el QR, la validación del MOP y las entregas usan los mismos registros y actualizan el stock de la planta. Los pesos de una tarjeta de prueba se excluyen de la recaudación. Si corresponde recuperar existencias después del ensayo, registra el ajuste y su motivo en inventario.
+
+1. En DBeaver selecciona `gestion_aridos` y ejecuta completo [`migracion_compra_directa_aridos.sql`](documentacion/migracion_compra_directa_aridos.sql). Para habilitar la tarjeta a una cuenta existente con perfil **Cliente**, cambia el correo del ejemplo y ejecuta este bloque en la misma base.
+
+```sql
+USE gestion_aridos;
+SET @correo_cliente = 'cliente@example.com';
+UPDATE usuarios u
+JOIN usuarios_roles r ON r.usuario_id = u.id AND r.rol_codigo = 'cliente'
+SET u.pago_simulado_habilitado = TRUE
+WHERE u.correo = @correo_cliente AND u.activo = TRUE;
+```
+
+2. En EasyPanel conserva el `DATABASE_DSN` que apunta a `gestion_aridos`. Agrega estas variables y vuelve a implementar la aplicación. Configura `APP_BASE_URL` con el dominio HTTPS que abre el QR. La clave de aplicación Gmail se guarda en el entorno del servicio.
+
+```dotenv
+ARIDOS_MODO_PRUEBAS=0
+ARIDOS_PAGO_SIMULADO=1
+GMAIL_USER=remitente@gmail.com
+GMAIL_PASSWORD=CLAVE_DE_APLICACION_GMAIL
+ARIDOS_CORREOS_COPIA=destino1@example.com,destino2@example.com
+```
+
+3. Entra con la cuenta habilitada y pulsa **Ir al pago de prueba**. El correo con PDF y QR se dirige al cliente autenticado con las copias configuradas. Después pueden validar el retiro en el MOP y completar una o varias entregas en la planta. Al volver a `ARIDOS_PAGO_SIMULADO=0` se cierra la tarjeta de prueba para compras nuevas y siguen disponibles los retiros ya registrados.
+
+### Ensayo en base separada
 
 1. Desde la carpeta del proyecto ejecuta `powershell -NoProfile -File .\documentacion\preparar_base_pruebas.ps1`. Abre `tmp/base_pruebas_aridos.sql` en DBeaver y ejecútalo como script completo sobre tu conexión MySQL. Crea `gestion_aridos_pruebas` y aplica las cinco migraciones en orden. Puedes volver a ejecutar el script para actualizar esa base.
 2. En el servicio de EasyPanel para el ensayo, usa las variables de abajo y conserva una cuenta de administrador y un `APP_AUTH_SECRET` propios del ambiente. El dominio en `APP_BASE_URL` debe abrir para quienes reciban el QR. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.

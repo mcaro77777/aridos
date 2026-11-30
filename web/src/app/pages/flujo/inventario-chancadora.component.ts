@@ -30,6 +30,7 @@ type Movimiento = {
   responsable: string;
   motivo: string;
   folio_orden: string | null;
+  marca_pago: string | null;
   cliente: string | null;
   codigo_referencia: string | null;
   viaje_id: number | null;

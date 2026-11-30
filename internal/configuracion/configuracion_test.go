@@ -4,6 +4,7 @@ import "testing"
 
 func TestCargarMinimo(t *testing.T) {
 	t.Setenv("ARIDOS_MODO_PRUEBAS", "")
+	t.Setenv("ARIDOS_PAGO_SIMULADO", "")
 	t.Setenv("DATABASE_DSN", "usuario:clave@tcp(mysql:3306)/gestion_aridos")
 	t.Setenv("APP_ADMIN_USER", "admin")
 	t.Setenv("APP_ADMIN_PASSWORD", "una-clave-muy-segura")
@@ -18,6 +19,7 @@ func TestCargarMinimo(t *testing.T) {
 }
 
 func TestModoPruebasSeAislaEnSuBaseDeDatos(t *testing.T) {
+	t.Setenv("ARIDOS_PAGO_SIMULADO", "")
 	casos := []struct {
 		modo, esquema string
 		enPruebas     bool
@@ -39,6 +41,19 @@ func TestModoPruebasSeAislaEnSuBaseDeDatos(t *testing.T) {
 				t.Fatalf("modo de pruebas %t, error %v", cfg.ModoPruebas, err)
 			}
 		})
+	}
+}
+
+func TestPagoSimuladoEnEsquemaOperativo(t *testing.T) {
+	t.Setenv("ARIDOS_MODO_PRUEBAS", "0")
+	t.Setenv("ARIDOS_PAGO_SIMULADO", "1")
+	cfg := Configuracion{DSN: "usuario:clave@tcp(mysql:3306)/gestion_aridos"}
+	if err := cfg.configurarModoPruebas(); err != nil || !cfg.PagoSimulado || cfg.ModoPruebas {
+		t.Fatalf("la simulación de tarjeta debe mantener el esquema operativo: %v", err)
+	}
+	t.Setenv("ARIDOS_PAGO_SIMULADO", "2")
+	if err := cfg.configurarModoPruebas(); err == nil {
+		t.Fatal("la variable de simulación debe usar 0 o 1")
 	}
 }
 

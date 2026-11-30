@@ -153,8 +153,9 @@ func registrarRetiroDigital(ctx context.Context, tx *sql.Tx, ordenID int64, rut 
 }
 
 func (s *Servidor) alcanceRetiroQR(p perfil) (string, []any, error) {
+	const modo = "(?=0 OR q.simulado=1)"
 	if p.permite("mop", "tesoreria") {
-		return "q.simulado=?", []any{s.modoPruebas}, nil
+		return modo, []any{s.modoPruebas}, nil
 	}
 	var condiciones []string
 	args := []any{s.modoPruebas}
@@ -172,7 +173,7 @@ func (s *Servidor) alcanceRetiroQR(p perfil) (string, []any, error) {
 	if len(condiciones) == 0 {
 		return "", nil, errSinPermiso
 	}
-	return "q.simulado=? AND (" + strings.Join(condiciones, " OR ") + ")", args, nil
+	return modo + " AND (" + strings.Join(condiciones, " OR ") + ")", args, nil
 }
 
 func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perfil) (fichaRetiroQR, error) {
@@ -372,7 +373,9 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 	}
 	defer tx.Rollback()
 	var ordenID int64
-	if err = tx.QueryRowContext(ctx, `SELECT orden_id FROM control_retiros_aridos WHERE token=? AND simulado=?`, token, s.modoPruebas).Scan(&ordenID); err != nil {
+	var simulado bool
+	if err = tx.QueryRowContext(ctx, `SELECT orden_id,simulado FROM control_retiros_aridos
+		WHERE token=? AND (?=0 OR simulado=1)`, token, s.modoPruebas).Scan(&ordenID, &simulado); err != nil {
 		if tablaMySQLNoExiste(err) {
 			return sql.ErrNoRows
 		}
@@ -398,17 +401,8 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 		}
 		return tx.Commit()
 	}
-	canal := "flow"
-	if s.modoPruebas {
-		canal = "simulado"
-	}
-	var pagoConfirmado bool
-	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos
-		WHERE orden_id=? AND canal=? AND estado='confirmado' AND monto_clp=?)`, ordenID, canal, orden.monto).Scan(&pagoConfirmado); err != nil {
+	if err = comprobarPagoRetiroQR(ctx, tx, ordenID, orden.monto, simulado); err != nil {
 		return err
-	}
-	if !pagoConfirmado {
-		return conflicto("El pago debe estar confirmado para autorizar el retiro")
 	}
 	// El registro histórico vincula las reservas a una referencia interna estable.
 	entrada := entradaFlujo{ID: ordenID, Planta: datos.Planta, Tipo: "centro_costo", Nombre: folioOrden}
@@ -429,4 +423,20 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 		return err
 	}
 	return tx.Commit()
+}
+
+func comprobarPagoRetiroQR(ctx context.Context, tx *sql.Tx, orden, monto int64, simulado bool) error {
+	canal := "flow"
+	if simulado {
+		canal = "simulado"
+	}
+	var confirmado bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos
+		WHERE orden_id=? AND canal=? AND estado='confirmado' AND monto_clp=?)`, orden, canal, monto).Scan(&confirmado); err != nil {
+		return err
+	}
+	if !confirmado {
+		return conflicto("El pago asociado al comprobante debe estar confirmado")
+	}
+	return nil
 }

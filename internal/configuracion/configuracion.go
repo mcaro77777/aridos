@@ -25,6 +25,7 @@ type Configuracion struct {
 	DuracionSesion       time.Duration
 	Produccion           bool
 	ModoPruebas          bool
+	PagoSimulado         bool
 	OrigenPermitido      string
 	TiempoLectura        time.Duration
 	TiempoEscritura      time.Duration
@@ -124,6 +125,13 @@ func (c *Configuracion) configurarModoPruebas() error {
 		c.ModoPruebas = true
 	default:
 		return errors.New("ARIDOS_MODO_PRUEBAS debe ser 0 o 1")
+	}
+	switch strings.TrimSpace(os.Getenv("ARIDOS_PAGO_SIMULADO")) {
+	case "", "0":
+	case "1":
+		c.PagoSimulado = true
+	default:
+		return errors.New("ARIDOS_PAGO_SIMULADO debe ser 0 o 1")
 	}
 	db, err := mysql.ParseDSN(c.DSN)
 	if err != nil {

@@ -35,6 +35,7 @@ type Opciones struct {
 	ClaveAdministrador   string
 	CookieSegura         bool
 	ModoPruebas          bool
+	PagoSimulado         bool
 	OrigenPermitido      string
 	DirectorioCliente    string
 }
@@ -48,6 +49,7 @@ type Servidor struct {
 	claveAdministrador   string
 	cookieSegura         bool
 	modoPruebas          bool
+	pagoSimulado         bool
 	origenPermitido      string
 	directorioCliente    string
 	manejador            http.Handler
@@ -68,6 +70,7 @@ func Nuevo(op Opciones) (*Servidor, error) {
 		claveAdministrador:   op.ClaveAdministrador,
 		cookieSegura:         op.CookieSegura,
 		modoPruebas:          op.ModoPruebas,
+		pagoSimulado:         op.PagoSimulado,
 		origenPermitido:      strings.TrimRight(op.OrigenPermitido, "/"),
 		directorioCliente:    op.DirectorioCliente,
 	}

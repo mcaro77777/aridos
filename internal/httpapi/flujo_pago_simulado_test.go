@@ -158,6 +158,7 @@ func TestPagoSimuladoMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := correoCompraConfig{
+		simulado:      true,
 		smtp:          configRegistroSMTP{remitente: "pruebas@example.test"},
 		destinatarios: []string{"primera@example.test", "segunda@example.test"},
 	}

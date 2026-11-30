@@ -49,6 +49,7 @@ func ejecutar(logger *slog.Logger) error {
 		ClaveAdministrador:   cfg.ClaveAdministrador,
 		CookieSegura:         cfg.Produccion,
 		ModoPruebas:          cfg.ModoPruebas,
+		PagoSimulado:         cfg.PagoSimulado,
 		OrigenPermitido:      cfg.OrigenPermitido,
 		DirectorioCliente:    cfg.DirectorioCliente,
 	})

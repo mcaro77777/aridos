@@ -16,6 +16,7 @@ import (
 )
 
 const maximoTotalCompraDirecta = 1<<53 - 1
+const codigoCuentaCompraPrueba = "TARJETA_PRUEBA"
 
 var identificadorCompra = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -40,8 +41,9 @@ type resultadoCompraDirecta struct {
 }
 
 func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
-	if !s.compraDirectaActiva(r.Context()) {
-		s.errorFlujo(w, conflicto("El pago en línea aún no está disponible"))
+	p := perfilActual(r)
+	if err := s.habilitacionCompraDirecta(r.Context(), p); err != nil {
+		s.errorFlujo(w, err)
 		return
 	}
 	var entrada entradaCompraDirecta
@@ -80,7 +82,6 @@ func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	p := perfilActual(r)
 	resultado, err := s.registrarCompraDirecta(ctx, tx, p, entrada)
 	if err == nil {
 		err = tx.Commit()
@@ -89,7 +90,7 @@ func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
 		s.errorFlujo(w, err)
 		return
 	}
-	if !s.modoPruebas {
+	if !s.usaPagoSimulado() {
 		resultado, err = s.iniciarPagoCompraDirecta(ctx, p, resultado.OrdenID, llamarFlow, false)
 		if err != nil {
 			s.errorFlujo(w, err)
@@ -133,7 +134,7 @@ func (s *Servidor) registrarCompraDirecta(ctx context.Context, tx *sql.Tx, p per
 	}
 	resultado.OrdenID = orden.Int64
 	resultado.Estado = "pendiente"
-	if s.modoPruebas {
+	if s.usaPagoSimulado() {
 		resultado.resultadoPagoSimulado, err = s.confirmarPagoSimulado(ctx, tx, p, entradaPagoSimulado{ID: orden.Int64, RUT: e.RUT})
 		if err != nil {
 			return resultado, err
@@ -173,7 +174,7 @@ func (s *Servidor) crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p pe
 	var cuenta int64
 	var err error
 	nota := "Compra directa en el portal"
-	if s.modoPruebas {
+	if s.usaPagoSimulado() {
 		cuenta, err = obtenerCuentaCompraPrueba(ctx, tx)
 		nota = "Compra directa de prueba"
 	} else {
@@ -195,7 +196,7 @@ func (s *Servidor) crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p pe
 	if _, err = aceptarFlujo(ctx, tx, p, entradaFlujo{ID: cotizacion}); err != nil {
 		return 0, err
 	}
-	return idCompraDirecta(emitirOrdenFlujo(ctx, tx, p, entradaFlujo{ID: cotizacion, Cuenta: cuenta, Nota: nota}))
+	return idCompraDirecta(emitirOrdenConCuenta(ctx, tx, p, entradaFlujo{ID: cotizacion, Cuenta: cuenta, Nota: nota}, s.usaPagoSimulado()))
 }
 
 func idCompraDirecta(resultado any, err error) (int64, error) {
@@ -211,21 +212,21 @@ func idCompraDirecta(resultado any, err error) (int64, error) {
 
 func obtenerCuentaCompraPrueba(ctx context.Context, tx *sql.Tx) (int64, error) {
 	const consulta = `SELECT id FROM cuentas_recaudadoras
-		WHERE codigo='TARJETA_PRUEBA' AND banco='Simulación' AND numero_cuenta='PRUEBA'
+		WHERE codigo=? AND banco='Simulación' AND numero_cuenta='PRUEBA'
 		AND activa=1 AND admite_flow=0`
 	var cuenta int64
-	err := tx.QueryRowContext(ctx, consulta).Scan(&cuenta)
+	err := tx.QueryRowContext(ctx, consulta, codigoCuentaCompraPrueba).Scan(&cuenta)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return cuenta, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,activa)
-		VALUES('TARJETA_PRUEBA','Compra de prueba','Simulación','Tarjeta simulada','PRUEBA',1)
-		ON DUPLICATE KEY UPDATE codigo=cuentas_recaudadoras.codigo`); err != nil {
+		VALUES(?,'Compra de prueba','Simulación','Tarjeta simulada','PRUEBA',1)
+		ON DUPLICATE KEY UPDATE codigo=cuentas_recaudadoras.codigo`, codigoCuentaCompraPrueba); err != nil {
 		return 0, err
 	}
-	if err := tx.QueryRowContext(ctx, consulta).Scan(&cuenta); err != nil {
+	if err := tx.QueryRowContext(ctx, consulta, codigoCuentaCompraPrueba).Scan(&cuenta); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return 0, conflicto("Revisa la cuenta sintética TARJETA_PRUEBA en la base de pruebas")
+			return 0, conflicto("Revisa la cuenta de recaudación TARJETA_PRUEBA")
 		}
 		return 0, err
 	}

@@ -26,8 +26,8 @@ type intentoCompraFlow struct {
 }
 
 func obtenerCuentaCompraFlow(ctx context.Context, db consultaCompraDirecta) (int64, error) {
-	consulta := "SELECT COALESCE(MIN(id),0),COUNT(*) FROM cuentas_recaudadoras WHERE activa=1 AND admite_flow=1"
-	var argumentos []any
+	consulta := "SELECT COALESCE(MIN(id),0),COUNT(*) FROM cuentas_recaudadoras WHERE activa=1 AND admite_flow=1 AND codigo<>?"
+	argumentos := []any{codigoCuentaCompraPrueba}
 	if codigo := strings.TrimSpace(os.Getenv("ARIDOS_CUENTA_FLOW")); codigo != "" {
 		consulta += " AND codigo=?"
 		argumentos = append(argumentos, codigo)
@@ -43,10 +43,7 @@ func obtenerCuentaCompraFlow(ctx context.Context, db consultaCompraDirecta) (int
 }
 
 func (s *Servidor) compraDirectaActiva(ctx context.Context) bool {
-	if s.modoPruebas {
-		return true
-	}
-	if !flowConfigurado() {
+	if s.usaPagoSimulado() || !flowConfigurado() {
 		return false
 	}
 	if _, err := s.origenCheckoutFlow(); err != nil {
@@ -58,11 +55,21 @@ func (s *Servidor) compraDirectaActiva(ctx context.Context) bool {
 	if _, err := obtenerCuentaCompraFlow(ctx, s.db); err != nil {
 		return false
 	}
-	// Las compras pagadas dependen del RUT persistido, la ficha QR y la cola de correo.
-	var esquemaListo bool
-	err := s.db.QueryRowContext(ctx, `SELECT
+	return s.esquemaCompraDirectaListo(ctx, false)
+}
+
+// Las compras pagadas dependen del RUT persistido, la ficha QR y la cola de correo.
+func (s *Servidor) esquemaCompraDirectaListo(ctx context.Context, simulado bool) bool {
+	consulta := `SELECT
 		EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='compras_directas_aridos' AND column_name='rut')
-		AND (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('control_retiros_aridos','correos_compra_aridos','entregas_retiro_qr_aridos'))=3`).Scan(&esquemaListo)
+		AND (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('control_retiros_aridos','correos_compra_aridos','entregas_retiro_qr_aridos'))=3`
+	if simulado {
+		consulta += `
+		AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='usuarios' AND column_name='pago_simulado_habilitado')
+		AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='pagos_aridos' AND column_name='canal' AND LOCATE('''simulado''',column_type)>0)`
+	}
+	var esquemaListo bool
+	err := s.db.QueryRowContext(ctx, consulta).Scan(&esquemaListo)
 	return err == nil && esquemaListo
 }
 
@@ -112,6 +119,9 @@ func (s *Servidor) reservarIntentoCompraFlow(ctx context.Context, p perfil, orde
 	o, err := leerOrden(ctx, tx, ordenID)
 	if err != nil {
 		return resultado, nil, err
+	}
+	if o.cuentaSimulada {
+		return resultado, nil, conflicto("Esta orden corresponde a un pago de prueba")
 	}
 	resultado, err = leerResultadoCompraFlow(ctx, tx, p, ordenID)
 	if err != nil {
@@ -168,6 +178,9 @@ func (s *Servidor) reservarIntentoCompraFlow(ctx context.Context, p perfil, orde
 }
 
 func (s *Servidor) iniciarPagoCompraDirecta(ctx context.Context, p perfil, ordenID int64, llamar clienteFlow, reintentar bool) (resultadoCompraDirecta, error) {
+	if s.usaPagoSimulado() {
+		return resultadoCompraDirecta{}, conflicto("La compra en línea usa actualmente la tarjeta de prueba")
+	}
 	origen, err := s.origenCheckoutFlow()
 	if err != nil {
 		return resultadoCompraDirecta{}, err

@@ -141,3 +141,45 @@ func TestCorreoDeCompraProduccionUsaDestinatariosDeCompra(t *testing.T) {
 		t.Fatalf("encabezados del correo de producción incorrectos: %v", msg.Header)
 	}
 }
+
+func TestCorreoDeCompraConTarjetaSimuladaEnBaseCompartida(t *testing.T) {
+	t.Setenv("GMAIL_USER", "remitente@example.test")
+	t.Setenv("GMAIL_PASSWORD", "abcd efgh ijkl mnop")
+	t.Setenv("ARIDOS_CORREOS_PRUEBA", "aislado1@example.test,aislado2@example.test")
+	t.Setenv("ARIDOS_CORREOS_COPIA", "mop@example.test,operaciones@example.test")
+	c, err := cargarCorreoCompraCompartida()
+	if err != nil || !c.simulado || c.smtp.host != "smtp.gmail.com" || len(c.destinatarios) != 0 {
+		t.Fatalf("Configuración compartida de correo inválida: %v", err)
+	}
+	r := reciboPagoCompra{folio: "AR-COMPARTIDA", montoCLP: 1000, pagadoEn: time.Now(), simulado: true}
+	const enlace = "https://aridos.example.test/retiro/token"
+	for _, prueba := range []struct {
+		comprador string
+		copias    []string
+	}{
+		{"comprador@example.test", []string{"mop@example.test", "operaciones@example.test"}},
+		{"operaciones@example.test", []string{"mop@example.test"}},
+	} {
+		contenido, destinos, err := c.mensaje(r, enlace, prueba.comprador)
+		if err != nil || !slices.Equal(destinos, append([]string{prueba.comprador}, prueba.copias...)) {
+			t.Fatalf("No se usaron el comprador y las copias esperadas: %v, %v", destinos, err)
+		}
+		msg, err := mail.ReadMessage(bytes.NewReader(contenido))
+		if err != nil {
+			t.Fatal(err)
+		}
+		para, err := msg.Header.AddressList("To")
+		if err != nil || len(para) != 1 || para[0].Address != prueba.comprador {
+			t.Fatalf("El comprobante debe llegar al comprador autenticado: %v", err)
+		}
+		cc, err := msg.Header.AddressList("Cc")
+		if err != nil || len(cc) != len(prueba.copias) {
+			t.Fatalf("Copias incorrectas: %v", err)
+		}
+		for i, copia := range cc {
+			if copia.Address != prueba.copias[i] {
+				t.Fatalf("Copia inesperada: %s", copia.Address)
+			}
+		}
+	}
+}

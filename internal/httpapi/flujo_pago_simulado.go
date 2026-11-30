@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -20,9 +21,71 @@ type resultadoPagoSimulado struct {
 	Token    string `json:"token,omitempty"`
 }
 
+type estadoPagoPortal struct {
+	PagoSimulado   bool   `json:"pagoSimulado"`
+	PagoHabilitado bool   `json:"pagoHabilitado"`
+	ModoPruebas    bool   `json:"modoPruebas"`
+	Motivo         string `json:"motivo,omitempty"`
+}
+
+func (s *Servidor) usaPagoSimulado() bool {
+	return s.modoPruebas || s.pagoSimulado
+}
+
+func (s *Servidor) autorizarPagoSimulado(ctx context.Context, db consultaCompraDirecta, p perfil) error {
+	if s.modoPruebas {
+		return nil
+	}
+	// La autorización explícita de la cuenta la asigna el administrador.
+	// El registro público por sí solo no habilita la tarjeta simulada.
+	if !s.pagoSimulado || p.ID <= 0 || !slices.Contains(p.Roles, "cliente") {
+		return errSinPermiso
+	}
+	var habilitado bool
+	err := db.QueryRowContext(ctx, `SELECT u.pago_simulado_habilitado FROM usuarios u
+		WHERE u.id=? AND u.activo=1 AND EXISTS(
+			SELECT 1 FROM usuarios_roles ur WHERE ur.usuario_id=u.id AND ur.rol_codigo='cliente'
+		) FOR SHARE OF u`, p.ID).Scan(&habilitado)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !habilitado) {
+		return errSinPermiso
+	}
+	return err
+}
+
+func (s *Servidor) habilitacionCompraDirecta(ctx context.Context, p perfil) error {
+	if s.modoPruebas {
+		return nil
+	}
+	if s.pagoSimulado {
+		if !s.esquemaCompraDirectaListo(ctx, true) {
+			return conflicto("El pago de prueba necesita que Administración actualice la base de datos")
+		}
+		return s.autorizarPagoSimulado(ctx, s.db, p)
+	}
+	if !s.compraDirectaActiva(ctx) {
+		return conflicto("El pago en línea aún no está disponible")
+	}
+	return nil
+}
+
 func (s *Servidor) configuracionPago(w http.ResponseWriter, r *http.Request) {
+	estado := estadoPagoPortal{PagoSimulado: s.usaPagoSimulado(), ModoPruebas: s.modoPruebas}
+	err := s.habilitacionCompraDirecta(r.Context(), perfilActual(r))
+	estado.PagoHabilitado = err == nil
+	if s.pagoSimulado && !s.modoPruebas && err != nil {
+		var regla *conflictoError
+		switch {
+		case errors.Is(err, errSinPermiso):
+			estado.Motivo = "Esta cuenta no está habilitada para el pago de prueba. Consulta con Administración."
+		case errors.As(err, &regla):
+			estado.Motivo = regla.Error()
+		default:
+			s.errorFlujo(w, err)
+			return
+		}
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	escribirJSON(w, http.StatusOK, map[string]bool{"pagoSimulado": s.modoPruebas, "pagoHabilitado": s.compraDirectaActiva(r.Context())})
+	escribirJSON(w, http.StatusOK, estado)
 }
 
 func (s *Servidor) simularPago(w http.ResponseWriter, r *http.Request) {
@@ -64,6 +127,12 @@ func (s *Servidor) confirmarPagoSimulado(ctx context.Context, tx *sql.Tx, p perf
 	o, err := leerOrden(ctx, tx, e.ID)
 	if err != nil {
 		return resultado, err
+	}
+	if err := s.autorizarPagoSimulado(ctx, tx, p); err != nil {
+		return resultado, err
+	}
+	if !s.modoPruebas && !o.cuentaSimulada {
+		return resultado, conflicto("Esta orden se creó para un pago real. Inicia una compra nueva para pagar con tarjeta de prueba")
 	}
 	if err := accesoCliente(ctx, tx, p, o.cliente); err != nil {
 		return resultado, err

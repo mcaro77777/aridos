@@ -22,6 +22,11 @@ const accesoPortalSolicitanteSQL = `EXISTS(SELECT 1 FROM usuarios_solicitantes u
 	JOIN usuarios_roles ur ON ur.usuario_id=u.id AND ur.rol_codigo='cliente'
 	WHERE us.solicitante_id=s.id AND u.activo=1)`
 
+const ordenConPagoSimuladoSQL = `EXISTS(SELECT 1 FROM pagos_aridos pa
+	WHERE pa.orden_id=o.id AND pa.canal='simulado')`
+
+const marcaPagoSimuladoSQL = `CASE WHEN ` + ordenConPagoSimuladoSQL + ` THEN 'Pago simulado' END AS marca_pago`
+
 const movimientosInventarioSQL = `WITH historial AS (
 	SELECT x.*,
 		x.cambio_fisico_m3-x.cambio_reservado_m3 AS cambio_disponible_m3,
@@ -33,7 +38,7 @@ const movimientosInventarioSQL = `WITH historial AS (
 SELECT x.id,x.planta_id,p.nombre AS planta,x.material_id,m.nombre AS material,
 	x.tipo,x.cambio_fisico_m3,x.cambio_reservado_m3,x.cambio_disponible_m3,x.saldo_disponible_m3,
 	x.motivo,x.fecha_operativa,x.registrado_por,u.nombre AS responsable,x.registrado_en,
-	x.retiro_id,o.folio AS folio_orden,s.codigo_referencia,c.nombre AS cliente,x.viaje_id
+	x.retiro_id,o.folio AS folio_orden,s.codigo_referencia,c.nombre AS cliente,x.viaje_id,` + marcaPagoSimuladoSQL + `
 FROM historial x
 JOIN plantas p ON p.id=x.planta_id
 JOIN materiales m ON m.id=x.material_id
@@ -63,7 +68,7 @@ var consultasFlujo = map[string]consultaFlujo{
 		FROM vista_resumen_solicitudes r WHERE NOT EXISTS(SELECT 1 FROM ordenes_pago_aridos o WHERE o.solicitud_id=r.solicitud_id)`, "r.solicitante_id", "", "r.fecha_compra"},
 	"materiales":    {[]string{"cliente", "atencion_municipal", "operador_chancadora", "tesoreria", "mop"}, "SELECT id,nombre,precio_unitario_actual_clp AS precio FROM materiales WHERE activo=1 AND unidad_medida='m3'", "", "", ""},
 	"plantas":       {[]string{"operador_chancadora", "atencion_municipal", "tesoreria", "mop"}, "SELECT p.id,p.nombre,p.codigo,p.ubicacion FROM plantas p WHERE p.activa=1", "", "p.id", ""},
-	"cuentas":       {[]string{"atencion_municipal", "tesoreria"}, "SELECT id,titular,banco,activa,admite_flow FROM cuentas_recaudadoras", "", "", ""},
+	"cuentas":       {[]string{"atencion_municipal", "tesoreria"}, "SELECT id,titular,banco,activa,admite_flow FROM cuentas_recaudadoras WHERE codigo<>'" + codigoCuentaCompraPrueba + "'", "", "", ""},
 	"pedidos":       {[]string{"cliente", "atencion_municipal"}, "SELECT p.id,s.nombre AS cliente,p.estado,p.origen,p.contacto,p.observaciones,p.creado_en FROM pedidos_aridos p JOIN solicitantes s ON s.id=p.solicitante_id", "s.id", "", "p.creado_en"},
 	"pedido-lineas": {[]string{"cliente", "atencion_municipal"}, "SELECT l.pedido_id,l.material_id,m.nombre AS material,l.cantidad_m3 FROM pedidos_aridos_materiales l JOIN pedidos_aridos p ON p.id=l.pedido_id JOIN materiales m ON m.id=l.material_id WHERE p.id=?", "p.solicitante_id", "", ""},
 	"cotizaciones": {[]string{"cliente", "atencion_municipal"}, `SELECT c.id,c.folio,c.pedido_id,s.nombre AS cliente,c.estado,
@@ -71,7 +76,7 @@ var consultasFlujo = map[string]consultaFlujo{
 		c.vence_en,c.observaciones FROM cotizaciones_aridos c JOIN pedidos_aridos p ON p.id=c.pedido_id
 		JOIN solicitantes s ON s.id=p.solicitante_id WHERE c.estado<>'borrador'`, "s.id", "", "c.emitida_en"},
 	"cotizacion-lineas": {[]string{"cliente", "atencion_municipal"}, "SELECT l.material_id,m.nombre AS material,l.cantidad_m3,l.precio_unitario_clp AS precio,ROUND(l.cantidad_m3*l.precio_unitario_clp) AS total_clp FROM cotizaciones_aridos_materiales l JOIN cotizaciones_aridos c ON c.id=l.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN materiales m ON m.id=l.material_id WHERE c.id=? AND c.estado<>'borrador'", "p.solicitante_id", "", ""},
-	"ordenes":           {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, "SELECT o.id,o.folio,s.nombre AS cliente,o.estado,o.monto_clp,b.pagado_clp,b.saldo_clp,o.emitida_en,o.instrucciones_pago,sl.numero_memo,sl.numero_cea FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN solicitantes s ON s.id=p.solicitante_id JOIN vista_saldo_cobro_aridos b ON b.orden_id=o.id LEFT JOIN solicitudes sl ON sl.id=o.solicitud_id", "s.id", "", "o.emitida_en"},
+	"ordenes":           {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, "SELECT o.id,o.folio,s.nombre AS cliente,o.estado," + marcaPagoSimuladoSQL + ",o.monto_clp,b.pagado_clp,b.saldo_clp,o.emitida_en,o.instrucciones_pago,sl.numero_memo,sl.numero_cea FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN solicitantes s ON s.id=p.solicitante_id JOIN vista_saldo_cobro_aridos b ON b.orden_id=o.id LEFT JOIN solicitudes sl ON sl.id=o.solicitud_id", "s.id", "", "o.emitida_en"},
 	"orden-materiales":  {[]string{"cliente", "atencion_municipal", "tesoreria", "mop"}, "SELECT m.nombre AS material,cm.cantidad_m3 AS comprado_m3,COALESCE(v.cantidad_entregada,0) AS entregado_m3,cm.cantidad_m3-COALESCE(v.cantidad_entregada,0) AS pendiente_m3 FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id JOIN cotizaciones_aridos_materiales cm ON cm.cotizacion_id=c.id JOIN materiales m ON m.id=cm.material_id LEFT JOIN vista_saldos_solicitud_material v ON v.solicitud_id=o.solicitud_id AND v.material_id=cm.material_id WHERE o.id=?", "p.solicitante_id", "", ""},
 	"pagos":             {[]string{"cliente", "tesoreria", "mop"}, "SELECT pa.id,o.folio,pa.canal,pa.medio,pa.estado,pa.monto_clp,pa.pagado_en,CASE WHEN pa.canal='flow' AND pa.estado='pendiente' THEN NULL ELSE pa.observaciones END AS observaciones FROM pagos_aridos pa JOIN ordenes_pago_aridos o ON o.id=pa.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id", "p.solicitante_id", "", "pa.pagado_en"},
 	"inventario": {[]string{"operador_chancadora", "atencion_municipal", "tesoreria", "mop"}, `SELECT i.planta_id,i.planta,i.material_id,i.material,
@@ -82,8 +87,8 @@ var consultasFlujo = map[string]consultaFlujo{
 	"disponibilidad": {[]string{"cliente"}, `SELECT p.nombre AS planta,m.nombre AS material,i.fisico_m3-i.reservado_m3 AS disponible_m3
 		FROM inventario_aridos i JOIN plantas p ON p.id=i.planta_id JOIN materiales m ON m.id=i.material_id
 		WHERE p.activa=1 AND m.activo=1 AND m.unidad_medida='m3'`, "", "", ""},
-	"retiros":     {[]string{"operador_chancadora", "tesoreria", "mop"}, "SELECT r.id,o.folio,r.estado,a.planta_id,m.nombre AS material,a.cantidad_m3-a.entregado_m3-a.liberado_m3 AS pendiente_m3 FROM retiros_aridos r JOIN ordenes_pago_aridos o ON o.id=r.orden_id JOIN reservas_aridos a ON a.retiro_id=r.id JOIN materiales m ON m.id=a.material_id", "", "a.planta_id", ""},
-	"viajes":      {[]string{"cliente", "operador_chancadora", "tesoreria", "mop"}, "SELECT v.id,o.folio,v.retiro_id,v.planta_id,p.nombre AS planta,v.estado,v.programado_para,e.fecha_entrega FROM viajes_aridos v JOIN plantas p ON p.id=v.planta_id JOIN retiros_aridos r ON r.id=v.retiro_id JOIN ordenes_pago_aridos o ON o.id=r.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos pe ON pe.id=c.pedido_id LEFT JOIN entregas e ON e.id=v.entrega_id", "pe.solicitante_id", "v.planta_id", "e.fecha_entrega"},
+	"retiros":     {[]string{"operador_chancadora", "tesoreria", "mop"}, "SELECT r.id,o.folio,r.estado," + marcaPagoSimuladoSQL + ",a.planta_id,m.nombre AS material,a.cantidad_m3-a.entregado_m3-a.liberado_m3 AS pendiente_m3 FROM retiros_aridos r JOIN ordenes_pago_aridos o ON o.id=r.orden_id JOIN reservas_aridos a ON a.retiro_id=r.id JOIN materiales m ON m.id=a.material_id", "", "a.planta_id", ""},
+	"viajes":      {[]string{"cliente", "operador_chancadora", "tesoreria", "mop"}, "SELECT v.id,o.folio,v.retiro_id,v.planta_id,p.nombre AS planta,v.estado," + marcaPagoSimuladoSQL + ",v.programado_para,e.fecha_entrega FROM viajes_aridos v JOIN plantas p ON p.id=v.planta_id JOIN retiros_aridos r ON r.id=v.retiro_id JOIN ordenes_pago_aridos o ON o.id=r.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos pe ON pe.id=c.pedido_id LEFT JOIN entregas e ON e.id=v.entrega_id", "pe.solicitante_id", "v.planta_id", "e.fecha_entrega"},
 	"choferes":    {[]string{"operador_chancadora"}, "SELECT id,nombre FROM choferes WHERE activo=1", "", "", ""},
 	"vehiculos":   {[]string{"operador_chancadora"}, "SELECT id,patente FROM vehiculos WHERE activo=1", "", "", ""},
 	"abonos":      {[]string{"tesoreria", "mop"}, "SELECT abono_id AS id,origen,referencia_bancaria,folio_liquidacion,monto_neto_clp,bruto_clp,comision_clp,ajuste_clp,diferencia_clp,estado,fecha_abono FROM vista_conciliacion_aridos", "", "", "fecha_abono"},

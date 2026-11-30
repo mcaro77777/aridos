@@ -149,6 +149,10 @@ func rechazarCotizacionFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entrad
 }
 
 func emitirOrdenFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
+	return emitirOrdenConCuenta(ctx, tx, p, e, false)
+}
+
+func emitirOrdenConCuenta(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo, simulada bool) (any, error) {
 	var estado string
 	if err := tx.QueryRowContext(ctx, "SELECT estado FROM cotizaciones_aridos WHERE id=? FOR UPDATE", e.ID).Scan(&estado); err != nil {
 		return nil, err
@@ -157,7 +161,8 @@ func emitirOrdenFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo)
 		return nil, conflicto("La cotización debe estar aceptada")
 	}
 	var titular, banco, tipo, numero string
-	if err := tx.QueryRowContext(ctx, "SELECT titular,banco,tipo_cuenta,numero_cuenta FROM cuentas_recaudadoras WHERE id=? AND activa=1", e.Cuenta).Scan(&titular, &banco, &tipo, &numero); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT titular,banco,tipo_cuenta,numero_cuenta FROM cuentas_recaudadoras
+		WHERE id=? AND activa=1 AND (codigo=?)=?`, e.Cuenta, codigoCuentaCompraPrueba, simulada).Scan(&titular, &banco, &tipo, &numero); err != nil {
 		return nil, err
 	}
 	var monto int64
@@ -185,11 +190,15 @@ type ordenFlujo struct {
 	id, cliente, cuenta, monto int64
 	solicitud                  sql.NullInt64
 	estado                     string
+	cuentaSimulada             bool
 }
 
 func leerOrden(ctx context.Context, tx *sql.Tx, id int64) (ordenFlujo, error) {
 	o := ordenFlujo{id: id}
-	err := tx.QueryRowContext(ctx, "SELECT p.solicitante_id,o.cuenta_recaudadora_id,o.monto_clp,o.solicitud_id,o.estado FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id WHERE o.id=? FOR UPDATE OF o", id).Scan(&o.cliente, &o.cuenta, &o.monto, &o.solicitud, &o.estado)
+	err := tx.QueryRowContext(ctx, `SELECT p.solicitante_id,o.cuenta_recaudadora_id,o.monto_clp,o.solicitud_id,o.estado,a.codigo=?
+		FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id
+		JOIN cuentas_recaudadoras a ON a.id=o.cuenta_recaudadora_id WHERE o.id=? FOR UPDATE OF o`, codigoCuentaCompraPrueba, id).
+		Scan(&o.cliente, &o.cuenta, &o.monto, &o.solicitud, &o.estado, &o.cuentaSimulada)
 	return o, err
 }
 
@@ -206,6 +215,9 @@ func informarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo
 	}
 	if err = accesoCliente(ctx, tx, p, o.cliente, "tesoreria"); err != nil {
 		return nil, err
+	}
+	if o.cuentaSimulada {
+		return nil, conflicto("Esta orden corresponde a un pago de prueba")
 	}
 	if directa, err := esCompraDirecta(ctx, tx, e.ID); err != nil {
 		return nil, err
@@ -233,6 +245,9 @@ func confirmarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFluj
 	o, err := leerOrden(ctx, tx, orden)
 	if err != nil {
 		return nil, err
+	}
+	if o.cuentaSimulada {
+		return nil, conflicto("Esta orden corresponde a un pago de prueba")
 	}
 	if o.estado != "emitida" || !fechaValida(e.Fecha) || validarLargo("Referencia bancaria", e.Referencia, 1, 120) != nil {
 		return nil, conflicto("Indica la fecha de abono y la referencia de cartola")

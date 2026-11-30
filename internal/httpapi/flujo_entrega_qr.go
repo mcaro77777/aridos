@@ -97,9 +97,10 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	var retiro, planta sql.NullInt64
 	var folio sql.NullString
 	var rutComprador string
-	if err = tx.QueryRowContext(ctx, `SELECT orden_id,retiro_id,planta_id,comprobante_folio,rut
-		FROM control_retiros_aridos WHERE token=? AND simulado=?`, token, s.modoPruebas).
-		Scan(&orden, &retiro, &planta, &folio, &rutComprador); err != nil {
+	var simulado bool
+	if err = tx.QueryRowContext(ctx, `SELECT orden_id,retiro_id,planta_id,comprobante_folio,rut,simulado
+		FROM control_retiros_aridos WHERE token=? AND (?=0 OR simulado=1)`, token, s.modoPruebas).
+		Scan(&orden, &retiro, &planta, &folio, &rutComprador, &simulado); err != nil {
 		if tablaMySQLNoExiste(err) {
 			return sql.ErrNoRows
 		}
@@ -114,7 +115,8 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	if rut != rutComprador || !strings.EqualFold(datos.FolioComprobante, folio.String) {
 		return conflicto("El RUT y el folio deben coincidir con el comprobante de retiro")
 	}
-	if _, err = leerOrden(ctx, tx, orden); err != nil {
+	o, err := leerOrden(ctx, tx, orden)
+	if err != nil {
 		return err
 	}
 	var referencia any
@@ -148,6 +150,9 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	rows.Close()
 	if yaRegistrado {
 		return tx.Commit()
+	}
+	if err = comprobarPagoRetiroQR(ctx, tx, orden, o.monto, simulado); err != nil {
+		return err
 	}
 	nota := "Entrega con comprobante " + folio.String
 	accion := "entregar"

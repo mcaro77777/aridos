@@ -93,8 +93,8 @@ func llamarFlow(ctx context.Context, metodo, ruta string, params url.Values) (da
 }
 
 func (s *Servidor) iniciarFlow(w http.ResponseWriter, r *http.Request) {
-	if s.modoPruebas {
-		s.errorFlujo(w, conflicto("El modo de pruebas permite únicamente el pago simulado"))
+	if s.usaPagoSimulado() {
+		s.errorFlujo(w, conflicto("La compra en línea usa actualmente la tarjeta de prueba"))
 		return
 	}
 	p := perfilActual(r)
@@ -184,6 +184,9 @@ func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, 
 	o, err := leerOrden(ctx, tx, id)
 	if err != nil {
 		return "", err
+	}
+	if o.cuentaSimulada {
+		return "", conflicto("Esta orden corresponde a un pago de prueba")
 	}
 	if err = accesoCliente(ctx, tx, p, o.cliente); err != nil {
 		return "", err

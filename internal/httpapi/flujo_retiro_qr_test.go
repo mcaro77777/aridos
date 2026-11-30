@@ -68,6 +68,8 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 	}
 	defer db.Close()
 	s := &Servidor{db: db, modoPruebas: true}
+	compartido := &Servidor{db: db, pagoSimulado: true}
+	operativo := &Servidor{db: db}
 	ctx := context.Background()
 	semilla := func(q string, args ...any) int64 {
 		t.Helper()
@@ -128,7 +130,7 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 			t.Fatalf("El QR anterior a la emisión debe quedar fuera del alcance: %v", err)
 		}
 	}
-	if f, err := s.cargarFichaRetiroQR(ctx, token, cliente); err != nil || f.Estado != "pendiente_validacion" || f.PuedeEmitir {
+	if f, err := compartido.cargarFichaRetiroQR(ctx, token, cliente); err != nil || f.Estado != "pendiente_validacion" || f.PuedeEmitir || !f.Simulado {
 		t.Fatalf("Ficha de cliente inesperada: estado %s, permiso %t, error %v", f.Estado, f.PuedeEmitir, err)
 	}
 	if f, err := s.cargarFichaRetiroQR(ctx, token, mop); err != nil || !f.PuedeEmitir || f.RUT != "12345678-5" ||
@@ -140,8 +142,8 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 		t.Fatal("Se emitió un comprobante con RUT distinto")
 	}
 	emision.RUT = rut
-	for i := 0; i < 2; i++ {
-		if err = s.emitirComprobanteRetiroQR(ctx, mop, token, emision); err != nil {
+	for _, servidor := range []*Servidor{compartido, s} {
+		if err = servidor.emitirComprobanteRetiroQR(ctx, mop, token, emision); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,7 +157,7 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 		Operacion: "b80a8a14-6899-4ee7-9184-92e3224d1dff", Fecha: "2026-11-28", Chofer: chofer, Vehiculo: vehiculo,
 		Lineas: []lineaFlujo{{Material: material, Cantidad: 5}}, ReferenciaContingencia: "QA hoja 1 fila 8",
 	}
-	if err = s.registrarEntregaRetiroQR(ctx, plantaOp, token, datos); err != nil {
+	if err = compartido.registrarEntregaRetiroQR(ctx, plantaOp, token, datos); err != nil {
 		t.Fatal(err)
 	}
 	datos.Operacion = "fe233228-e028-4834-a335-382540ec3562"
@@ -176,8 +178,8 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 		t.Fatal("Se entregó más que el saldo autorizado")
 	}
 	datos.Lineas[0].Cantidad = 7
-	if err = s.registrarEntregaRetiroQR(ctx, plantaOp, token, datos); err != nil {
-		t.Fatal(err)
+	if err = operativo.registrarEntregaRetiroQR(ctx, plantaOp, token, datos); err != nil {
+		t.Fatalf("Desactivar la tarjeta simulada no debe interrumpir un retiro autorizado: %v", err)
 	}
 	if err = s.registrarEntregaRetiroQR(ctx, plantaOp, token, datos); err != nil {
 		t.Fatalf("El reintento del despacho final debe ser idempotente: %v", err)

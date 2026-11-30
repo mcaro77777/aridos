@@ -427,7 +427,7 @@ export class FlujoComponent {
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
   readonly configuracionPago = signal<ConfiguracionPago | null>(null);
-  readonly modoPruebas = computed(() => this.configuracionPago()?.pagoSimulado === true);
+  readonly modoPruebas = computed(() => this.configuracionPago()?.modoPruebas === true);
   readonly errorConfiguracionPago = signal(false);
   readonly folioDevuelto = computed(() => this.parametros().get('folio') ?? '');
   readonly disponibles = computed(() => {
@@ -510,7 +510,7 @@ export class FlujoComponent {
   consultarConfiguracionPago(): void {
     this.errorConfiguracionPago.set(false);
     this.http.get<ConfiguracionPago>(this.apiFlujo + 'configuracion-pago').pipe(takeUntilDestroyed(this.destruccion)).subscribe({
-      next: (config) => this.configuracionPago.set({ pagoSimulado: config.pagoSimulado === true, pagoHabilitado: config.pagoHabilitado === true || config.pagoSimulado === true }),
+      next: (config) => this.configuracionPago.set(config),
       error: () => this.errorConfiguracionPago.set(true),
     });
   }
@@ -1010,7 +1010,7 @@ export class FlujoComponent {
       nombre_solicitante: 'Cliente', estado_cumplimiento: 'Estado de entrega',
       total_comprado: 'Comprado (m³)', total_entregado: 'Entregado (m³)', total_pendiente: 'Pendiente (m³)',
       disponible_m3: 'Disponible (m³)',
-      simulado: 'Simulado', tarjeta_simulada: 'Tarjeta simulada',
+      marca_pago: 'Pago', simulado: 'Pago simulado', tarjeta_simulada: 'Tarjeta simulada',
       ocurrido_en: 'Fecha y hora', accion: 'Acción',
     };
     if (nombres[codigo]) return nombres[codigo];
@@ -1046,10 +1046,11 @@ export class FlujoComponent {
   }
 
   esEstado(campo: string): boolean {
-    return ['estado', 'estado_cumplimiento', 'activo', 'activa', 'acceso_portal'].includes(campo);
+    return ['estado', 'estado_cumplimiento', 'activo', 'activa', 'acceso_portal', 'marca_pago'].includes(campo);
   }
 
   tonoEstado(valor: Valor, campo: string): string {
+    if (campo === 'marca_pago') return 'advertencia';
     if (campo === 'activo' || campo === 'activa' || campo === 'acceso_portal') return Number(valor) ? 'exito' : '';
     const estado = String(valor);
     if (['aceptada', 'pagada', 'confirmado', 'entregado', 'despachado', 'autorizado', 'revisada', 'conciliado', 'completa'].includes(estado)) return 'exito';

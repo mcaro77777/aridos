@@ -68,7 +68,7 @@ func (s *Servidor) listarPreciosAridos(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Servidor) historialPrecioArido(w http.ResponseWriter, r *http.Request) {
-	if !perfilActual(r).permite("mop") {
+	if !perfilActual(r).permite() {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
@@ -108,12 +108,12 @@ func (s *Servidor) historialPrecioArido(w http.ResponseWriter, r *http.Request) 
 
 func (s *Servidor) actualizarPrecioArido(w http.ResponseWriter, r *http.Request) {
 	p := perfilActual(r)
-	if !p.permite("mop") {
+	if !p.permite() {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
 	if p.ID <= 0 {
-		s.errorFlujo(w, conflicto("Ingresa con una cuenta individual del MOP o de Administración para cambiar el precio"))
+		s.errorFlujo(w, conflicto("Ingresa con una cuenta de Administración para cambiar el precio"))
 		return
 	}
 	id, ok := idRuta(w, r)

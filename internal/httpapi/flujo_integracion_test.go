@@ -629,10 +629,13 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	rutaPrecio := fmt.Sprintf("/api/flujo/precios-aridos/%d", material)
 	cambioPrecio := fmt.Sprintf(`{"precio":%d,"precioAnterior":%d,"motivo":"Tarifa anual QA"}`, precioVigente+1500, precioVigente)
 	llamada("PUT", rutaPrecio, cambioPrecio, cliente, 403)
+	llamada("GET", "/api/flujo/precios-aridos", "", mop, 200)
+	llamada("PUT", rutaPrecio, cambioPrecio, mop, 403)
 	llamada("PUT", rutaPrecio, cambioPrecio, bootstrap, 200)
-	llamada("PUT", rutaPrecio, cambioPrecio, mop, 409)
+	llamada("PUT", rutaPrecio, cambioPrecio, bootstrap, 409)
 	var historia struct{ Filas []cambioPrecioArido }
-	respuestaPrecio := llamada("GET", rutaPrecio+"/historial", "", mop, 200)
+	llamada("GET", rutaPrecio+"/historial", "", mop, 403)
+	respuestaPrecio := llamada("GET", rutaPrecio+"/historial", "", bootstrap, 200)
 	if err := json.Unmarshal(respuestaPrecio.Body.Bytes(), &historia); err != nil || len(historia.Filas) != 1 ||
 		historia.Filas[0].Anterior == nil || *historia.Filas[0].Anterior != precioVigente ||
 		historia.Filas[0].Nuevo == nil || *historia.Filas[0].Nuevo != precioVigente+1500 || historia.Filas[0].Motivo != "Tarifa anual QA" ||

@@ -104,7 +104,8 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 	semilla("INSERT INTO inventario_aridos(planta_id,material_id,fisico_m3) VALUES(?,?,40)", planta, material)
 	cuenta := semilla(`INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,activa)
 		VALUES(?,'QA','QA','corriente','1',1)`, "c-"+sufijo)
-	pedido := semilla("INSERT INTO pedidos_aridos(solicitante_id,origen,creado_por) VALUES(?,'portal',?)", clienteID, cliente.ID)
+	correoCliente := "cliente-" + sufijo + "@example.test"
+	pedido := semilla("INSERT INTO pedidos_aridos(solicitante_id,origen,contacto,creado_por) VALUES(?,'portal',?,?)", clienteID, correoCliente, cliente.ID)
 	cotizacion := semilla(`INSERT INTO cotizaciones_aridos(pedido_id,folio,estado,emitida_por,emitida_en)
 		VALUES(?,?,'aceptada',?,UTC_TIMESTAMP(3))`, pedido, "coti-"+sufijo, mop.ID)
 	semilla(`INSERT INTO cotizaciones_aridos_materiales(cotizacion_id,material_id,cantidad_m3,precio_unitario_clp)
@@ -124,6 +125,13 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 	token := pago.Token
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
+	}
+	for _, conPresenciales := range []bool{true, false} {
+		filas, err := s.ventasMOP(ctx, correoCliente, conPresenciales)
+		if err != nil || len(filas) != 1 || filas[0].Presencial || filas[0].Folio != "venta-"+sufijo ||
+			filas[0].Estado != "pendiente_validacion" || filas[0].Token == nil || *filas[0].Token != token {
+			t.Fatalf("el listado del MOP debe encontrar la compra del portal por correo: %+v (%v)", filas, err)
+		}
 	}
 	for _, p := range []perfil{otro, plantaOp} {
 		if _, err = s.cargarFichaRetiroQR(ctx, token, p); !errors.Is(err, sql.ErrNoRows) {

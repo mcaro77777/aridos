@@ -74,7 +74,7 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 | Atención municipal | `/atencion` | Compras y su siguiente paso |
 | Tesorería | `/tesoreria` | Buscar y revisar pagos |
 | Chancadora | `/chancadora` | Retiros autorizados |
-| MOP | `/mop` | Verificar y emitir comprobantes de retiro |
+| MOP | `/mop` | Ventas y comprobantes de retiro |
 | Administración | `/administracion` | Usuarios y roles |
 
 El personal también puede entrar por `/acceso`. Una cuenta con un perfil de personal va a su módulo. Con varios perfiles, puede elegir desde esa entrada. Administración puede acceder a los módulos del personal.
@@ -100,14 +100,14 @@ En **Conciliación**, registra depósitos y comisiones de pagos confirmados de F
 
 ### MOP
 
-En **Retiros**, abre la ficha con el enlace del QR o busca por el folio de compra o de retiro. Coteja la cédula del cliente, confirma la planta, emite el comprobante e imprímelo. Aplica el timbre seco en relieve antes de entregar el papel. Para volver a imprimir, busca el mismo folio.
+En **Ventas**, busca por RUT, nombre, apellido, correo, celular o folio. También puedes pegar el enlace del QR. Abre la compra desde los resultados, coteja la cédula del cliente, confirma la planta, emite el comprobante e imprímelo. Aplica el timbre seco en relieve antes de entregar el papel.
 
-En **Resumen**, compara las compras pagadas, la recaudación y las entregas entre dos períodos. Las compras con pago simulado se informan aparte de la recaudación. En **Precios** puedes cambiar tarifas y consultar quién hizo cada cambio. En **Disponibilidad** puedes ver el saldo y los movimientos por planta. En **Rendiciones**, abre la fila de un cierre para registrar si queda revisado u observado.
+En **Resumen**, compara las compras pagadas, la recaudación y las entregas entre dos períodos. Las compras con pago simulado se informan aparte de la recaudación. En **Disponibilidad** puedes ver el saldo y los movimientos por planta. En **Rendiciones**, abre la fila de un cierre para registrar si queda revisado u observado. Las tarifas y su historial se administran en **Administración → Precios**.
 
 ### Venta presencial en el MOP
 
 1. En DBeaver, selecciona `gestion_aridos` y ejecuta [`migracion_venta_presencial_aridos.sql`](documentacion/migracion_venta_presencial_aridos.sql) y [`migracion_correos_copia_aridos.sql`](documentacion/migracion_correos_copia_aridos.sql) después de la migración de compra directa. Luego implementa esta versión.
-2. En **MOP → Venta presencial**, registra el RUT, nombre, apellido, celular y correo del cliente. Indica los materiales y cantidades. El sistema aplica el precio vigente de cada árido y calcula el total. El cliente puede comprar aunque todavía no tenga cuenta en el portal.
+2. En **MOP → Ventas**, pulsa **Venta presencial**. Registra el RUT, nombre, apellido, celular y correo del cliente. Indica los materiales y cantidades. El sistema aplica el precio vigente de cada árido y calcula el total. El cliente puede comprar aunque todavía no tenga cuenta en el portal.
 3. Con **Pago con tarjeta**, el cliente completa el pago en la pasarela configurada. Para habilitar Webpay vía Flow en el MOP, usa la configuración real de Flow y agrega `ARIDOS_FLOW_MEDIO_TARJETA` con el identificador de Webpay del comercio. Con `ARIDOS_PAGO_SIMULADO=1` se muestra la tarjeta de prueba. Consulta la [creación de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/create-order).
 4. Con **Transferencia bancaria**, selecciona la cuenta recaudadora institucional, entrega los datos al cliente y registra la fecha y referencia del depósito. Tesorería coteja la cartola y confirma el abono.
 5. Al quedar confirmado el pago, el sistema encola el comprobante con QR para el cliente y la lista de **Administración → Correos de copia**. La lista inicial se toma de `ARIDOS_CORREOS_COPIA`. Los cambios guardados desde Administración se aplican a los siguientes envíos. Desde la misma **Venta presencial**, el MOP coteja la cédula, confirma la planta y emite e imprime el comprobante de retiro para timbrarlo. Las ventas ya emitidas permiten reimprimir el comprobante al consultarlas por folio.
@@ -152,7 +152,7 @@ ARIDOS_CORREOS_COPIA=destino1@example.com,destino2@example.com
 
 1. Desde la carpeta del proyecto ejecuta `powershell -NoProfile -File .\documentacion\preparar_base_pruebas.ps1`. Abre `tmp/base_pruebas_aridos.sql` en DBeaver y ejecútalo como script completo sobre tu conexión MySQL. Crea `gestion_aridos_pruebas` y aplica las migraciones en orden. Puedes volver a ejecutar el script para actualizar esa base.
 2. En el servicio de EasyPanel para el ensayo, usa las variables de abajo y conserva una cuenta de administrador y un `APP_AUTH_SECRET` propios del ambiente. El dominio en `APP_BASE_URL` debe abrir para quienes reciban el QR. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.
-3. Con la cuenta administradora, registra la planta, el stock inicial, el chofer y el vehículo de prueba. En **MOP → Precios de áridos**, define el precio en pesos por m³. Para recorrer las pantallas con cada perfil, crea una cuenta MOP y una cuenta de operador con la planta de ensayo asignada.
+3. Con la cuenta administradora, registra la planta, el stock inicial, el chofer y el vehículo de prueba. En **Administración → Precios**, define el precio en pesos por m³. Para recorrer las pantallas con cada perfil, crea una cuenta MOP y una cuenta de operador con la planta de ensayo asignada.
 4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Ingresa el RUT ficticio `1-9` y pulsa **Ir al pago de prueba**. Revisa el total y la tarjeta ficticia en la pantalla de pago y confirma. El sistema pone en cola el correo con el PDF y el QR. **Mis compras** muestra el siguiente paso.
 5. En el MOP, coteja el RUT, selecciona la planta y emite e imprime el comprobante. Aplica el timbre seco al papel. La emisión asigna el retiro y reserva el material. El mismo folio se usa para reimprimir.
 6. En la planta, abre la ficha, verifica el comprobante y registra el volumen cargado. Si la entrega se anotó durante una caída, ingresa su fecha efectiva y la referencia local. El historial muestra cada entrega, el operador y el volumen que queda pendiente.

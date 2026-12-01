@@ -74,7 +74,6 @@ export class VentaPresencialComponent implements OnInit {
   readonly referencia = signal('');
   readonly fecha = signal('');
   readonly venta = signal<Venta | null>(null);
-  readonly folioBusqueda = signal('');
   readonly consultandoFolio = signal('');
   readonly cargandoEstado = signal(false);
   readonly cargando = signal(true);
@@ -181,17 +180,6 @@ export class VentaPresencialComponent implements OnInit {
     if (datos && !this.guardando()) this.enviar(datos);
   }
 
-  buscarVenta(): void {
-    const folio = this.folioBusqueda().trim();
-    if (!folio || this.bloqueado()) return;
-    if (!patronFolio.test(folio)) {
-      this.errorConsulta.set('Escribe el folio de compra que comienza con AR-.');
-      return;
-    }
-    this.consultar(folio, true);
-    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { folio }, queryParamsHandling: 'merge', replaceUrl: true });
-  }
-
   consultar(folio: string, enfocar = false): void {
     if (!folio || this.cargandoEstado() || this.emitiendoRetiro()) return;
     if (this.venta()?.folio !== folio) this.venta.set(null);
@@ -216,7 +204,6 @@ export class VentaPresencialComponent implements OnInit {
     if (this.emitiendoRetiro()) return;
     this.venta.set(null);
     this.consultandoFolio.set('');
-    this.folioBusqueda.set('');
     this.cliente.set(clienteVacio);
     this.erroresCliente.set({});
     this.cantidades.set(new Map());

@@ -57,6 +57,7 @@ func (s *Servidor) registrarRutasVentaPresencial(mux *http.ServeMux) {
 		})))
 	}
 	registrar("GET /api/mop/ventas/configuracion", s.configuracionVentaPresencial)
+	registrar("GET /api/mop/ventas", s.listarVentasMOP)
 	registrar("GET /api/mop/ventas/{folio}", s.consultarVentaPresencial)
 	registrar("POST /api/mop/ventas", s.crearVentaPresencial)
 }
@@ -346,9 +347,7 @@ func (s *Servidor) registrarRetiroTransferenciaPresencial(ctx context.Context, t
 func leerVentaPresencial(ctx context.Context, db consultaCompraDirecta, columna string, clave any, modoPruebas bool) (resultadoVentaPresencial, error) {
 	var venta resultadoVentaPresencial
 	var enlace, token sql.NullString
-	err := db.QueryRowContext(ctx, `SELECT o.id,o.folio,o.monto_clp,v.medio,COALESCE(pa.id,0),
-		CASE WHEN o.estado IN ('anulada','vencida') THEN 'anulado'
-			WHEN pa.estado='confirmado' AND b.saldo_clp<>0 THEN 'en_revision' ELSE COALESCE(pa.estado,'pendiente') END,
+	err := db.QueryRowContext(ctx, `SELECT o.id,o.folio,o.monto_clp,v.medio,COALESCE(pa.id,0),`+estadoVentaPresencialSQL+`,
 		COALESCE(pa.canal='simulado',0),CASE WHEN pa.canal='flow' AND o.estado='emitida' AND o.solicitud_id IS NULL THEN pa.observaciones END,
 		CASE WHEN b.saldo_clp=0 AND o.estado NOT IN ('anulada','vencida') AND COALESCE(r.estado,'')<>'revocado' THEN q.token END
 		FROM ventas_presenciales_aridos v JOIN ordenes_pago_aridos o ON o.id=v.orden_id

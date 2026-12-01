@@ -189,7 +189,11 @@ export class AccesoComponent {
       const parametros = this.route.snapshot.queryParamMap;
       const seccion = parametros.get('seccion');
       return this.router.createUrlTree(['/', modulo.ruta], {
-        queryParams: { seccion, folio: modulo.rol === 'mop' && seccion === 'venta-presencial' ? parametros.get('folio') : null },
+        queryParams: {
+          seccion,
+          folio: modulo.rol === 'mop' && seccion === 'venta-presencial' ? parametros.get('folio') : null,
+          retiro: modulo.rol === 'mop' && seccion === 'comprobantes-retiro' ? parametros.get('retiro') : null,
+        },
       });
     }
 

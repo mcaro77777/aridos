@@ -34,10 +34,10 @@ export class FichaRetiroComponent {
   private readonly botonImprimir = viewChild<ElementRef<HTMLButtonElement>>('botonImprimir');
 
   readonly estados = estadosRetiroQr;
-  readonly tokenVenta = input<string | null>(null);
+  readonly tokenVenta = input<string>();
   readonly emitiendo = output<boolean>();
-  readonly enVenta = computed(() => this.tokenVenta() !== null);
-  readonly token = computed(() => this.tokenVenta() ?? this.parametros().get('token') ?? '');
+  readonly enVenta = computed(() => !this.parametros().has('token') && Boolean(this.tokenVenta()));
+  readonly token = computed(() => this.parametros().get('token') ?? this.tokenVenta() ?? '');
   readonly ficha = signal<FichaRetiroQr | null>(null);
   readonly cargando = signal(false);
   readonly guardando = signal(false);

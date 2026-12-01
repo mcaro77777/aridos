@@ -77,7 +77,6 @@ export const secciones: Seccion[] = [
   // Conserva el destino de los enlaces antiguos de /gestion.
   { clave: 'movimientos', titulo: 'Movimientos de stock', ayuda: 'Consulta producción, ingresos, ajustes, reservas y salidas.', roles: [operador, mop], acciones: [] },
   { clave: 'comprobantes-retiro', titulo: 'Comprobantes de retiro', ayuda: 'Busca una compra por folio o abre la ficha desde el código QR.', roles: [mop, operador, tesoreria], acciones: [] },
-  { clave: 'precios-aridos', titulo: 'Precios de áridos', ayuda: 'Consulta y actualiza el precio por metro cúbico de cada material.', roles: [mop], acciones: [] },
   { clave: 'retiros', titulo: 'Retiros autorizados', ayuda: 'Coordina la llegada del camión para cargar los materiales reservados.', roles: [operador, tesoreria, mop], acciones: [
     { clave: 'coordinar', titulo: 'Programar viaje', roles: [operador], campos: [
       ['id', 'Retiro autorizado', 'retiros', true], ['planta', 'Planta', 'plantas', true], ['fecha', 'Fecha del viaje', 'date', true], ['nota', 'Horario o indicaciones', 'text'],
@@ -122,6 +121,7 @@ export const secciones: Seccion[] = [
       ['monto', 'Habilitar Flow en esta cuenta', 'boolean'],
     ] },
   ] },
+  { clave: 'precios-aridos', titulo: 'Precios', ayuda: 'Actualiza el precio por m³ y consulta el historial de cambios.', roles: [], acciones: [] },
   { clave: 'correos-copia', titulo: 'Correos de copia', ayuda: 'Define quién recibe una copia del comprobante de compra y su QR.', roles: [], acciones: [] },
   { clave: 'auditoria', titulo: 'Historial de cambios', ayuda: 'Consulta quién registró cada cambio y cuándo se hizo.', roles: [], acciones: [] },
 ];

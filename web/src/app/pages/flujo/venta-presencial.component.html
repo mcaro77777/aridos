@@ -54,19 +54,6 @@
     <app-ficha-retiro [tokenVenta]="qr" (emitiendo)="cambiarEmisionRetiro($event)" />
   }
 } @else {
-  <details class="tarjeta buscar-venta">
-    <summary>Consultar venta por folio</summary>
-    <form role="search" class="buscar-venta__formulario" (ngSubmit)="buscarVenta()">
-      <label class="campo">
-        <span class="campo__etiqueta">Folio de compra</span>
-        <input name="folioVenta" type="search" placeholder="AR-…" maxlength="64" autocomplete="off"
-          [ngModel]="folioBusqueda()" (ngModelChange)="folioBusqueda.set($event); errorConsulta.set('')" [disabled]="bloqueado()">
-      </label>
-      <button class="boton boton--secundario" type="submit" [disabled]="bloqueado() || !folioBusqueda().trim()">Consultar</button>
-    </form>
-    @if (errorConsulta()) { <p class="error-campo" role="alert">{{ errorConsulta() }}</p> }
-  </details>
-
   @if (errorVenta()) {
     <div #alerta class="alerta alerta--error error-venta" tabindex="-1" role="alert">
       <p>{{ errorVenta() }}</p>
@@ -86,7 +73,7 @@
   } @else if (configuracion(); as config) {
     @if (!tarifas().length) {
       <section class="tarjeta">
-        <app-estado-vacio titulo="Aún no hay materiales con precio" detalle="Registra las tarifas en Precios para vender." icono="catalogos" />
+        <app-estado-vacio titulo="Aún no hay materiales con precio" detalle="Pide a Administración que defina las tarifas para empezar a vender." icono="catalogos" />
       </section>
     } @else {
       <form class="venta-presencial" (ngSubmit)="preparar()" [attr.aria-busy]="guardando()">

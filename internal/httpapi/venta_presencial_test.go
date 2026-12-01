@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/url"
 	"os"
 	"strings"
@@ -76,6 +77,35 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	if err != nil || transferencia.Estado != "en_revision" || transferencia.Token != "" || transferencia.PagoID <= 0 || transferencia.Simulado {
 		t.Fatalf("transferencia antes de Tesorería: %+v (%v)", transferencia, err)
 	}
+	buscarVenta := func(busqueda string) filaVentaMOP {
+		t.Helper()
+		filas, err := s.ventasMOP(ctx, busqueda, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fila := range filas {
+			if fila.Folio == transferencia.Folio {
+				return fila
+			}
+		}
+		t.Fatalf("la búsqueda de %q no encontró la transferencia", busqueda)
+		return filaVentaMOP{}
+	}
+	for _, termino := range []string{"", transferencia.Folio, "00.000.002-7", "vecina", "DE ENSAYO", correoVecina, "999999999"} {
+		fila := buscarVenta(termino)
+		if !fila.Presencial || fila.Cliente != "Vecina De ensayo" || fila.Estado != "en_revision" || fila.Token != nil || fila.PagadoEn.IsZero() || fila.MontoClp != 400 {
+			t.Fatalf("venta pendiente en el listado: %+v", fila)
+		}
+	}
+	filas, err := s.ventasMOP(ctx, "vecina%example.test", true)
+	if err != nil || len(filas) != 0 {
+		t.Fatalf("el buscador debe tratar el porcentaje como literal: %+v (%v)", filas, err)
+	}
+	pendienteJSON, err := json.Marshal(buscarVenta(transferencia.Folio))
+	if err != nil || strings.Contains(string(pendienteJSON), correoVecina) || strings.Contains(string(pendienteJSON), e.Celular) ||
+		strings.Contains(string(pendienteJSON), `"rut"`) || strings.Contains(string(pendienteJSON), `"token"`) {
+		t.Fatalf("el listado pendiente expone datos reservados: %s (%v)", pendienteJSON, err)
+	}
 	if reintento, err := registrar(e); err != nil || reintento != transferencia {
 		t.Fatalf("reintento de transferencia: %+v (%v)", reintento, err)
 	}
@@ -99,6 +129,11 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	if err != nil || confirmada.Estado != "confirmado" || !tokenValidoRetiroQR(confirmada.Token) || confirmada.Medio != medioTransferenciaVenta {
 		t.Fatalf("transferencia confirmada: %+v (%v)", confirmada, err)
 	}
+	for _, termino := range []string{confirmada.Token, "https://aridos.example.test/retiro/" + confirmada.Token} {
+		if fila := buscarVenta(termino); fila.Estado != "pendiente_validacion" || fila.Token == nil || *fila.Token != confirmada.Token {
+			t.Fatalf("la búsqueda debe abrir la compra lista para emitir: %+v", fila)
+		}
+	}
 	if err := s.emitirComprobanteRetiroQR(ctx, funcionario, confirmada.Token, entradaRetiroQR{
 		RUT: e.RUT, Planta: planta, IdentidadVerificada: true,
 	}); err != nil {
@@ -110,6 +145,9 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	ficha, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, operador)
 	if err != nil || ficha.Comprobante == nil || ficha.Estado != "autorizado" || !ficha.PuedeEntregar {
 		t.Fatalf("retiro por transferencia no autorizado para entregar (%v)", err)
+	}
+	if fila := buscarVenta(ficha.Comprobante.Folio); fila.Estado != "autorizado" || fila.Planta == nil || *fila.Planta != "Planta de prueba" {
+		t.Fatalf("la venta presencial debe aparecer por folio del comprobante: %+v", fila)
 	}
 	chofer := crear("INSERT INTO choferes(nombre) VALUES('Chofer de prueba')")
 	vehiculo := crear("INSERT INTO vehiculos(patente) VALUES(?)", semilla[len(semilla)-6:])
@@ -124,6 +162,9 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT fisico_m3,reservado_m3 FROM inventario_aridos
 		WHERE planta_id=? AND material_id=?`, planta, material).Scan(&fisico, &reservado); err != nil || fisico != 8 || reservado != 0 {
 		t.Fatalf("stock después de entregar: físico %g, reservado %g (%v)", fisico, reservado, err)
+	}
+	if fila := buscarVenta(confirmada.Folio); fila.Estado != "cerrado" || fila.Token == nil {
+		t.Fatalf("listado de venta completada: %+v", fila)
 	}
 	tarjeta := e
 	tarjeta.Medio = medioTarjetaVenta

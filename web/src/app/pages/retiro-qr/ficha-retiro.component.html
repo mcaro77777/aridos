@@ -1,7 +1,7 @@
 <div class="vista-pantalla">
   @if (!enVenta()) {
     <a class="boton boton--texto enlace-volver" [routerLink]="destinoVolver()" [queryParams]="seccionVolver()">
-      <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a Retiros' : 'Volver a comprobantes' }}
+      <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a ventas' : 'Volver a comprobantes' }}
     </a>
   }
   @if (cargando()) {

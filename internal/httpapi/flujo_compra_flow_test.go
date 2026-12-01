@@ -104,6 +104,21 @@ func TestCompraDirectaFlowMySQL(t *testing.T) {
 	if repetida := compra(primeraOperacion); repetida != orden {
 		t.Fatal("repetir la operación debe recuperar la compra existente")
 	}
+	for _, termino := range []string{orden.Folio, "11.111.111-1", correo} {
+		filas, err := s.ventasMOP(ctx, termino, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var encontrado bool
+		for _, fila := range filas {
+			if fila.Folio == orden.Folio && !fila.Presencial && fila.Estado == "pendiente" && fila.Token == nil {
+				encontrado = true
+			}
+		}
+		if !encontrado {
+			t.Fatalf("la compra del portal pendiente debe quedar visible en MOP al buscar %q: %+v", termino, filas)
+		}
+	}
 	llamadas := atomic.Int32{}
 	referencia := make(chan string, 1)
 	liberar := make(chan struct{})

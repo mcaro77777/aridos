@@ -573,6 +573,7 @@ export class FlujoComponent {
     const { rol, seccionInicial } = this.modulo;
     if (this.enMop) {
       return [...seccionesMop, 'venta-presencial', 'viajes', 'abonos'].flatMap((clave) => {
+        if (seccionesAnterioresMop.has(clave)) return [];
         const seccion = visibles.find((s) => s.clave === clave && s.roles.includes(rol));
         return seccion ? [{ ...seccion, ...encabezadosMop[clave] }] : [];
       });

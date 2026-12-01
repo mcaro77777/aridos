@@ -96,13 +96,13 @@ El vecino elige los materiales, indica cuánto necesita y paga directamente en e
 
 En **Pagos**, busca por folio, cliente o referencia. Puedes filtrar por fecha y ver los pagos por revisar, los confirmados o los simulados. El detalle permite descargar el comprobante digital cuando está disponible. Para un pago bancario en revisión, compara el comprobante con la cartola y elige **Confirmar abono bancario** o **Rechazar comprobante** en el mismo detalle.
 
-En **Conciliación**, registra depósitos y comisiones de pagos confirmados de Flow. En **Rendiciones**, emite el cierre de los abonos conciliados para que el MOP lo revise. En **Disponibilidad**, consulta el saldo de materiales por planta.
+En **Conciliación**, registra depósitos y comisiones de pagos confirmados de Flow. En **Rendiciones**, emite el cierre de los abonos conciliados. En **Disponibilidad**, consulta el saldo de materiales por planta.
 
 ### MOP
 
 En **Ventas**, busca por RUT, nombre, apellido, correo, celular o folio. También puedes pegar el enlace del QR. Abre la compra desde los resultados, coteja la cédula del cliente, confirma la planta, emite el comprobante e imprímelo. Aplica el timbre seco en relieve antes de entregar el papel.
 
-En **Resumen**, compara las compras pagadas, la recaudación y las entregas entre dos períodos. Las compras con pago simulado se informan aparte de la recaudación. En **Disponibilidad** puedes ver el saldo y los movimientos por planta. En **Rendiciones**, abre la fila de un cierre para registrar si queda revisado u observado. Las tarifas y su historial se administran en **Administración → Precios**.
+En **Disponibilidad**, consulta el stock y el historial de movimientos de cada material por planta. Las tarifas y su historial se administran en **Administración → Precios**.
 
 ### Venta presencial en el MOP
 

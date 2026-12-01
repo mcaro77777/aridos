@@ -9,8 +9,10 @@ export interface ModuloPersonal {
 export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes', 'tramites-anteriores']);
 export const seccionesTesoreria = new Set(['pagos', 'abonos', 'rendiciones', 'inventario']);
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes']);
-export const seccionesMop = ['comprobantes-retiro', 'panel', 'inventario', 'rendiciones'] as const;
-export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos']);
+const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
+export const seccionesMop = ['comprobantes-retiro', 'panel', 'inventario', 'rendiciones']
+  .filter((clave) => !seccionesMopEnPausa.includes(clave));
+export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
   {

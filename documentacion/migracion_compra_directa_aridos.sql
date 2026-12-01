@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS control_retiros_aridos (
     comprobante_folio VARCHAR(32) UNIQUE,
     emitido_por BIGINT UNSIGNED,
     emitido_en DATETIME(3),
+    fecha_retiro DATE,
     creado_en DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     INDEX ix_control_retiro_planta (planta_id, emitido_en),
     FOREIGN KEY (orden_id) REFERENCES ordenes_pago_aridos(id),

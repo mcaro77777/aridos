@@ -82,10 +82,10 @@
           <div class="datos-cliente__campos">
             <label class="campo">
               <span class="campo__etiqueta">RUT</span>
-              <input name="rut" type="text" inputmode="numeric" placeholder="123456785" maxlength="9" pattern="[0-9]{9}" required
+              <input name="rut" type="text" placeholder="13701161-1" maxlength="16" autocapitalize="characters" spellcheck="false" required
                 [ngModel]="cliente().rut" (ngModelChange)="editarCliente('rut', $event)" [disabled]="bloqueado()"
                 [attr.aria-invalid]="erroresCliente().rut ? 'true' : null" aria-describedby="venta-rut-ayuda">
-              <small id="venta-rut-ayuda" [class.error-campo]="erroresCliente().rut">{{ erroresCliente().rut || '9 dígitos, sin puntos ni guion.' }}</small>
+              <small id="venta-rut-ayuda" [class.error-campo]="erroresCliente().rut">{{ erroresCliente().rut || 'Incluye el dígito verificador.' }}</small>
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Nombre</span>
@@ -103,10 +103,10 @@
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Celular</span>
-              <input name="celular" type="tel" maxlength="30" required
-                [ngModel]="cliente().celular" (ngModelChange)="editarCliente('celular', $event)" [disabled]="bloqueado()"
-                [attr.aria-invalid]="erroresCliente().celular ? 'true' : null">
-              @if (erroresCliente().celular; as error) { <small class="error-campo">{{ error }}</small> }
+              <input #campoCelular name="celular" type="tel" inputmode="numeric" pattern="[0-9]{7,15}" required
+                [value]="cliente().celular" (input)="editarCelular(campoCelular)" [disabled]="bloqueado()"
+                [attr.aria-invalid]="erroresCliente().celular ? 'true' : null" aria-describedby="venta-celular-ayuda">
+              <small id="venta-celular-ayuda" [class.error-campo]="erroresCliente().celular">{{ erroresCliente().celular || 'Solo números, entre 7 y 15 dígitos.' }}</small>
             </label>
             <label class="campo campo--correo">
               <span class="campo__etiqueta">Correo del cliente</span>

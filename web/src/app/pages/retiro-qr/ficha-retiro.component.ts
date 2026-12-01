@@ -41,6 +41,7 @@ export class FichaRetiroComponent {
   readonly ficha = signal<FichaRetiroQr | null>(null);
   readonly cargando = signal(false);
   readonly guardando = signal(false);
+  readonly guardandoEntrega = signal(false);
   readonly cerrandoSesion = signal(false);
   readonly errorCarga = signal('');
   readonly errorEmision = signal('');
@@ -49,6 +50,12 @@ export class FichaRetiroComponent {
   readonly errorQr = signal(false);
   readonly registrarEntrega = signal(false);
   readonly planta = signal<number | null>(null);
+  readonly fechaRetiro = signal('');
+  readonly fechaRetiroValida = computed(() => {
+    const fecha = this.fechaRetiro();
+    const minima = this.ficha()?.fechaMinimaRetiro;
+    return /^\d{4}-\d{2}-\d{2}$/.test(fecha) && (!minima || fecha >= minima);
+  });
   readonly rut = signal('');
   readonly identidadVerificada = signal(false);
   readonly qr = computed(() => this.api + encodeURIComponent(this.token()) + '/imagen');
@@ -87,6 +94,7 @@ export class FichaRetiroComponent {
     this.errorQr.set(false);
     this.registrarEntrega.set(false);
     this.rut.set('');
+    this.fechaRetiro.set('');
     this.identidadVerificada.set(false);
     if (!patronTokenRetiro.test(token)) {
       this.errorCarga.set('El enlace del QR está incompleto. Escanea el código nuevamente.');
@@ -112,15 +120,21 @@ export class FichaRetiroComponent {
     this.aviso.set(ficha.estado === 'cerrado' ? 'Entrega registrada. El retiro quedó completado.' : 'Entrega registrada. La ficha muestra el saldo pendiente.');
   }
 
+  cambiarRegistroEntrega(procesando: boolean): void {
+    this.guardandoEntrega.set(procesando);
+    this.emitiendo.emit(procesando);
+  }
+
   emitir(): void {
     const token = this.token();
     const planta = this.planta();
+    const fechaRetiro = this.fechaRetiro();
     const rut = this.rut().trim();
-    if (!this.ficha()?.puedeEmitir || this.guardando() || !this.identidadVerificada() || !planta || !rut) return;
+    if (!this.ficha()?.puedeEmitir || this.guardando() || !this.identidadVerificada() || !planta || !rut || !this.fechaRetiroValida()) return;
     this.errorEmision.set('');
     this.guardando.set(true);
     this.emitiendo.emit(true);
-    this.http.post<FichaRetiroQr>(this.api + token + '/emitir', { planta, rut, identidadVerificada: true }).pipe(
+    this.http.post<FichaRetiroQr>(this.api + token + '/emitir', { planta, rut, fechaRetiro, identidadVerificada: true }).pipe(
       takeUntilDestroyed(this.destruccion),
       finalize(() => {
         this.guardando.set(false);

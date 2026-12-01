@@ -95,8 +95,8 @@ var consultasFlujo = map[string]consultaFlujo{
 		WHERE p.activa=1 AND m.activo=1 AND m.unidad_medida='m3'`, "", "", ""},
 	"retiros":     {[]string{"operador_chancadora", "tesoreria", "mop"}, "SELECT r.id,o.folio,r.estado," + marcaPagoSimuladoSQL + ",a.planta_id,m.nombre AS material,a.cantidad_m3-a.entregado_m3-a.liberado_m3 AS pendiente_m3 FROM retiros_aridos r JOIN ordenes_pago_aridos o ON o.id=r.orden_id JOIN reservas_aridos a ON a.retiro_id=r.id JOIN materiales m ON m.id=a.material_id", "", "a.planta_id", ""},
 	"viajes":      {[]string{"cliente", "operador_chancadora", "tesoreria", "mop"}, "SELECT v.id,o.folio,v.retiro_id,v.planta_id,p.nombre AS planta,v.estado," + marcaPagoSimuladoSQL + ",v.programado_para,e.fecha_entrega FROM viajes_aridos v JOIN plantas p ON p.id=v.planta_id JOIN retiros_aridos r ON r.id=v.retiro_id JOIN ordenes_pago_aridos o ON o.id=r.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos pe ON pe.id=c.pedido_id LEFT JOIN entregas e ON e.id=v.entrega_id", "pe.solicitante_id", "v.planta_id", "e.fecha_entrega"},
-	"choferes":    {[]string{"operador_chancadora"}, "SELECT id,nombre FROM choferes WHERE activo=1", "", "", ""},
-	"vehiculos":   {[]string{"operador_chancadora"}, "SELECT id,patente FROM vehiculos WHERE activo=1", "", "", ""},
+	"choferes":    {[]string{"operador_chancadora", "mop"}, "SELECT id,nombre FROM choferes WHERE activo=1", "", "", ""},
+	"vehiculos":   {[]string{"operador_chancadora", "mop"}, "SELECT id,patente FROM vehiculos WHERE activo=1", "", "", ""},
 	"abonos":      {[]string{"tesoreria", "mop"}, "SELECT abono_id AS id,origen,referencia_bancaria,folio_liquidacion,monto_neto_clp,bruto_clp,comision_clp,ajuste_clp,diferencia_clp,estado,fecha_abono FROM vista_conciliacion_aridos", "", "", "fecha_abono"},
 	"rendiciones": {[]string{"tesoreria", "mop"}, "SELECT r.id,r.folio,r.periodo_desde,r.periodo_hasta,r.estado,r.observaciones,COALESCE((SELECT SUM(a.monto_neto_clp) FROM rendiciones_aridos_abonos ra JOIN abonos_aridos a ON a.id=ra.abono_id WHERE ra.rendicion_id=r.id),0) AS neto_clp FROM rendiciones_aridos r", "", "", "r.periodo_desde"},
 }

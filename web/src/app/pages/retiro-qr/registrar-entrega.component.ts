@@ -8,6 +8,7 @@ import { mensajeError } from '../../core/errores';
 import { FichaRetiroQr } from '../../core/retiro-qr';
 
 type Catalogo = { filas: { id: number; nombre?: string; patente?: string }[] };
+type ModoEntrega = 'total' | 'parcial';
 
 @Component({
   selector: 'app-registrar-entrega-retiro',
@@ -23,11 +24,15 @@ export class RegistrarEntregaComponent implements OnInit {
   private readonly operacion = crypto.randomUUID();
 
   readonly compra = input.required<FichaRetiroQr>();
+  readonly enDialogo = input(false);
   readonly entregado = output<FichaRetiroQr>();
   readonly cancelar = output<void>();
+  readonly procesando = output<boolean>();
   readonly choferes = signal<Catalogo['filas']>([]);
   readonly vehiculos = signal<Catalogo['filas']>([]);
   readonly cantidades = signal<Record<number, number | null>>({});
+  readonly modo = signal<ModoEntrega | null>(null);
+  readonly modoActivo = computed(() => this.enDialogo() ? this.modo() : 'parcial');
   readonly cargando = signal(false);
   readonly guardando = signal(false);
   readonly errorCatalogos = signal('');
@@ -42,16 +47,18 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly fecha = signal(this.fechaLocal());
   readonly materiales = computed(() => this.compra().materiales.filter((material) => material.pendienteM3 > 0));
   readonly lineas = computed(() => this.materiales().map((material) => ({
-    material: material.materialId, cantidad: this.cantidades()[material.materialId] ?? 0,
+    material: material.materialId, cantidad: this.modoActivo() === 'total' ? material.pendienteM3 : this.cantidades()[material.materialId] ?? 0,
   })).filter((linea) => linea.cantidad > 0));
   readonly cantidadesValidas = computed(() => this.materiales().every((material) => {
+    if (this.modoActivo() === 'total') return true;
     const cantidad = this.cantidades()[material.materialId] ?? 0;
     return Number.isFinite(cantidad) && cantidad >= 0 && cantidad <= material.pendienteM3
       && Math.abs(cantidad * 1000 - Math.round(cantidad * 1000)) < 0.0000001;
   }));
   readonly puedeGuardar = computed(() => this.compra().puedeEntregar && !this.cargando() && !this.guardando() && !this.errorCatalogos()
     && this.folio().trim() && this.rut().trim() && this.identidadVerificada() && this.fecha() && this.chofer() && this.vehiculo()
-    && (!this.contingencia() || this.referenciaContingencia().trim()) && this.cantidadesValidas() && this.lineas().length > 0);
+    && (!this.contingencia() || this.referenciaContingencia().trim()) && this.modoActivo()
+    && this.cantidadesValidas() && this.lineas().length > 0);
 
   ngOnInit(): void {
     this.cargarCatalogos();
@@ -80,6 +87,7 @@ export class RegistrarEntregaComponent implements OnInit {
     if (!this.puedeGuardar()) return;
     this.errorEntrega.set('');
     this.guardando.set(true);
+    this.procesando.emit(true);
     this.http.post<FichaRetiroQr>(this.api + 'retiro-qr/' + encodeURIComponent(this.compra().token) + '/entregar', {
       operacion: this.operacion,
       rut: this.rut().trim(),
@@ -90,7 +98,10 @@ export class RegistrarEntregaComponent implements OnInit {
       vehiculo: this.vehiculo(),
       lineas: this.lineas(),
       referenciaContingencia: this.contingencia() ? this.referenciaContingencia().trim() : '',
-    }).pipe(takeUntilDestroyed(this.destruccion), finalize(() => this.guardando.set(false))).subscribe({
+    }).pipe(takeUntilDestroyed(this.destruccion), finalize(() => {
+      this.guardando.set(false);
+      this.procesando.emit(false);
+    })).subscribe({
       next: (compra) => this.entregado.emit(compra),
       error: (err) => this.errorEntrega.set(mensajeError(err, 'No se pudo registrar la entrega.')),
     });

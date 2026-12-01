@@ -11,6 +11,7 @@ $migraciones = @(
     'migracion_compra_directa_aridos.sql'
     'migracion_venta_presencial_aridos.sql'
     'migracion_correos_copia_aridos.sql'
+    'migracion_fecha_retiro_aridos.sql'
 )
 
 $bloques = foreach ($migracion in $migraciones) {

@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
@@ -13,16 +16,21 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
-func TestNormalizarRutVentaPresencial(t *testing.T) {
+func TestNormalizarDatosVentaPresencial(t *testing.T) {
 	for _, prueba := range []struct {
-		nombre, rut, esperado, errorEsperado string
+		nombre, rut, celular, rutNormalizado, errorEsperado string
 	}{
-		{nombre: "formato aceptado", rut: "123456785", esperado: "12345678-5"},
-		{nombre: "menos de 9 dígitos", rut: "12345678", errorEsperado: "9 dígitos"},
-		{nombre: "más de 9 dígitos", rut: "0123456785", errorEsperado: "9 dígitos"},
-		{nombre: "letra", rut: "12345678K", errorEsperado: "9 dígitos"},
-		{nombre: "puntos y guion", rut: "12.345.678-5", errorEsperado: "9 dígitos"},
-		{nombre: "verificador erróneo", rut: "123456784", errorEsperado: "RUT válido"},
+		{nombre: "guion", rut: "13701161-1", celular: "56999999999", rutNormalizado: "13701161-1"},
+		{nombre: "puntos y guion", rut: "13.701.161-1", celular: "1234567", rutNormalizado: "13701161-1"},
+		{nombre: "sin separadores", rut: "137011611", celular: "123456789012345", rutNormalizado: "13701161-1"},
+		{nombre: "verificador K", rut: "10.000.013-k", celular: "56999999999", rutNormalizado: "10000013-K"},
+		{nombre: "RUT corto", rut: "1-9", celular: "56999999999", rutNormalizado: "1-9"},
+		{nombre: "RUT demasiado largo", rut: "0123456785", celular: "56999999999", errorEsperado: "RUT válido"},
+		{nombre: "verificador erróneo", rut: "13701161-2", celular: "56999999999", errorEsperado: "RUT válido"},
+		{nombre: "celular con espacios y signo", rut: "13701161-1", celular: "+56 9 9999 9999", errorEsperado: "7 a 15 dígitos"},
+		{nombre: "celular con letras", rut: "13701161-1", celular: "569999A9999", errorEsperado: "7 a 15 dígitos"},
+		{nombre: "celular corto", rut: "13701161-1", celular: "123456", errorEsperado: "7 a 15 dígitos"},
+		{nombre: "celular largo", rut: "13701161-1", celular: "1234567890123456", errorEsperado: "7 a 15 dígitos"},
 	} {
 		t.Run(prueba.nombre, func(t *testing.T) {
 			e := entradaVentaPresencial{
@@ -30,7 +38,7 @@ func TestNormalizarRutVentaPresencial(t *testing.T) {
 					RUT: prueba.rut, Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400,
 					Lineas: []lineaCompraDirecta{{Material: 1, Cantidad: 2}},
 				},
-				Nombre: "Vecina", Apellido: "De ensayo", Celular: "+56 9 9999 9999", Correo: "vecina@example.test", Medio: medioTarjetaVenta,
+				Nombre: "Vecina", Apellido: "De ensayo", Celular: prueba.celular, Correo: "vecina@example.test", Medio: medioTarjetaVenta,
 			}
 			err := normalizarVentaPresencial(&e)
 			if prueba.errorEsperado != "" {
@@ -39,8 +47,8 @@ func TestNormalizarRutVentaPresencial(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || e.RUT != prueba.esperado {
-				t.Fatalf("RUT normalizado %q, error %v", e.RUT, err)
+			if err != nil || e.RUT != prueba.rutNormalizado || e.Celular != prueba.celular {
+				t.Fatalf("RUT normalizado %q, celular %q, error %v", e.RUT, e.Celular, err)
 			}
 		})
 	}
@@ -86,8 +94,8 @@ func TestVentaPresencialMySQL(t *testing.T) {
 		VALUES(?,'Pruebas','Ficticio','corriente','0',1,1)`, semilla)
 	s := &Servidor{db: db, pagoSimulado: true, origenPermitido: "https://aridos.example.test"}
 	e := entradaVentaPresencial{
-		entradaCompraDirecta: entradaCompraDirecta{RUT: "123456785", Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400, Lineas: []lineaCompraDirecta{{Material: material, Cantidad: 2}}},
-		Nombre:               "Vecina", Apellido: "De ensayo", Celular: "+56 9 9999 9999", Correo: correoVecina,
+		entradaCompraDirecta: entradaCompraDirecta{RUT: "13.701.161-1", Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400, Lineas: []lineaCompraDirecta{{Material: material, Cantidad: 2}}},
+		Nombre:               "Vecina", Apellido: "De ensayo", Celular: "56999999999", Correo: correoVecina,
 		Medio: medioTransferenciaVenta, Cuenta: cuenta, Referencia: "ABONO-" + semilla, Fecha: fecha,
 	}
 	registrar := func(e entradaVentaPresencial) (resultadoVentaPresencial, error) {
@@ -124,7 +132,7 @@ func TestVentaPresencialMySQL(t *testing.T) {
 		t.Fatalf("la búsqueda de %q no encontró la transferencia", busqueda)
 		return filaVentaMOP{}
 	}
-	for _, termino := range []string{"", transferencia.Folio, "12.345.678-5", "vecina", "DE ENSAYO", correoVecina, "999999999"} {
+	for _, termino := range []string{"", transferencia.Folio, "13.701.161-1", "vecina", "DE ENSAYO", correoVecina, "999999999"} {
 		fila := buscarVenta(termino)
 		if !fila.Presencial || fila.Cliente != "Vecina De ensayo" || fila.Estado != "en_revision" || fila.Token != nil || fila.PagadoEn.IsZero() || fila.MontoClp != 400 {
 			t.Fatalf("venta pendiente en el listado: %+v", fila)
@@ -167,8 +175,9 @@ func TestVentaPresencialMySQL(t *testing.T) {
 			t.Fatalf("la búsqueda debe abrir la compra lista para emitir: %+v", fila)
 		}
 	}
+	fechaRetiro := time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
 	if err := s.emitirComprobanteRetiroQR(ctx, funcionario, confirmada.Token, entradaRetiroQR{
-		RUT: e.RUT, Planta: planta, IdentidadVerificada: true,
+		RUT: e.RUT, Planta: planta, FechaRetiro: fechaRetiro, IdentidadVerificada: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -179,17 +188,80 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	if err != nil || ficha.Comprobante == nil || ficha.Estado != "autorizado" || !ficha.PuedeEntregar {
 		t.Fatalf("retiro por transferencia no autorizado para entregar (%v)", err)
 	}
+	if ficha.Comprobante.FechaRetiro == nil || *ficha.Comprobante.FechaRetiro != fechaRetiro {
+		t.Fatalf("fecha de retiro esperada %q, comprobante %+v", fechaRetiro, ficha.Comprobante)
+	}
 	if fila := buscarVenta(ficha.Comprobante.Folio); fila.Estado != "autorizado" || fila.Planta == nil || *fila.Planta != "Planta de prueba" {
 		t.Fatalf("la venta presencial debe aparecer por folio del comprobante: %+v", fila)
 	}
 	chofer := crear("INSERT INTO choferes(nombre) VALUES('Chofer de prueba')")
 	vehiculo := crear("INSERT INTO vehiculos(patente) VALUES(?)", semilla[len(semilla)-6:])
-	if err := s.registrarEntregaRetiroQR(ctx, operador, confirmada.Token, entradaEntregaRetiroQR{
+	for _, recurso := range []string{"choferes", "vehiculos"} {
+		peticion := httptest.NewRequestWithContext(context.WithValue(ctx, clavePerfil, funcionario), http.MethodGet, "/api/flujo/"+recurso, nil)
+		peticion.SetPathValue("recurso", recurso)
+		respuesta := httptest.NewRecorder()
+		s.listarFlujo(respuesta, peticion)
+		if respuesta.Code != http.StatusOK {
+			t.Fatalf("catálogo %s para MOP: %d %s", recurso, respuesta.Code, respuesta.Body.String())
+		}
+	}
+	registrarEntrega := func(actor perfil, datos entradaEntregaRetiroQR, codigo int) fichaRetiroQR {
+		t.Helper()
+		cuerpo, err := json.Marshal(datos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ruta := "/api/flujo/retiro-qr/" + confirmada.Token + "/entregar"
+		peticion := httptest.NewRequestWithContext(context.WithValue(ctx, clavePerfil, actor), http.MethodPost, ruta, bytes.NewReader(cuerpo))
+		peticion.SetPathValue("token", confirmada.Token)
+		respuesta := httptest.NewRecorder()
+		s.entregarRetiroQR(respuesta, peticion)
+		if respuesta.Code != codigo {
+			t.Fatalf("entrega de actor %d: %d en lugar de %d, %s", actor.ID, respuesta.Code, codigo, respuesta.Body.String())
+		}
+		var salida fichaRetiroQR
+		if codigo == http.StatusOK {
+			if err := json.Unmarshal(respuesta.Body.Bytes(), &salida); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return salida
+	}
+	entradaEntrega := entradaEntregaRetiroQR{
 		RUT: e.RUT, IdentidadVerificada: true, FolioComprobante: ficha.Comprobante.Folio,
 		Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a9", Fecha: fecha, Chofer: chofer, Vehiculo: vehiculo,
-		Lineas: []lineaFlujo{{Material: material, Cantidad: 2}},
-	}); err != nil {
+		Lineas: []lineaFlujo{{Material: material, Cantidad: 1}},
+	}
+	otraPlanta := crear("INSERT INTO plantas(codigo,nombre) VALUES(?,?)", "otra-"+semilla, "Otra planta de prueba")
+	otroOperador := perfil{ID: crear("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", "otra-planta-"+correoFunc, "Operador de otra planta", "qa"), Roles: []string{"operador_chancadora"}}
+	crear("INSERT INTO usuarios_plantas(usuario_id,planta_id) VALUES(?,?)", otroOperador.ID, otraPlanta)
+	registrarEntrega(otroOperador, entradaEntrega, http.StatusForbidden)
+	if fichaMOP, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, funcionario); err != nil || !fichaMOP.PuedeEntregar {
+		t.Fatalf("ficha MOP debe habilitar la entrega en la planta del retiro: %+v (%v)", fichaMOP, err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE plantas SET activa=0 WHERE id=?", planta); err != nil {
 		t.Fatal(err)
+	}
+	if fichaInactiva, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, funcionario); err != nil || fichaInactiva.PuedeEntregar {
+		t.Fatalf("la ficha de una planta inactiva debe impedir entregar: %+v (%v)", fichaInactiva, err)
+	}
+	registrarEntrega(funcionario, entradaEntrega, http.StatusForbidden)
+	if _, err := db.ExecContext(ctx, "UPDATE plantas SET activa=1 WHERE id=?", planta); err != nil {
+		t.Fatal(err)
+	}
+	parcial := registrarEntrega(funcionario, entradaEntrega, http.StatusOK)
+	if parcial.Estado != "autorizado" || !parcial.PuedeEntregar || len(parcial.Materiales) != 1 || parcial.Materiales[0].Pendiente != 1 {
+		t.Fatalf("entrega parcial desde MOP: %+v", parcial)
+	}
+	entradaEntrega.Operacion = "a69c2401-bc77-4882-b07d-c96e977bb1b9"
+	completa := registrarEntrega(funcionario, entradaEntrega, http.StatusOK)
+	if completa.Estado != "cerrado" || completa.PuedeEntregar || len(completa.Materiales) != 1 || completa.Materiales[0].Pendiente != 0 {
+		t.Fatalf("entrega completa desde MOP: %+v", completa)
+	}
+	var registradas int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM entregas_retiro_qr_aridos qr JOIN auditoria_aridos a ON a.entidad_id=qr.viaje_id
+		WHERE qr.retiro_id=? AND a.entidad='retiro_qr' AND a.accion='entregar' AND a.usuario_id=?`, ficha.Comprobante.RetiroID, funcionario.ID).Scan(&registradas); err != nil || registradas != 2 {
+		t.Fatalf("auditoría de ambas entregas MOP: %d (%v)", registradas, err)
 	}
 	var fisico, reservado float64
 	if err := db.QueryRowContext(ctx, `SELECT fisico_m3,reservado_m3 FROM inventario_aridos

@@ -81,8 +81,8 @@ El personal también puede entrar por `/acceso`. Una cuenta con un perfil de per
 
 1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. Puede operar en todos los módulos del personal. **Historial de cambios** permite consultar la cuenta que hizo cada modificación y cuándo la registró.
 2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Atención municipal → Clientes**, busca, crea o edita la ficha para ayudar al vecino a acceder al portal.
-3. El operador ingresa el stock inicial y registra sus movimientos por planta y material. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. La chancadora registra las entregas desde la ficha del retiro.
-4. El MOP puede revisar las rendiciones, comparar períodos de igual duración y exportar los registros. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
+3. El operador ingresa el stock inicial y registra sus movimientos por planta y material. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El MOP registra entregas desde la grilla de Ventas y la chancadora, desde la ficha del retiro.
+4. El MOP puede consultar el estado de las ventas y el avance de las entregas. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
 
 Si una cuenta tiene **Cliente** y perfiles de personal, usa el mismo correo y contraseña en `/portal` y en sus módulos de trabajo. En **Mi portal** ve solo los registros vinculados a su ficha de cliente.
 
@@ -100,17 +100,23 @@ En **Conciliación**, registra depósitos y comisiones de pagos confirmados de F
 
 ### MOP
 
-En **Ventas**, busca por RUT, nombre, apellido, correo, celular o folio. También puedes pegar el enlace del QR. Abre la compra desde los resultados, coteja la cédula del cliente, confirma la planta, emite el comprobante e imprímelo. Aplica el timbre seco en relieve antes de entregar el papel.
+En **Ventas**, filtra por RUT, nombre, apellido, correo, celular o folio. También puedes pegar el enlace del QR. Abre la compra, coteja la cédula y confirma la planta y la fecha acordada de retiro. Imprime el comprobante y aplica el timbre seco en relieve antes de entregar el papel.
+
+En la misma grilla, **Avance** muestra el porcentaje del volumen entregado y **Estado de entrega** indica si está pendiente, parcial o completo. Pulsa **Entregar** en un retiro autorizado para registrar todo el saldo pendiente o indicar los m³ cargados de forma parcial. La fecha de carga corresponde a la entrega efectiva.
+
+Para habilitar las nuevas fechas de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [`migracion_fecha_retiro_aridos.sql`](documentacion/migracion_fecha_retiro_aridos.sql) después del esquema de compra directa y antes de desplegar la aplicación. Los comprobantes anteriores a este cambio muestran la fecha como sin registrar.
 
 En **Disponibilidad**, consulta el stock y el historial de movimientos de cada material por planta. Las tarifas y su historial se administran en **Administración → Precios**.
+
+En **Resumen**, consulta cuántas ventas están iniciadas, autorizadas para retiro o retiradas. El avance general y por material compara los m³ entregados con los comprados en ventas con pago confirmado.
 
 ### Venta presencial en el MOP
 
 1. En DBeaver, selecciona `gestion_aridos` y ejecuta [`migracion_venta_presencial_aridos.sql`](documentacion/migracion_venta_presencial_aridos.sql) y [`migracion_correos_copia_aridos.sql`](documentacion/migracion_correos_copia_aridos.sql) después de la migración de compra directa. Luego implementa esta versión.
-2. En **MOP → Ventas**, pulsa **Venta presencial**. Registra el RUT, nombre, apellido, celular y correo del cliente. Indica los materiales y cantidades. El sistema aplica el precio vigente de cada árido y calcula el total. El cliente puede comprar aunque todavía no tenga cuenta en el portal.
+2. En **MOP → Ventas**, pulsa **Venta presencial**. Registra el RUT, nombre, apellido, celular y correo del cliente. El campo de RUT admite guion y puntos, y el celular se ingresa solo con dígitos. Indica los materiales y cantidades. El sistema aplica el precio vigente de cada árido y calcula el total. El cliente puede comprar aunque todavía no tenga cuenta en el portal.
 3. Con **Pago con tarjeta**, el cliente completa el pago en la pasarela configurada. Para habilitar Webpay vía Flow en el MOP, usa la configuración real de Flow y agrega `ARIDOS_FLOW_MEDIO_TARJETA` con el identificador de Webpay del comercio. Con `ARIDOS_PAGO_SIMULADO=1` se muestra la tarjeta de prueba. Consulta la [creación de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/create-order).
 4. Con **Transferencia bancaria**, selecciona la cuenta recaudadora institucional, entrega los datos al cliente y registra la fecha y referencia del depósito. Tesorería coteja la cartola y confirma el abono.
-5. Al quedar confirmado el pago, el sistema encola el comprobante con QR para el cliente y la lista de **Administración → Correos de copia**. La lista inicial se toma de `ARIDOS_CORREOS_COPIA`. Los cambios guardados desde Administración se aplican a los siguientes envíos. Desde la misma **Venta presencial**, el MOP coteja la cédula, confirma la planta y emite e imprime el comprobante de retiro para timbrarlo. Las ventas ya emitidas permiten reimprimir el comprobante al consultarlas por folio.
+5. Al quedar confirmado el pago, el sistema encola el comprobante con QR para el cliente y la lista de **Administración → Correos de copia**. La lista inicial se toma de `ARIDOS_CORREOS_COPIA`. Los cambios guardados desde Administración se aplican a los siguientes envíos. Desde la misma **Venta presencial**, el MOP coteja la cédula, confirma la planta y la fecha de retiro, y emite e imprime el comprobante para timbrarlo. Los comprobantes ya emitidos pueden reimprimirse al consultar la venta por folio.
 
 ### Registro de clientes
 
@@ -154,7 +160,7 @@ ARIDOS_CORREOS_COPIA=destino1@example.com,destino2@example.com
 2. En el servicio de EasyPanel para el ensayo, usa las variables de abajo y conserva una cuenta de administrador y un `APP_AUTH_SECRET` propios del ambiente. El dominio en `APP_BASE_URL` debe abrir para quienes reciban el QR. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.
 3. Con la cuenta administradora, registra la planta, el stock inicial, el chofer y el vehículo de prueba. En **Administración → Precios**, define el precio en pesos por m³. Para recorrer las pantallas con cada perfil, crea una cuenta MOP y una cuenta de operador con la planta de ensayo asignada.
 4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Ingresa el RUT ficticio `1-9` y pulsa **Ir al pago de prueba**. Revisa el total y la tarjeta ficticia en la pantalla de pago y confirma. El sistema pone en cola el correo con el PDF y el QR. **Mis compras** muestra el siguiente paso.
-5. En el MOP, coteja el RUT, selecciona la planta y emite e imprime el comprobante. Aplica el timbre seco al papel. La emisión asigna el retiro y reserva el material. El mismo folio se usa para reimprimir.
+5. En el MOP, coteja el RUT, selecciona la planta y la fecha de retiro, y emite e imprime el comprobante. Aplica el timbre seco al papel. La emisión asigna el retiro y reserva el material. El mismo folio se usa para reimprimir.
 6. En la planta, abre la ficha, verifica el comprobante y registra el volumen cargado. Si la entrega se anotó durante una caída, ingresa su fecha efectiva y la referencia local. El historial muestra cada entrega, el operador y el volumen que queda pendiente.
 
 ```dotenv

@@ -145,6 +145,17 @@ export class VentaPresencialComponent implements OnInit {
     this.errorVenta.set('');
   }
 
+  editarCelular(campo: HTMLInputElement): void {
+    const valor = campo.value;
+    const celular = valor.replace(/[^0-9]/g, '').slice(0, 15);
+    if (celular !== valor) {
+      const posicion = valor.slice(0, campo.selectionStart ?? valor.length).replace(/[^0-9]/g, '').length;
+      campo.value = celular;
+      campo.setSelectionRange(posicion, posicion);
+    }
+    this.editarCliente('celular', celular);
+  }
+
   editarCantidad(id: number, valor: string): void {
     this.cantidades.update((cantidades) => new Map(cantidades).set(id, valor));
     this.errorVenta.set('');
@@ -223,17 +234,17 @@ export class VentaPresencialComponent implements OnInit {
   private validar(): Solicitud | null {
     if (this.bloqueado() || this.cargando() || this.errorCarga()) return null;
     const cliente = this.cliente();
+    const rut = normalizarRut(cliente.rut);
     const limpio = {
-      rut: cliente.rut, nombre: cliente.nombre.trim(), apellido: cliente.apellido.trim(),
-      celular: cliente.celular.trim(), correo: cliente.correo.trim(),
+      rut: rut ?? '', nombre: cliente.nombre.trim(), apellido: cliente.apellido.trim(),
+      celular: cliente.celular, correo: cliente.correo.trim(),
     };
     const errores: Partial<Cliente> = {};
-    if (!/^\d{9}$/.test(limpio.rut)) errores.rut = 'Escribe exactamente 9 dígitos, sin puntos ni guion.';
-    else if (!normalizarRut(limpio.rut)) errores.rut = 'Revisa el dígito verificador del RUT.';
+    if (!rut) errores.rut = 'Escribe un RUT válido y revisa el dígito verificador.';
     if (!limpio.nombre || limpio.nombre.length > 120) errores.nombre = 'Escribe el nombre.';
     if (!limpio.apellido || limpio.apellido.length > 120) errores.apellido = 'Escribe el apellido.';
-    if (!/^\+?[\d() -]{7,30}$/.test(limpio.celular) || !/^\d{7,15}$/.test(limpio.celular.replace(/\D/g, ''))) {
-      errores.celular = 'Escribe un celular válido.';
+    if (!/^[0-9]{7,15}$/.test(limpio.celular)) {
+      errores.celular = 'Escribe un celular de 7 a 15 dígitos.';
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpio.correo) || limpio.correo.length > 254) {
       errores.correo = 'Escribe el correo que recibirá el comprobante.';

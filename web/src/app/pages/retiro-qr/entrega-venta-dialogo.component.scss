@@ -1,0 +1,25 @@
+:host { display: block; min-width: 0; }
+
+dialog {
+  width: min(48rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: 0 1.25rem 3rem #17171a40;
+}
+
+dialog::backdrop { background: #17171a80; }
+.cabecera-entrega-dialogo { position: sticky; top: 0; z-index: 1; background: var(--superficie); }
+.cabecera-entrega-dialogo p { margin: .15rem 0 0; color: var(--texto-suave); }
+.cabecera-entrega-dialogo .cerrar-modal { flex: none; }
+.modal__cuerpo > .cargando { min-height: 7rem; }
+.modal__cuerpo > .alerta + button { margin-top: .65rem; }
+
+@media (max-width: 600px) {
+  .modal__cabecera, .modal__cuerpo { padding-inline: .9rem; }
+}

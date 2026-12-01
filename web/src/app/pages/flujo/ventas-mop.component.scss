@@ -21,7 +21,7 @@ p-table { display: block; min-width: 0; }
   scrollbar-gutter: stable;
 }
 :host ::ng-deep .grilla-ventas .p-virtualscroller:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
-:host ::ng-deep .tabla-ventas-mop { width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+:host ::ng-deep .tabla-ventas-mop { width: 100%; min-width: 1060px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 :host ::ng-deep .tabla-ventas-mop > thead { position: sticky; z-index: 2; top: 0; }
 :host ::ng-deep .grilla-ventas .tabla-ventas-mop :is(th, td) { padding-inline: .45rem; }
 :host ::ng-deep .grilla-ventas .tabla-ventas-mop > thead > tr > th {
@@ -29,16 +29,18 @@ p-table { display: block; min-width: 0; }
   border-bottom: 1px solid var(--borde);
   background: var(--superficie-2);
 }
-.col-folio { width: 10%; }
-.col-fecha { width: 8.5%; }
-.col-cliente { width: 10.5%; }
-.col-rut { width: 8.3%; }
-.col-celular { width: 9%; }
-.col-correo { width: 15.2%; }
-.col-estado { width: 12.1%; }
-.col-planta { width: 8%; }
-.col-monto { width: 8%; }
-.col-accion { width: 10.4%; }
+.col-folio { width: 9%; }
+.col-fecha { width: 8.2%; }
+.col-cliente { width: 9%; }
+.col-rut { width: 7.2%; }
+.col-celular { width: 7.8%; }
+.col-correo { width: 13.2%; }
+.col-estado { width: 8.2%; }
+.col-planta { width: 7.4%; }
+.col-avance { width: 6.8%; }
+.col-estadoEntrega { width: 7.8%; }
+.col-monto { width: 6.7%; }
+.col-accion { width: 8.7%; }
 
 th, td { text-align: left; }
 th {
@@ -102,8 +104,21 @@ th :is(input, select):focus-visible { outline-offset: -1px; }
 .estado-prueba { color: var(--advertencia); }
 .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .accion-venta { min-height: 30px; width: 100%; padding: .18rem .3rem; font-size: .8rem; white-space: nowrap; }
+.avance-entrega { display: flex; align-items: center; gap: .3rem; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.avance-entrega > span { min-width: 2.2rem; white-space: nowrap; }
+.avance-entrega .barra-progreso { flex: 1; min-width: .65rem; height: .45rem; }
+.avance-entrega .barra-progreso i { display: block; height: 100%; background: var(--exito); }
+.acciones-venta-fila { display: flex; align-items: center; gap: .2rem; }
+.acciones-venta-fila .accion-venta { width: auto; flex: 1; }
+.ver-venta { min-height: 30px; padding: .18rem .2rem; font-size: .8rem; }
 .mensaje-grilla td { padding-inline: .8rem; color: var(--texto-suave); }
 .fila-en-carga span { display: block; width: min(60%, 25rem); height: .6rem; margin-left: .3rem; border-radius: .4rem; background: var(--borde-suave); }
+
+@media (min-width: 901px) {
+  .encabezado-accion, .celda-accion { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 var(--borde-suave); }
+  .celda-accion { background: var(--superficie); }
+  .fila-venta:hover .celda-accion { background: var(--hover); }
+}
 
 @media (max-width: 700px) {
   th :is(input, select) { font-size: 16px; }

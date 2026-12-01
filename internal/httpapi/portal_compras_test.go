@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
@@ -137,7 +138,9 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 	}
 	actor := perfil{ID: mop, Roles: []string{"mop"}}
 	compartido := &Servidor{db: db, pagoSimulado: true}
-	if err := compartido.emitirComprobanteRetiroQR(ctx, actor, token, entradaRetiroQR{Planta: planta, RUT: "11111111-1", IdentidadVerificada: true}); err != nil {
+	if err := compartido.emitirComprobanteRetiroQR(ctx, actor, token, entradaRetiroQR{
+		Planta: planta, RUT: "11111111-1", IdentidadVerificada: true, FechaRetiro: time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly),
+	}); err != nil {
 		t.Fatalf("La tarjeta simulada no debe interrumpir un retiro con pago real: %v", err)
 	}
 	filas, err = s.comprasDelPortal(ctx, comprador, 1, true)

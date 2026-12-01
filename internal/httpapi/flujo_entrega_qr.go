@@ -25,7 +25,7 @@ type entradaEntregaRetiroQR struct {
 
 func (s *Servidor) entregarRetiroQR(w http.ResponseWriter, r *http.Request) {
 	p := perfilActual(r)
-	if !p.permite("operador_chancadora") {
+	if !p.permite("mop", "operador_chancadora") {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
@@ -47,6 +47,21 @@ func (s *Servidor) entregarRetiroQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.obtenerRetiroQR(w, r)
+}
+
+func accesoPlantaEntregaQR(ctx context.Context, tx *sql.Tx, p perfil, planta int64) error {
+	if p.ID <= 0 || !p.permite("mop", "operador_chancadora") {
+		return errSinPermiso
+	}
+	if !p.permite("mop") {
+		return accesoPlanta(ctx, tx, p, planta)
+	}
+	var activa bool
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM plantas WHERE id=? AND activa=1)", planta).Scan(&activa)
+	if err == nil && !activa {
+		return errSinPermiso
+	}
+	return err
 }
 
 func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token string, datos entradaEntregaRetiroQR) error {
@@ -109,7 +124,10 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	if !retiro.Valid || !planta.Valid || !folio.Valid {
 		return conflicto("El MOP debe emitir el comprobante antes de registrar la entrega")
 	}
-	if err = accesoPlanta(ctx, tx, p, planta.Int64); err != nil {
+	if err = accesoPlantaEntregaQR(ctx, tx, p, planta.Int64); err != nil {
+		return err
+	}
+	if err = comprobarPlantaActiva(ctx, tx, planta.Int64); err != nil {
 		return err
 	}
 	if rut != rutComprador || !strings.EqualFold(datos.FolioComprobante, folio.String) {
@@ -162,7 +180,7 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	}
 	viaje, err := coordinarViajeAutorizadoFlujo(ctx, tx, p, entradaFlujo{
 		ID: retiro.Int64, Planta: planta.Int64, Fecha: datos.Fecha, Nota: nota,
-	})
+	}, true)
 	if err != nil {
 		return err
 	}

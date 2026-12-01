@@ -23,6 +23,7 @@ export const tiposCliente = ['persona', 'empresa', 'institucion'] as const;
 
 export const secciones: Seccion[] = [
   { clave: 'venta-presencial', titulo: 'Venta presencial', ayuda: 'Registra al cliente, elige los áridos y selecciona el medio de pago.', roles: [mop], acciones: [] },
+  { clave: 'resumen-ventas', titulo: 'Resumen', ayuda: 'Consulta en qué etapa están las ventas y cuánto material queda por entregar.', roles: [mop], acciones: [] },
   { clave: 'panel', titulo: 'Panel ejecutivo', ayuda: 'Compara órdenes, pagos, abonos y despachos con el período inmediatamente anterior.', roles: [mop, tesoreria], acciones: [] },
   { clave: 'comprar', titulo: 'Comprar áridos', ayuda: 'Elige cuánto necesitas de cada material y revisa el total antes de pagar.', roles: [cliente], acciones: [] },
   { clave: 'mis-compras', titulo: 'Mis compras', ayuda: 'Revisa tu pago, abre el QR y consulta qué hacer para retirar tus áridos.', roles: [cliente], acciones: [] },

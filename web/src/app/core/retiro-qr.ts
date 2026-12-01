@@ -26,6 +26,7 @@ export interface ResumenRetiroQr {
 export interface FichaRetiroQr extends Omit<ResumenRetiroQr, 'comprobante' | 'planta'> {
   rut: string;
   puedeEmitir: boolean;
+  fechaMinimaRetiro?: string;
   puedeEntregar: boolean;
   plantas: { id: number; nombre: string }[];
   comprobante: {
@@ -36,6 +37,7 @@ export interface FichaRetiroQr extends Omit<ResumenRetiroQr, 'comprobante' | 'pl
     ubicacion: string;
     emitidoEn: string;
     emitidoPor: string;
+    fechaRetiro: string | null;
   } | null;
   materiales: {
     materialId: number;

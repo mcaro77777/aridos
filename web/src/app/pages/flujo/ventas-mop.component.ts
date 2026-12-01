@@ -7,9 +7,11 @@ import { Table, TableModule } from 'primeng/table';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
 import { debounceTime, finalize, Subscription, tap } from 'rxjs';
 import { mensajeError } from '../../core/errores';
-import { EstadoRetiroQr, estadosRetiroQr, ResumenRetiroQr } from '../../core/retiro-qr';
+import { EstadoRetiroQr, estadosRetiroQr, FichaRetiroQr, patronTokenRetiro, ResumenRetiroQr } from '../../core/retiro-qr';
+import { EntregaVentaDialogoComponent } from '../retiro-qr/entrega-venta-dialogo.component';
 
 type EstadoVenta = EstadoRetiroQr | 'pendiente' | 'en_revision' | 'rechazado' | 'anulado' | 'confirmado';
+type EstadoEntrega = 'sin_entrega' | 'parcial' | 'completa';
 type FilaVenta = Omit<ResumenRetiroQr, 'estado' | 'token'> & {
   estado: EstadoVenta;
   token?: string;
@@ -17,16 +19,25 @@ type FilaVenta = Omit<ResumenRetiroQr, 'estado' | 'token'> & {
   rut: string | null;
   celular: string | null;
   correo: string | null;
+  fechaRetiro: string | null;
+  porcentajeEntregado: number;
+  estadoEntrega: EstadoEntrega;
 };
 type Ventas = { filas: FilaVenta[]; total: number };
 type Columna = keyof typeof filtrosIniciales;
+type ConfigColumna = { clave: Columna; titulo: string; ejemplo?: string };
 type PresentacionEstado = { texto: string; accion: string; tono: string; etiqueta?: string };
 
-const filtrosIniciales = { folio: '', fecha: '', cliente: '', rut: '', celular: '', correo: '', estado: '', planta: '', monto: '' };
+const filtrosIniciales = { folio: '', fecha: '', cliente: '', rut: '', celular: '', correo: '', estado: '', planta: '', avance: '', estadoEntrega: '', monto: '' };
+const estadosEntrega: Record<EstadoEntrega, { texto: string; clase: string }> = {
+  sin_entrega: { texto: 'Sin entrega', clase: '' },
+  parcial: { texto: 'Parcial', clase: 'insignia--parcial' },
+  completa: { texto: 'Completa', clase: 'insignia--confirmada' },
+};
 const estados: Record<EstadoVenta, PresentacionEstado> = {
-  pendiente_validacion: { texto: estadosRetiroQr.pendiente_validacion, etiqueta: 'Por validar en MOP', accion: 'Revisar y emitir', tono: 'parcial' },
-  autorizado: { texto: estadosRetiroQr.autorizado, etiqueta: 'Listo para retirar', accion: 'Ver e imprimir', tono: 'confirmada' },
-  cerrado: { texto: estadosRetiroQr.cerrado, accion: 'Ver retiro', tono: 'confirmada' },
+  pendiente_validacion: { texto: estadosRetiroQr.pendiente_validacion, etiqueta: 'Por validar', accion: 'Revisar y emitir', tono: 'parcial' },
+  autorizado: { texto: estadosRetiroQr.autorizado, etiqueta: 'Listo', accion: 'Ver e imprimir', tono: 'confirmada' },
+  cerrado: { texto: estadosRetiroQr.cerrado, etiqueta: 'Retirado', accion: 'Ver retiro', tono: 'confirmada' },
   revocado: { texto: estadosRetiroQr.revocado, accion: 'Ver detalle', tono: 'anulada' },
   pago_no_vigente: { texto: estadosRetiroQr.pago_no_vigente, accion: 'Ver detalle', tono: 'anulada' },
   pendiente: { texto: 'Pago pendiente', accion: 'Ver pago', tono: 'parcial' },
@@ -38,7 +49,7 @@ const estados: Record<EstadoVenta, PresentacionEstado> = {
 
 @Component({
   selector: 'app-ventas-mop',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, ReactiveFormsModule, TableModule],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, ReactiveFormsModule, TableModule, EntregaVentaDialogoComponent],
   templateUrl: './ventas-mop.component.html',
   styleUrl: './ventas-mop.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -61,18 +72,24 @@ export class VentasMopComponent implements OnInit {
   readonly abrirVenta = output<string>();
   readonly abrirRetiro = output<string>();
   readonly filtros = inject(FormBuilder).nonNullable.group(filtrosIniciales);
-  readonly columnas: readonly { clave: Columna; titulo: string; ejemplo?: string }[] = [
+  readonly columnas: readonly ConfigColumna[] = [
     { clave: 'folio', titulo: 'Compra', ejemplo: 'Folio o QR' },
     { clave: 'fecha', titulo: 'Fecha' },
     { clave: 'cliente', titulo: 'Cliente', ejemplo: 'Nombre o apellido' },
     { clave: 'rut', titulo: 'RUT' },
     { clave: 'celular', titulo: 'Celular' },
     { clave: 'correo', titulo: 'Correo' },
-    { clave: 'estado', titulo: 'Estado' },
+    { clave: 'estado', titulo: 'Pago y retiro' },
     { clave: 'planta', titulo: 'Planta' },
+    { clave: 'avance', titulo: 'Avance', ejemplo: '%' },
+    { clave: 'estadoEntrega', titulo: 'Estado de entrega' },
     { clave: 'monto', titulo: 'Monto' },
   ];
+  readonly cantidadColumnas = this.columnas.length + 1;
   readonly opcionesEstado = Object.entries(estados);
+  readonly opcionesEstadoEntrega = Object.entries(estadosEntrega);
+  readonly tokenEntrega = signal('');
+  readonly avisoEntrega = signal('');
   readonly filas = signal<(FilaVenta | undefined)[]>([]);
   readonly total = computed(() => this.filas().length);
   readonly orden = signal<Columna>('fecha');
@@ -178,6 +195,24 @@ export class VentasMopComponent implements OnInit {
 
   presentacionEstado(estado: EstadoVenta): PresentacionEstado {
     return estados[estado];
+  }
+
+  presentacionEntrega(estado: EstadoEntrega): { texto: string; clase: string } {
+    return estadosEntrega[estado] ?? estadosEntrega.sin_entrega;
+  }
+
+  abrirEntrega(fila: FilaVenta): void {
+    if (fila.estado !== 'autorizado' || !fila.token || !patronTokenRetiro.test(fila.token)) return;
+    this.avisoEntrega.set('');
+    this.tokenEntrega.set(fila.token);
+  }
+
+  entregaRegistrada(ficha: FichaRetiroQr): void {
+    this.tokenEntrega.set('');
+    this.avisoEntrega.set(ficha.estado === 'cerrado'
+      ? `Entrega completada para la compra ${ficha.folio}.`
+      : `Entrega parcial registrada para la compra ${ficha.folio}.`);
+    this.actualizar();
   }
 
   private prepararConsulta(): void {

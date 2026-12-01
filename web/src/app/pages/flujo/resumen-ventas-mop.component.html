@@ -1,0 +1,72 @@
+<div class="resumen-ventas" [attr.aria-busy]="cargando()">
+  @if (cargando()) {
+    <div class="tarjeta cargando" role="status">Cargando el resumen de ventas…</div>
+  } @else if (error()) {
+    <div class="alerta alerta--error" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" class="boton boton--secundario" (click)="cargar()">Reintentar</button>
+    </div>
+  } @else if (resumen(); as datos) {
+    <section class="indicadores" aria-label="Indicadores de ventas y retiros">
+      <article class="tarjeta indicador">
+        <div class="indicador__titulo"><app-icono nombre="solicitudes" /><h2>Ventas iniciadas</h2></div>
+        <strong class="indicador__valor">{{ datos.iniciadas | number:'1.0-0' }}</strong>
+        <dl class="desglose-iniciadas">
+          <div><dt>Pendientes de validar</dt><dd>{{ datos.pendientesValidacion | number:'1.0-0' }}</dd></div>
+          <div><dt>Pendientes de pago o confirmación</dt><dd>{{ datos.pendientesPago | number:'1.0-0' }}</dd></div>
+        </dl>
+      </article>
+
+      <article class="tarjeta indicador">
+        <div class="indicador__titulo"><app-icono class="icono-retiros" nombre="camion" /><h2>Autorizadas para retiro</h2></div>
+        <strong class="indicador__valor">{{ datos.autorizadas | number:'1.0-0' }}</strong>
+        <p class="indicador__detalle">Con material pendiente de retirar</p>
+      </article>
+
+      <article class="tarjeta indicador">
+        <div class="indicador__titulo"><app-icono class="icono-completas" nombre="cheque" /><h2>Ventas retiradas</h2></div>
+        <strong class="indicador__valor">{{ datos.retiradas | number:'1.0-0' }}</strong>
+        <p class="indicador__detalle">Entrega completa</p>
+      </article>
+
+      <article class="tarjeta indicador indicador--avance">
+        <div class="indicador__titulo"><app-icono nombre="catalogos" /><h2>Avance general</h2></div>
+        <strong class="indicador__valor">{{ datos.avanceGeneral.porcentaje | number:'1.0-1' }}%</strong>
+        <div class="indicador__progreso">
+          <div class="barra-progreso" role="progressbar" aria-label="Avance general de entregas" aria-valuemin="0" aria-valuemax="100"
+            [attr.aria-valuenow]="anchoBarra(datos.avanceGeneral.porcentaje)">
+            <span [style.width.%]="anchoBarra(datos.avanceGeneral.porcentaje)"></span>
+          </div>
+          <p class="indicador__detalle">{{ datos.avanceGeneral.entregadoM3 | number:'1.0-3' }} de {{ datos.avanceGeneral.compradoM3 | number:'1.0-3' }} m³ entregados</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="tarjeta avance-materiales" aria-labelledby="titulo-avance-materiales">
+      <header class="tarjeta__cabecera"><h2 id="titulo-avance-materiales">Avance por material</h2></header>
+      @if (datos.materiales.length) {
+        <ul class="materiales" role="list">
+          @for (material of datos.materiales; track material.material) {
+            <li class="material">
+              <div class="material__titulo">
+                <h3>{{ material.material }}</h3>
+                <strong>{{ material.porcentaje | number:'1.0-1' }}%</strong>
+              </div>
+              <div class="barra-progreso" role="progressbar" [attr.aria-label]="'Avance de ' + material.material" aria-valuemin="0" aria-valuemax="100"
+                [attr.aria-valuenow]="anchoBarra(material.porcentaje)">
+                <span [style.width.%]="anchoBarra(material.porcentaje)"></span>
+              </div>
+              <dl class="material__cantidades">
+                <div><dt>Comprado</dt><dd>{{ material.compradoM3 | number:'1.0-3' }} m³</dd></div>
+                <div><dt>Entregado</dt><dd>{{ material.entregadoM3 | number:'1.0-3' }} m³</dd></div>
+                <div><dt>Pendiente</dt><dd>{{ material.pendienteM3 | number:'1.0-3' }} m³</dd></div>
+              </dl>
+            </li>
+          }
+        </ul>
+      } @else {
+        <app-estado-vacio titulo="Aún no hay compras de materiales" detalle="Aquí aparecerá el avance de las entregas por árido." icono="catalogos" />
+      }
+    </section>
+  }
+</div>

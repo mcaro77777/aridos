@@ -19,16 +19,17 @@ import (
 
 func TestLeerFiltrosVentasMOP(t *testing.T) {
 	filtros, invalido := leerFiltrosVentasMOP(url.Values{
-		"offset": {"50"}, "limite": {"25"}, "fecha": {"2026-11-30"}, "monto": {"$1.250.000"},
-		"orden": {"correo"}, "direccion": {"asc"},
+		"offset": {"50"}, "limite": {"25"}, "fecha": {"2026-11-30"}, "fechaRetiro": {"2026-12-02"}, "monto": {"$1.250.000"},
+		"orden": {"fechaRetiro"}, "direccion": {"asc"},
 	})
 	if invalido != "" || filtros.offset != 50 || filtros.limite != 25 || filtros.monto == nil || *filtros.monto != 1_250_000 ||
-		filtros.orden != "correo" || filtros.direccion != "ASC" || filtros.fecha != "2026-11-30" || !filtros.ampliada {
+		filtros.orden != "fechaRetiro" || filtros.direccion != "ASC" || filtros.fecha != "2026-11-30" || filtros.fechaRetiro != "2026-12-02" || !filtros.ampliada {
 		t.Fatalf("filtros incorrectos: %+v (%q)", filtros, invalido)
 	}
 	for _, caso := range []struct{ nombre, valor string }{
-		{"offset", "-1"}, {"limite", "101"}, {"fecha", "2026-11-31"}, {"monto", "cien"},
+		{"offset", "-1"}, {"limite", "101"}, {"fecha", "2026-11-31"}, {"fechaRetiro", "2026-02-30"}, {"monto", "cien"},
 		{"orden", "otra-columna"}, {"direccion", "cualquiera"}, {"folio", strings.Repeat("a", 255)},
+		{"avance", "101"}, {"avance", "-1"}, {"avance", "50.5"}, {"estadoEntrega", "esto no es un estado"},
 	} {
 		if _, invalido := leerFiltrosVentasMOP(url.Values{caso.nombre: {caso.valor}}); invalido != caso.nombre {
 			t.Errorf("campo inválido %q, recibido %q", caso.nombre, invalido)
@@ -68,7 +69,9 @@ func TestListadoVentasMOPMySQL(t *testing.T) {
 	usuario := semilla("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", correoPortal, "Cuenta de prueba", "qa")
 	cuenta := semilla(`INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta)
 		VALUES(?,'Pruebas','Ficticio','corriente','0')`, prefijo)
+	planta := semilla("INSERT INTO plantas(codigo,nombre) VALUES(?,'Planta de retiro QA')", prefijo)
 	const dia = "2026-11-30 23:50:00"
+	const fechaRetiro = "2026-12-02"
 	huella := sha256.Sum256([]byte(prefijo))
 	token := base64.RawURLEncoding.EncodeToString(huella[:])
 	folio := func(numero int) string { return fmt.Sprintf("%s-%d", prefijo, numero) }
@@ -91,6 +94,15 @@ func TestListadoVentasMOPMySQL(t *testing.T) {
 		}
 		if numero == 2 {
 			semilla(`INSERT INTO control_retiros_aridos(orden_id,token,rut,simulado,creado_en) VALUES(?,?,?,0,?)`, orden, token, "12345678-5", dia)
+		}
+		if numero == 1 {
+			retiro := semilla("INSERT INTO retiros_aridos(orden_id,autorizado_por) VALUES(?,?)", orden, usuario)
+			semilla(`INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,estado,monto_clp,pagado_en,confirmado_en,confirmado_por,creado_por)
+				VALUES(?,?,'banco','confirmado',10000,?,?,?,?)`, orden, cuenta, dia, dia, usuario, usuario)
+			digest := sha256.Sum256([]byte(folio(numero)))
+			semilla(`INSERT INTO control_retiros_aridos(orden_id,token,rut,simulado,creado_en,planta_id,retiro_id,comprobante_folio,emitido_por,emitido_en,fecha_retiro)
+				VALUES(?,?,?,0,?,?,?,?,?,?,?)`, orden, base64.RawURLEncoding.EncodeToString(digest[:]), "12345678-5", dia, planta, retiro,
+				"RET-"+folio(numero), usuario, dia, fechaRetiro)
 		}
 	}
 	s := &Servidor{db: db, logger: slog.Default()}
@@ -141,6 +153,17 @@ func TestListadoVentasMOPMySQL(t *testing.T) {
 	ordenados := consultar(url.Values{"folio": {prefijo}, "orden": {"monto"}, "direccion": {"asc"}, "limite": {"1"}})
 	if ordenados.Total != 3 || len(ordenados.Filas) != 1 || ordenados.Filas[0].Folio != folio(1) {
 		t.Fatalf("orden ascendente de montos antes de paginar: %+v", ordenados)
+	}
+	for _, direccion := range []string{"asc", "desc"} {
+		citas := consultar(url.Values{"folio": {prefijo}, "orden": {"fechaRetiro"}, "direccion": {direccion}})
+		if citas.Total != 3 || len(citas.Filas) != 3 || citas.Filas[0].Folio != folio(1) || citas.Filas[0].FechaRetiro == nil ||
+			*citas.Filas[0].FechaRetiro != fechaRetiro || citas.Filas[1].FechaRetiro != nil || citas.Filas[2].FechaRetiro != nil {
+			t.Fatalf("los retiros sin fecha deben quedar al final en orden %s: %+v", direccion, citas)
+		}
+	}
+	citas := consultar(url.Values{"folio": {prefijo}, "fechaRetiro": {fechaRetiro}, "estado": {"autorizado"}})
+	if citas.Total != 1 || len(citas.Filas) != 1 || citas.Filas[0].Folio != folio(1) || citas.Filas[0].Estado != "autorizado" {
+		t.Fatalf("el filtro de fecha de retiro y estado autorizado debe excluir otras ventas: %+v", citas)
 	}
 	qr := consultar(url.Values{"folio": {"https://aridos.example.test/retiro/" + token}, "limite": {"5"}})
 	if qr.Total != 1 || len(qr.Filas) != 1 || qr.Filas[0].Folio != folio(2) || qr.Filas[0].Token != nil {

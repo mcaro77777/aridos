@@ -29,9 +29,12 @@ type filaVentaMOP struct {
 
 type filaVentaConContactoMOP struct {
 	filaVentaMOP
-	RUT     *string `json:"rut"`
-	Celular *string `json:"celular"`
-	Correo  *string `json:"correo"`
+	RUT                 *string `json:"rut"`
+	Celular             *string `json:"celular"`
+	Correo              *string `json:"correo"`
+	FechaRetiro         *string `json:"fechaRetiro"`
+	PorcentajeEntregado int64   `json:"porcentajeEntregado"`
+	EstadoEntrega       string  `json:"estadoEntrega"`
 }
 
 type paginaVentasMOP struct {
@@ -40,11 +43,11 @@ type paginaVentasMOP struct {
 }
 
 type filtrosVentasMOP struct {
-	buscar, folio, cliente, rut, celular, correo, estado, planta, fecha string
-	orden, direccion                                                    string
-	monto                                                               *int64
-	offset, limite                                                      int64
-	ampliada                                                            bool
+	buscar, folio, cliente, rut, celular, correo, estado, planta, fecha, fechaRetiro string
+	orden, direccion, estadoEntrega                                                  string
+	monto, avance                                                                    *int64
+	offset, limite                                                                   int64
+	ampliada                                                                         bool
 }
 
 type esquemaVentasMOP struct{ directas, presenciales, rutDirecto bool }
@@ -64,6 +67,22 @@ LEFT JOIN usuarios comprador ON comprador.id=d.usuario_id
 LEFT JOIN pagos_aridos pa ON pa.id=(SELECT p0.id FROM pagos_aridos p0
     WHERE p0.orden_id=o.id ORDER BY (p0.estado='confirmado') DESC,p0.id DESC LIMIT 1)`
 
+const enlaceAvanceVentasMOP = `
+JOIN LATERAL (SELECT COALESCE(SUM(l.cantidad_m3),0) AS m3
+    FROM cotizaciones_aridos_materiales l WHERE l.cotizacion_id=o.cotizacion_id) comprados ON TRUE
+JOIN LATERAL (SELECT COALESCE(SUM(a.entregado_m3),0) AS m3
+    FROM reservas_aridos a WHERE a.retiro_id=q.retiro_id) entregados ON TRUE`
+
+const avanceVentasMOP = `CASE WHEN entregados.m3<=0 OR comprados.m3<=0 THEN 0
+    WHEN entregados.m3>=comprados.m3 THEN 100
+    ELSE GREATEST(1,LEAST(99,ROUND(100*entregados.m3/comprados.m3,0))) END`
+
+const estadoEntregaVentasMOP = `CASE WHEN entregados.m3<=0 OR comprados.m3<=0 THEN 'sin_entrega'
+    WHEN entregados.m3>=comprados.m3 THEN 'completa' ELSE 'parcial' END`
+
+const ordenEstadoEntregaVentasMOP = `CASE WHEN entregados.m3<=0 OR comprados.m3<=0 THEN 0
+    WHEN entregados.m3>=comprados.m3 THEN 2 ELSE 1 END`
+
 const correoPedidoVentaSQL = `CASE WHEN TRIM(pe.contacto) REGEXP '^[^[:space:]@]+@[^[:space:]@]+$' THEN TRIM(pe.contacto) END`
 const celularPedidoVentaSQL = `CASE WHEN TRIM(pe.contacto) REGEXP '^[+0-9() .-]+$' AND
     CHAR_LENGTH(REGEXP_REPLACE(pe.contacto,'[^0-9]','')) BETWEEN 7 AND 15 THEN TRIM(pe.contacto) END`
@@ -71,6 +90,17 @@ const celularPedidoVentaSQL = `CASE WHEN TRIM(pe.contacto) REGEXP '^[+0-9() .-]+
 const estadoVentaPresencialSQL = `CASE WHEN o.estado IN ('anulada','vencida') THEN 'anulado'
     WHEN pa.estado='confirmado' AND b.saldo_clp<>0 THEN 'en_revision'
     ELSE COALESCE(pa.estado,'pendiente') END`
+
+func origenConsultaVentasMOP(directas bool) (desde, estado, simulado, donde string) {
+	if !directas {
+		return desdeRetiroQR, estadoRetiroQR, "q.simulado", " WHERE (?=0 OR q.simulado=1)"
+	}
+	desde = desdeVentasMOP + enlaceCompraDirectaVentasMOP
+	estado = "CASE WHEN q.token IS NOT NULL THEN " + estadoRetiroQR + " ELSE " + estadoVentaPresencialSQL + " END"
+	simulado = "COALESCE(q.simulado,pa.canal='simulado',0)"
+	donde = " WHERE (q.token IS NOT NULL OR d.orden_id IS NOT NULL) AND (?=0 OR " + simulado + "=1)"
+	return
+}
 
 func (s *Servidor) listarVentasMOP(w http.ResponseWriter, r *http.Request) {
 	filtros, campoInvalido := leerFiltrosVentasMOP(r.URL.Query())
@@ -129,7 +159,8 @@ func leerFiltrosVentasMOP(parametros url.Values) (filtrosVentasMOP, string) {
 		destino *string
 	}{
 		{"buscar", &f.buscar}, {"folio", &f.folio}, {"cliente", &f.cliente}, {"rut", &f.rut}, {"celular", &f.celular},
-		{"correo", &f.correo}, {"estado", &f.estado}, {"planta", &f.planta}, {"fecha", &f.fecha},
+		{"correo", &f.correo}, {"estado", &f.estado}, {"planta", &f.planta}, {"fecha", &f.fecha}, {"fechaRetiro", &f.fechaRetiro},
+		{"estadoEntrega", &f.estadoEntrega},
 	} {
 		valor := strings.TrimSpace(parametros.Get(campo.nombre))
 		if utf8.RuneCountInString(valor) > 254 {
@@ -141,6 +172,12 @@ func leerFiltrosVentasMOP(parametros url.Values) (filtrosVentasMOP, string) {
 
 	if f.fecha != "" && !fechaValida(f.fecha) {
 		return f, "fecha"
+	}
+	if f.fechaRetiro != "" && !fechaValida(f.fechaRetiro) {
+		return f, "fechaRetiro"
+	}
+	if f.estadoEntrega != "" && f.estadoEntrega != "sin_entrega" && f.estadoEntrega != "parcial" && f.estadoEntrega != "completa" {
+		return f, "estadoEntrega"
 	}
 	for _, rango := range []struct {
 		nombre         string
@@ -167,9 +204,16 @@ func leerFiltrosVentasMOP(parametros url.Values) (filtrosVentasMOP, string) {
 		f.monto = &n
 		f.ampliada = true
 	}
+	if avance := strings.TrimSpace(parametros.Get("avance")); avance != "" {
+		n, err := strconv.ParseInt(avance, 10, 64)
+		if err != nil || n < 0 || n > 100 {
+			return f, "avance"
+		}
+		f.avance, f.ampliada = &n, true
+	}
 	if orden := strings.TrimSpace(parametros.Get("orden")); orden != "" {
 		switch orden {
-		case "fecha", "folio", "cliente", "estado", "planta", "monto", "rut", "celular", "correo":
+		case "fecha", "fechaRetiro", "folio", "cliente", "estado", "planta", "monto", "rut", "celular", "correo", "avance", "estadoEntrega":
 			f.orden, f.ampliada = orden, true
 		default:
 			return f, "orden"
@@ -185,26 +229,27 @@ func leerFiltrosVentasMOP(parametros url.Values) (filtrosVentasMOP, string) {
 }
 
 func (s *Servidor) consultarPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, esquema esquemaVentasMOP) (paginaVentasMOP, error) {
-	pagina, err := s.leerPaginaVentasMOP(ctx, f, esquema)
-	var errorMySQL *mysql.MySQLError
-	if esquema.rutDirecto && errors.As(err, &errorMySQL) && errorMySQL.Number == 1054 && strings.Contains(errorMySQL.Message, "'d.rut'") {
-		esquema.rutDirecto = false
-		return s.leerPaginaVentasMOP(ctx, f, esquema)
+	conFechaRetiro := f.ampliada
+	for {
+		pagina, err := s.leerPaginaVentasMOP(ctx, f, esquema, conFechaRetiro)
+		var errorMySQL *mysql.MySQLError
+		switch {
+		case conFechaRetiro && columnaFechaRetiroFalta(err):
+			conFechaRetiro = false
+		case esquema.rutDirecto && errors.As(err, &errorMySQL) && errorMySQL.Number == 1054 && strings.Contains(errorMySQL.Message, "'d.rut'"):
+			esquema.rutDirecto = false
+		default:
+			return pagina, err
+		}
 	}
-	return pagina, err
 }
 
-func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, esquema esquemaVentasMOP) (paginaVentasMOP, error) {
-	desde, nombre := desdeRetiroQR, "s.nombre"
-	fecha, simulado, presencial, estado := "q.creado_en", "q.simulado", "0", estadoRetiroQR
+func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, esquema esquemaVentasMOP, conFechaRetiro bool) (paginaVentasMOP, error) {
+	desde, estado, simulado, donde := origenConsultaVentasMOP(esquema.directas)
+	nombre, fecha, presencial := "s.nombre", "q.creado_en", "0"
 	rut, correo, celular := "q.rut", correoPedidoVentaSQL, celularPedidoVentaSQL
-	donde := " WHERE (?=0 OR q.simulado=1)"
 	if esquema.directas {
-		desde = desdeVentasMOP + enlaceCompraDirectaVentasMOP
 		fecha = "COALESCE(q.creado_en,pa.pagado_en,o.emitida_en)"
-		simulado = "COALESCE(q.simulado,pa.canal='simulado',0)"
-		estado = "CASE WHEN q.token IS NOT NULL THEN " + estadoRetiroQR + " ELSE " + estadoVentaPresencialSQL + " END"
-		donde = " WHERE (q.token IS NOT NULL OR d.orden_id IS NOT NULL) AND (?=0 OR " + simulado + "=1)"
 		correo = "COALESCE(" + correo + ",CASE WHEN pe.origen='portal' THEN comprador.correo END)"
 	}
 	if esquema.rutDirecto {
@@ -216,6 +261,11 @@ func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, 
 		rut = "COALESCE(" + rut + ",cp.rut)"
 		correo = "COALESCE(NULLIF(vp.correo,'')," + correo + ")"
 		celular = "COALESCE(NULLIF(vp.celular,'')," + celular + ")"
+	}
+	avance, estadoEntrega, ordenEstadoEntrega := "0", "'sin_entrega'", "0"
+	if f.ampliada {
+		desde += enlaceAvanceVentasMOP
+		avance, estadoEntrega, ordenEstadoEntrega = avanceVentasMOP, estadoEntregaVentasMOP, ordenEstadoEntregaVentasMOP
 	}
 	base := desde + donde
 	args := []any{s.modoPruebas}
@@ -273,13 +323,32 @@ func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, 
 	if f.fecha != "" {
 		agregar("("+fecha+">=? AND "+fecha+"<DATE_ADD(?,INTERVAL 1 DAY))", f.fecha, f.fecha)
 	}
+	fechaRetiro, campoFechaRetiro, ordenFechaRetiro := "NULL", "NULL", fecha
+	if conFechaRetiro {
+		fechaRetiro, campoFechaRetiro = fechaRetiroSQL, "q.fecha_retiro"
+		ordenFechaRetiro = campoFechaRetiro
+	}
+	if f.fechaRetiro != "" {
+		agregar(campoFechaRetiro+"=?", f.fechaRetiro)
+	}
+	if f.avance != nil {
+		agregar("("+avance+")=?", *f.avance)
+	}
+	if f.estadoEntrega != "" {
+		agregar("("+estadoEntrega+")=?", f.estadoEntrega)
+	}
 
 	columnasOrdenables := map[string]string{"folio": "o.folio", "cliente": textoVentaMOP(nombre), "estado": estado, "planta": planta,
-		"monto": "o.monto_clp", "fecha": fecha, "rut": rut, "celular": celularSinFormatoSQL(celular), "correo": textoVentaMOP(correo)}
-	orden := columnasOrdenables[f.orden]
+		"monto": "o.monto_clp", "fecha": fecha, "fechaRetiro": ordenFechaRetiro, "rut": rut, "celular": celularSinFormatoSQL(celular), "correo": textoVentaMOP(correo),
+		"avance": avance, "estadoEntrega": ordenEstadoEntrega}
+	orden := columnasOrdenables[f.orden] + " " + f.direccion
+	if f.orden == "fechaRetiro" && conFechaRetiro {
+		orden = "q.fecha_retiro IS NULL ASC," + orden
+	}
 	consulta := "SELECT o.folio," + nombre + ",o.monto_clp," + simulado + "," + presencial + "," + estado +
-		",p.nombre," + fecha + ",q.comprobante_folio,q.token," + rut + "," + celular + "," + correo + ",COUNT(*) OVER ()" + base +
-		" ORDER BY " + orden + " " + f.direccion + ",o.id DESC LIMIT ? OFFSET ?"
+		",p.nombre," + fecha + ",q.comprobante_folio,q.token," + rut + "," + celular + "," + correo + "," + fechaRetiro +
+		",CAST(" + avance + " AS UNSIGNED)," + estadoEntrega + ",COUNT(*) OVER ()" + base +
+		" ORDER BY " + orden + ",o.id DESC LIMIT ? OFFSET ?"
 
 	// Si el conjunto cambió antes de pedir otro bloque, una página vacía aún debe informar el total.
 	pagina := paginaVentasMOP{Filas: []filaVentaConContactoMOP{}}
@@ -296,7 +365,8 @@ func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, 
 	for rows.Next() {
 		var fila filaVentaConContactoMOP
 		if err := rows.Scan(&fila.Folio, &fila.Cliente, &fila.MontoClp, &fila.Simulado, &fila.Presencial, &fila.Estado,
-			&fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.Token, &fila.RUT, &fila.Celular, &fila.Correo, &pagina.Total); err != nil {
+			&fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.Token, &fila.RUT, &fila.Celular, &fila.Correo, &fila.FechaRetiro,
+			&fila.PorcentajeEntregado, &fila.EstadoEntrega, &pagina.Total); err != nil {
 			return pagina, err
 		}
 		switch fila.Estado {

@@ -57,6 +57,7 @@ func (s *Servidor) registrarRutasVentaPresencial(mux *http.ServeMux) {
 		})))
 	}
 	registrar("GET /api/mop/ventas/configuracion", s.configuracionVentaPresencial)
+	registrar("GET /api/mop/resumen", s.resumenVentasMOP)
 	registrar("GET /api/mop/ventas", s.listarVentasMOP)
 	registrar("GET /api/mop/ventas/{folio}", s.consultarVentaPresencial)
 	registrar("POST /api/mop/ventas", s.crearVentaPresencial)
@@ -138,15 +139,11 @@ func (s *Servidor) cuentasPresenciales(ctx context.Context) ([]cuentaVentaPresen
 }
 
 func normalizarVentaPresencial(e *entradaVentaPresencial) error {
-	if len(e.RUT) != 9 || strings.ContainsFunc(e.RUT, func(c rune) bool { return c < '0' || c > '9' }) {
-		return conflicto("Escribe exactamente 9 dígitos en el RUT, sin puntos ni guion")
-	}
 	if err := normalizarCompraDirecta(&e.entradaCompraDirecta); err != nil {
 		return err
 	}
 	e.Nombre = strings.Join(strings.Fields(e.Nombre), " ")
 	e.Apellido = strings.Join(strings.Fields(e.Apellido), " ")
-	e.Celular = strings.TrimSpace(e.Celular)
 	e.Correo = strings.ToLower(strings.TrimSpace(e.Correo))
 	if validarLargo("Nombre", e.Nombre, 1, 120) != nil || validarLargo("Apellido", e.Apellido, 1, 120) != nil ||
 		strings.ContainsFunc(e.Nombre+e.Apellido, unicode.IsControl) {
@@ -155,16 +152,8 @@ func normalizarVentaPresencial(e *entradaVentaPresencial) error {
 	if !correoValido(e.Correo) {
 		return conflicto("Escribe un correo válido para enviar el comprobante")
 	}
-	var digitos int
-	for _, c := range e.Celular {
-		if c >= '0' && c <= '9' {
-			digitos++
-		} else if !strings.ContainsRune("+ ()-", c) {
-			return conflicto("Escribe un celular válido")
-		}
-	}
-	if digitos < 7 || digitos > 15 || len(e.Celular) > 30 {
-		return conflicto("Escribe un celular válido")
+	if len(e.Celular) < 7 || len(e.Celular) > 15 || strings.ContainsFunc(e.Celular, func(c rune) bool { return c < '0' || c > '9' }) {
+		return conflicto("Escribe un celular de 7 a 15 dígitos")
 	}
 	switch e.Medio {
 	case medioTarjetaVenta:

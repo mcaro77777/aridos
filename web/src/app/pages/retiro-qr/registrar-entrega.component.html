@@ -1,6 +1,29 @@
-<form class="tarjeta tarjeta__contenido" (ngSubmit)="registrar()" aria-labelledby="titulo-formulario-entrega">
-  <h2 id="titulo-formulario-entrega">Registrar entrega en planta</h2>
-  <p>Coteja el papel timbrado y la cédula. Anota el volumen que se cargó en el camión.</p>
+<form [class.tarjeta]="!enDialogo()" [class.tarjeta__contenido]="!enDialogo()" [class.formulario-dialogo]="enDialogo()"
+  (ngSubmit)="registrar()" [attr.aria-labelledby]="enDialogo() ? 'titulo-dialogo-entrega-venta' : 'titulo-formulario-entrega'">
+  @if (!enDialogo()) {
+    <h2 id="titulo-formulario-entrega">Registrar entrega en planta</h2>
+    <p>Coteja el papel timbrado y la cédula. Anota el volumen que se cargó en el camión.</p>
+  }
+  @if (enDialogo()) {
+    <fieldset class="carga-materiales opciones-entrega">
+      <legend>¿Cuánto material vas a entregar?</legend>
+      <ul class="saldo-entrega" aria-label="Saldo pendiente por material">
+        @for (linea of materiales(); track linea.materialId) {
+          <li>{{ linea.material }} <strong>{{ linea.pendienteM3 | number:'1.0-3' }} m³ pendientes</strong></li>
+        }
+      </ul>
+      <div class="opciones-entrega__fila">
+        <label class="opcion-entrega" [class.opcion-entrega--activa]="modo() === 'total'">
+          <input type="radio" name="modo" value="total" [ngModel]="modo()" (ngModelChange)="modo.set($event)" [disabled]="guardando()">
+          Entregar todo lo pendiente
+        </label>
+        <label class="opcion-entrega" [class.opcion-entrega--activa]="modo() === 'parcial'">
+          <input type="radio" name="modo" value="parcial" [ngModel]="modo()" (ngModelChange)="modo.set($event)" [disabled]="guardando()">
+          Entregar una parte
+        </label>
+      </div>
+    </fieldset>
+  }
   <div class="rejilla-formulario">
     <label class="campo">
       <span class="campo__etiqueta">Folio del comprobante timbrado</span>
@@ -35,20 +58,23 @@
     <p class="alerta alerta--info" role="status">Para registrar una carga, debe existir al menos un chofer y un vehículo activos en Catálogos.</p>
   }
 
-  <fieldset class="carga-materiales">
-    <legend>Materiales cargados</legend>
-    <div class="rejilla-formulario">
-      @for (linea of materiales(); track linea.materialId) {
-        <label class="campo">
-          <span class="campo__etiqueta">{{ linea.material }} (m³)</span>
-          <input type="number" [name]="'cantidad' + linea.materialId" inputmode="decimal" [min]="0" [max]="linea.pendienteM3" step="0.001"
-            [ngModel]="cantidades()[linea.materialId] ?? null" (ngModelChange)="cambiarCantidad(linea.materialId, $event)" [disabled]="guardando()">
-          <small>Pendiente {{ linea.pendienteM3 | number:'1.0-3' }} m³</small>
-        </label>
-      }
-    </div>
-    @if (!cantidadesValidas()) { <p class="error-campo" role="alert">Ingresa cantidades de hasta tres decimales, dentro del saldo pendiente de cada material.</p> }
-  </fieldset>
+  @if (modoActivo(); as modoEntrega) {
+    <fieldset class="carga-materiales">
+      <legend>Materiales cargados</legend>
+      <div class="rejilla-formulario">
+        @for (linea of materiales(); track linea.materialId) {
+          <label class="campo">
+            <span class="campo__etiqueta">{{ linea.material }} (m³)</span>
+            <input type="number" [name]="'cantidad' + linea.materialId" inputmode="decimal" [min]="0" [max]="linea.pendienteM3" step="0.001"
+              [ngModel]="modoEntrega === 'total' ? linea.pendienteM3 : cantidades()[linea.materialId] ?? null"
+              (ngModelChange)="cambiarCantidad(linea.materialId, $event)" [readOnly]="modoEntrega === 'total'" [disabled]="guardando()">
+            @if (modoEntrega === 'parcial') { <small>Pendiente {{ linea.pendienteM3 | number:'1.0-3' }} m³</small> }
+          </label>
+        }
+      </div>
+      @if (!cantidadesValidas()) { <p class="error-campo" role="alert">Ingresa cantidades de hasta tres decimales, dentro del saldo pendiente de cada material.</p> }
+    </fieldset>
+  }
 
   <label class="verificacion-entrega">
     <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>

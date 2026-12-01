@@ -32,11 +32,6 @@ import { IconoComponent } from '../shared/icono.component';
               <a routerLink="/portal/cuenta" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Ir a mi portal</span></a>
             }
           }
-          @if (historico()) {
-            <span class="navegacion__etiqueta">Histórico</span>
-            <a routerLink="/resumen" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Resumen</span></a>
-            <a routerLink="/solicitudes" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="solicitudes" /><span>Solicitudes</span></a>
-          }
           @if (catalogos()) {
             <span class="navegacion__etiqueta">Configuración</span>
             <a routerLink="/catalogos" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="catalogos" /><span>Catálogos</span></a>
@@ -87,12 +82,6 @@ export class AppShellComponent {
       tesoreria: 'Tesorería', operador_chancadora: 'Operador de chancadora', mop: 'MOP',
     };
     return (this.auth.sesion()?.roles ?? []).map((rol) => etiquetas[rol] ?? rol).join(', ');
-  });
-  readonly historico = computed(() => {
-    if (this.enPortal) return false;
-    const roles = this.auth.sesion()?.roles ?? [];
-    const rolModulo = this.modulo?.rol;
-    return roles.includes('administrador') || ((!rolModulo || rolModulo === 'mop') && roles.includes('mop'));
   });
   readonly catalogos = computed(() => !this.enPortal && this.auth.sesion()?.roles.includes('administrador') === true);
 

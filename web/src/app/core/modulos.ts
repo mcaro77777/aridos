@@ -10,8 +10,7 @@ export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', '
 export const seccionesTesoreria = new Set(['pagos', 'abonos', 'rendiciones', 'inventario']);
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
-export const seccionesMop = ['comprobantes-retiro', 'panel', 'inventario', 'rendiciones']
-  .filter((clave) => !seccionesMopEnPausa.includes(clave));
+export const seccionesMop = ['comprobantes-retiro', 'inventario', 'resumen-ventas'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
@@ -29,7 +28,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
   },
   {
     ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'comprobantes-retiro',
-    descripcion: 'Registra ventas presenciales, emite comprobantes de retiro y consulta la gestión de áridos.',
+    descripcion: 'Registra ventas presenciales, emite comprobantes de retiro y registra entregas.',
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',

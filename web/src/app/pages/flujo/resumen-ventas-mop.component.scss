@@ -1,0 +1,52 @@
+:host { display: block; min-width: 0; }
+.resumen-ventas { display: grid; gap: .85rem; }
+.resumen-ventas > .alerta { align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin: 0; }
+.resumen-ventas > .alerta p { margin: 0; }
+
+.indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; }
+.indicador { display: grid; grid-template-rows: auto auto 1fr; gap: .4rem; padding: .85rem 1rem; }
+.indicador__titulo { display: flex; align-items: center; gap: .55rem; }
+.indicador__titulo app-icono {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2rem;
+  height: 2rem;
+  border-radius: .6rem;
+  background: var(--primario-suave);
+  color: var(--primario-oscuro);
+}
+.indicador__titulo .icono-retiros { background: var(--advertencia-suave); color: var(--advertencia); }
+.indicador__titulo .icono-completas { background: var(--exito-suave); color: var(--exito); }
+.indicador h2 { margin: 0; font-size: 1rem; line-height: 1.25; }
+.indicador__valor { font-size: clamp(1.6rem, 2.6vw, 2.25rem); font-variant-numeric: tabular-nums; line-height: 1.12; }
+.indicador__detalle { align-self: end; margin: 0; color: var(--texto-suave); font-size: .85rem; }
+.desglose-iniciadas { display: grid; align-self: end; gap: .2rem; margin: 0; color: var(--texto-suave); font-size: .83rem; }
+.desglose-iniciadas div { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.desglose-iniciadas dd { margin: 0; color: var(--texto); font-weight: 700; font-variant-numeric: tabular-nums; }
+.indicador--avance { border-color: var(--primario-borde); background: var(--primario-suave); color: var(--primario-oscuro); }
+.indicador--avance app-icono { background: var(--superficie); }
+.indicador--avance .barra-progreso { background: var(--primario-borde); }
+.indicador__progreso { display: grid; gap: .3rem; align-self: end; }
+.indicador--avance .barra-progreso > span { background: var(--primario); }
+
+.avance-materiales .tarjeta__cabecera { padding: .75rem 1rem; }
+.avance-materiales h2 { font-size: 1.15rem; }
+.materiales { margin: 0; padding: 0 1rem; list-style: none; }
+.material { display: grid; gap: .38rem; padding: .75rem 0; border-bottom: 1px solid var(--borde-suave); }
+.material:last-child { border-bottom: 0; }
+.material__titulo { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+.material__titulo h3 { margin: 0; font-size: 1rem; }
+.material__titulo strong { color: var(--primario-oscuro); font-variant-numeric: tabular-nums; }
+.material__cantidades { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; margin: 0; color: var(--texto-suave); font-size: .83rem; }
+.material__cantidades div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .35rem; }
+.material__cantidades dd { margin: 0; color: var(--texto); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1080px) {
+  .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 480px) {
+  .indicador { padding: .7rem; }
+  .indicador__titulo { align-items: flex-start; }
+  .indicador__titulo app-icono { flex-basis: 1.65rem; height: 1.65rem; }
+}

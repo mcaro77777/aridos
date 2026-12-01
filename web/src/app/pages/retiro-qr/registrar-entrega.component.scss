@@ -8,3 +8,28 @@ form > p { color: var(--texto-suave); }
 .verificacion-entrega input { margin-top: .25rem; }
 .referencia-contingencia { max-width: 32rem; margin-block: .85rem; }
 .acciones { flex-wrap: wrap; }
+
+.opciones-entrega { margin-top: 0; }
+.saldo-entrega { display: flex; flex-wrap: wrap; gap: .35rem .75rem; margin: 0 0 .65rem; padding: 0; list-style: none; color: var(--texto-suave); }
+.saldo-entrega strong { color: var(--texto); }
+.opciones-entrega__fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.opcion-entrega {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .45rem .65rem;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-control);
+  cursor: pointer;
+}
+.opcion-entrega--activa { border-color: var(--primario-borde); background: var(--primario-suave); color: var(--primario-oscuro); }
+.opcion-entrega input { flex: none; margin: 0; }
+.formulario-dialogo .rejilla-formulario { gap: .6rem; }
+.formulario-dialogo .carga-materiales { margin-block-end: .7rem; }
+.formulario-dialogo .verificacion-entrega { margin-block: .65rem; }
+
+@media (max-width: 520px) {
+  .opciones-entrega__fila { grid-template-columns: minmax(0, 1fr); }
+  .formulario-dialogo .acciones > .boton { flex: 1 1 auto; }
+}

@@ -25,6 +25,7 @@ import { InventarioChancadoraComponent } from './inventario-chancadora.component
 import { MisComprasComponent } from './mis-compras.component';
 import { MopResumenComponent } from './mop-resumen.component';
 import { PreciosAridosComponent } from './precios-aridos.component';
+import { ResumenVentasMopComponent } from './resumen-ventas-mop.component';
 import { FiltroPagoTesoreria, TesoreriaPagosComponent } from './tesoreria-pagos.component';
 import { VentaPresencialComponent } from './venta-presencial.component';
 
@@ -36,7 +37,7 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
-const seccionesConVistaPropia = new Set(['comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia']);
+const seccionesConVistaPropia = new Set(['comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 const revisionPagoBancario = new Set(['confirmar-pago', 'rechazar-pago']);
@@ -49,7 +50,7 @@ const encabezadosTesoreria: Record<string, { titulo: string; ayuda: string }> = 
 };
 
 const encabezadosMop: Record<string, { titulo: string; ayuda: string }> = {
-  'comprobantes-retiro': { titulo: 'Ventas', ayuda: 'Busca una venta para revisar su pago o emitir el comprobante de retiro.' },
+  'comprobantes-retiro': { titulo: 'Ventas', ayuda: 'Revisa el pago, emite el comprobante de retiro o registra la entrega.' },
   'venta-presencial': { titulo: 'Ventas', ayuda: 'Registra al cliente, elige los áridos y selecciona el medio de pago.' },
   panel: { titulo: 'Resumen', ayuda: 'Revisa las compras, la recaudación y las entregas por período.' },
   inventario: { titulo: 'Disponibilidad', ayuda: 'Consulta el stock de áridos y los movimientos de cada planta.' },
@@ -90,12 +91,13 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   selector: 'app-flujo',
   imports: [FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
     CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent,
-    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent],
+    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent,
+    ResumenVentasMopComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
       <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal"
-        [class.cabecera-flujo--compacta]="enMop && (vistaVentas() || usaInventario())">
+        [class.cabecera-flujo--compacta]="enMop && (vistaVentas() || usaInventario() || pantalla.clave === 'resumen-ventas')">
         <div>
           <h1 #tituloPantalla tabindex="-1">{{ pantalla.titulo }}</h1>
           <p>{{ pantalla.ayuda }}</p>
@@ -289,6 +291,8 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
       } @else if (usaInventario()) {
         <app-inventario-chancadora [compacto]="enMop" [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
+      } @else if (pantalla.clave === 'resumen-ventas') {
+        <app-resumen-ventas-mop />
       } @else if (vistaVentas()) {
         <div class="listado-ventas-mop" [hidden]="!listaVentas()">
           @defer (when listaVentas()) {

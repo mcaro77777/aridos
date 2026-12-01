@@ -10,6 +10,7 @@
       }
     </div>
   </header>
+  @if (avisoEntrega()) { <p class="alerta alerta--exito" role="status">{{ avisoEntrega() }}</p> }
   @if (error()) {
     <div class="alerta alerta--error" role="alert">{{ error() }}
       <button type="button" class="boton boton--texto" (click)="reintentar()">Reintentar</button>
@@ -22,8 +23,8 @@
     [style.--alto-fila]="altoFila + 'px'" [style.--alto-grilla]="altoVista()">
     <ng-template #colgroup>
       <colgroup>
-        <col class="col-folio"><col class="col-fecha"><col class="col-cliente"><col class="col-rut"><col class="col-celular">
-        <col class="col-correo"><col class="col-estado"><col class="col-planta"><col class="col-monto"><col class="col-accion">
+        @for (columna of columnas; track columna.clave) { <col [class]="'col-' + columna.clave"> }
+        <col class="col-accion">
       </colgroup>
     </ng-template>
     <ng-template #header>
@@ -36,13 +37,22 @@
             </button>
             @switch (columna.clave) {
               @case ('estado') {
-                <select name="estado" formControlName="estado" aria-label="Filtrar por estado">
+                <select name="estado" formControlName="estado" aria-label="Filtrar por pago y retiro">
                   <option value="">Todos</option>
                   @for (opcion of opcionesEstado; track opcion[0]) { <option [value]="opcion[0]">{{ opcion[1].texto }}</option> }
                 </select>
               }
+              @case ('estadoEntrega') {
+                <select name="estadoEntrega" formControlName="estadoEntrega" aria-label="Filtrar por estado de entrega">
+                  <option value="">Todos</option>
+                  @for (opcion of opcionesEstadoEntrega; track opcion[0]) { <option [value]="opcion[0]">{{ opcion[1].texto }}</option> }
+                </select>
+              }
               @case ('fecha') {
                 <input type="date" name="fecha" formControlName="fecha" aria-label="Filtrar por fecha">
+              }
+              @case ('avance') {
+                <input type="search" name="avance" formControlName="avance" inputmode="numeric" maxlength="3" placeholder="%" aria-label="Filtrar por porcentaje de avance">
               }
               @default {
                 <input type="search" [name]="columna.clave" [formControlName]="columna.clave" maxlength="254" autocomplete="off" spellcheck="false"
@@ -58,11 +68,16 @@
     </ng-template>
     <ng-template #body let-venta>
         @let estado = presentacionEstado(venta.estado);
+        @let entrega = presentacionEntrega(venta.estadoEntrega);
+        @let avance = venta.porcentajeEntregado ?? 0;
         <tr class="fila-venta">
           <td><strong class="texto-celda" [title]="venta.folio">{{ venta.folio }}</strong></td>
-          <td>{{ venta.pagadoEn | date:'dd/MM/yyyy':'UTC' }}</td>
+          <td>
+            {{ venta.pagadoEn | date:'dd/MM/yyyy':'UTC' }}
+            @if (venta.fechaRetiro; as fecha) { <small class="comprobante" [title]="'Fecha programada de retiro ' + (fecha | date:'dd/MM/yyyy')">Retiro {{ fecha | date:'dd/MM' }}</small> }
+          </td>
           <td><span class="texto-celda" [title]="venta.cliente">{{ venta.cliente }}</span></td>
-          <td><span class="texto-celda" [title]="venta.rut">{{ venta.rut || '—' }}</span></td>
+          <td><span class="contacto-celda" [title]="venta.rut">{{ venta.rut || '—' }}</span></td>
           <td><span class="contacto-celda" [title]="venta.celular">{{ venta.celular || '—' }}</span></td>
           <td><span class="contacto-celda" [title]="venta.correo">{{ venta.correo || '—' }}</span></td>
           <td>
@@ -75,9 +90,20 @@
             <span class="texto-celda" [title]="venta.planta">{{ venta.planta || 'Por asignar' }}</span>
             @if (venta.comprobante) { <small class="comprobante texto-celda" [title]="venta.comprobante">{{ venta.comprobante }}</small> }
           </td>
-          <td class="numero">{{ venta.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
           <td>
-            @if (estado && (venta.presencial || venta.token)) {
+            <div class="avance-entrega"><span>{{ avance }}%</span><div class="barra-progreso" aria-hidden="true"><i [style.width.%]="avance"></i></div></div>
+          </td>
+          <td><span [class]="'insignia estado-entrega ' + entrega.clase">{{ entrega.texto }}</span></td>
+          <td class="numero">{{ venta.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
+          <td class="celda-accion">
+            @if (venta.estado === 'autorizado' && venta.token && venta.estadoEntrega !== 'completa') {
+              <div class="acciones-venta-fila">
+                <button type="button" class="boton boton--texto ver-venta" (click)="abrirFila(venta)" title="Ver e imprimir"
+                  [attr.aria-label]="'Ver e imprimir la venta ' + venta.folio">Ver</button>
+                <button type="button" class="boton accion-venta" (click)="abrirEntrega(venta)"
+                  [attr.aria-label]="'Entregar compra ' + venta.folio">Entregar</button>
+              </div>
+            } @else if (estado && (venta.token || venta.presencial)) {
               <button type="button" class="boton boton--secundario accion-venta" (click)="abrirFila(venta)"
                 [attr.aria-label]="estado.accion + ' de la venta ' + venta.folio">{{ estado.accion }}</button>
             } @else { <span>—</span> }
@@ -85,11 +111,11 @@
         </tr>
     </ng-template>
     <ng-template #loadingbody>
-      <tr class="fila-venta fila-en-carga" aria-hidden="true"><td colspan="10"><span></span></td></tr>
+      <tr class="fila-venta fila-en-carga" aria-hidden="true"><td [attr.colspan]="cantidadColumnas"><span></span></td></tr>
     </ng-template>
     <ng-template #emptymessage>
       <tr class="fila-venta mensaje-grilla">
-        <td colspan="10">
+        <td [attr.colspan]="cantidadColumnas">
           @if (cargando()) { <span role="status">Buscando ventas…</span> }
           @else if (!error()) { {{ filtrado() ? 'No encontramos ventas con esos filtros.' : 'Aún no hay ventas registradas.' }} }
         </td>
@@ -97,3 +123,4 @@
     </ng-template>
   </p-table>
 </section>
+<app-entrega-venta-dialogo [token]="tokenEntrega()" (cerrar)="tokenEntrega.set('')" (registrado)="entregaRegistrada($event)" />

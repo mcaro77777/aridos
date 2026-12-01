@@ -26,6 +26,12 @@
   .secciones--portal { margin-bottom: .75rem; }
   .secciones--portal .secciones__opciones { max-width: 28rem; }
   .secciones--portal .seccion { min-height: 44px; padding-block: .35rem; }
+
+  .cabecera-flujo--venta { margin-bottom: .55rem; }
+  .cabecera-flujo--venta h1 { font-size: clamp(1.6rem, 2.25vw, 30px); }
+  .cabecera-flujo--venta p { margin-top: .22rem; }
+  .cabecera-flujo--venta + .secciones { margin-bottom: .65rem; }
+  .cabecera-flujo--venta + .secciones .seccion { min-height: 2.3rem; padding-block: .32rem; }
 }
 
 .seccion {

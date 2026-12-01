@@ -2,6 +2,7 @@
   display: grid;
   min-width: 0;
   gap: .8rem;
+  container-type: inline-size;
 }
 
 h2 { margin: 0; font-size: 1.12rem; }
@@ -14,61 +15,75 @@ p { margin: 0; }
 
 .venta-presencial {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(17.5rem, .62fr);
-  grid-template-areas: "cliente pago" "materiales pago";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "cliente" "materiales" "pago";
   align-items: start;
-  gap: .85rem;
+  gap: .75rem;
 }
 
 .datos-cliente { grid-area: cliente; }
 .materiales { grid-area: materiales; }
 .pago-venta { grid-area: pago; }
 .venta-presencial > section { min-width: 0; }
-.datos-cliente, .pago-venta { display: grid; align-content: start; gap: .8rem; }
-.datos-cliente__campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.datos-cliente, .pago-venta { display: grid; gap: .65rem; padding: .85rem; }
+.datos-cliente__campos { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem .6rem; }
 .campo--correo { grid-column: 1 / -1; }
 .campo { min-width: 0; }
 .campo input, .campo select { min-height: 44px; width: 100%; }
 
-.lista-materiales { list-style: none; padding: 0; margin: 0; }
-.material {
+.materiales { --ancho-cantidad: clamp(6.35rem, 34%, 9rem); }
+.materiales__cabecera, .material {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(7rem, 11rem);
+  grid-template-columns: minmax(0, 1fr) var(--ancho-cantidad);
   align-items: center;
-  gap: .6rem;
-  padding: .55rem 1rem;
-  border-top: 1px solid var(--borde-suave);
+  gap: .55rem;
+  padding-inline: .85rem;
 }
+.materiales__cabecera { padding-block: .85rem .65rem; }
+.materiales__cabecera > span { justify-self: end; text-align: right; }
+.lista-materiales { list-style: none; padding: 0; margin: 0; }
+.material { padding-block: .3rem; border-top: 1px solid var(--borde-suave); }
 .material:first-child { border-top: 0; }
-.material__datos { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
-.material__datos span { color: var(--texto-suave); }
-.material__datos small { color: var(--texto); font-weight: 650; }
-.material input { text-align: right; }
+.material__datos { display: grid; gap: .06rem; min-width: 0; overflow-wrap: anywhere; }
+.material__precio { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .45rem; font-size: .85rem; color: var(--texto-suave); }
+.material__precio small { color: var(--texto); font-size: inherit; font-weight: 650; }
+.material input { text-align: right; font-variant-numeric: tabular-nums; }
 
-.pago-venta__total { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-width: 0; }
+.pago-venta__cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem .6rem; }
+.pago-venta__total { display: flex; align-items: baseline; justify-content: flex-end; flex-wrap: wrap; gap: .1rem .45rem; min-width: 0; }
 .pago-venta__total span { color: var(--texto-suave); }
-.pago-venta__total strong { font-size: clamp(1.4rem, 3vw, 2rem); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.medios { display: grid; gap: .45rem; padding: 0; border: 0; margin: 0; min-width: 0; }
-.medios legend { padding: 0; margin-bottom: .35rem; color: var(--texto-suave); font-weight: 650; }
+.pago-venta__total strong { font-size: 1.55rem; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.medios { display: grid; gap: .35rem; padding: 0; border: 0; margin: 0; min-width: 0; }
+.medios legend { padding: 0; margin-bottom: .3rem; color: var(--texto-suave); font-size: .88rem; font-weight: 700; }
 .medio {
   display: flex;
   gap: .6rem;
   align-items: center;
-  padding: .55rem .65rem;
+  padding: .4rem .6rem;
   min-height: 44px;
   border: 1px solid var(--borde);
   border-radius: var(--radio-control, 13px);
   cursor: pointer;
 }
 .medio input { width: 1rem; height: 1rem; flex: 0 0 1rem; margin: 0; accent-color: var(--primario); }
-.medio span { display: grid; gap: .12rem; }
+.medio span { display: grid; }
 .medio small { color: var(--texto-suave); }
 .medio--activo { background: var(--primario-suave); border-color: var(--primario-borde); }
 .medio:has(input:disabled) { cursor: default; }
-.cuenta-transferencia { display: grid; gap: .3rem; margin: 0; padding: .6rem .7rem; border-radius: .7rem; background: var(--hover); }
-.cuenta-transferencia div { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1fr); gap: .5rem; }
+.cuenta-transferencia {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .3rem .65rem;
+  margin: 0;
+  padding: .5rem .65rem;
+  border-radius: .7rem;
+  background: var(--hover);
+  font-size: .86rem;
+}
 .cuenta-transferencia dt, .ayuda-transferencia { color: var(--texto-suave); }
 .cuenta-transferencia dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ayuda-transferencia { font-size: .88rem; }
+.datos-transferencia { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: .45rem; }
 .accion-pago { width: 100%; white-space: normal; text-align: center; }
 
 .resultado { max-width: 50rem; display: grid; gap: .8rem; }
@@ -79,16 +94,31 @@ p { margin: 0; }
 .qr-venta { margin-block: -.35rem 0; }
 .qr-venta app-comprobante-compra { display: block; padding-bottom: .3rem; }
 
-@media (max-width: 880px) {
-  .venta-presencial { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cliente" "materiales" "pago"; }
+@container (min-width: 29rem) {
+  .datos-cliente__campos, .datos-transferencia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 480px) {
-  .datos-cliente__campos { grid-template-columns: minmax(0, 1fr); }
-  .material { grid-template-columns: minmax(0, 1fr) minmax(6rem, .6fr); }
+@container (min-width: 43rem) {
+  .venta-presencial {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "cliente cliente" "materiales pago";
+  }
+  .datos-cliente__campos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .campo--correo { grid-column: span 2; }
+  .pago-venta { gap: .42rem; }
+  .venta-presencial .campo { gap: .25rem; }
+  .venta-presencial .campo :is(input, select) { min-height: 38px; padding-block: .33rem; }
+}
+
+@container (min-width: 57rem) {
+  .venta-presencial {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.06fr);
+    grid-template-areas: "cliente materiales pago";
+  }
+  .datos-cliente__campos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media print {
-  :host { display: block; }
+  :host { display: block; container-type: normal; }
   :host > :not(app-ficha-retiro) { display: none; }
 }

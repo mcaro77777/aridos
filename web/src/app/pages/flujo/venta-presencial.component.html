@@ -119,17 +119,21 @@
         </section>
 
         <section class="tarjeta materiales" aria-labelledby="titulo-venta-materiales">
-          <header class="tarjeta__cabecera"><h2 id="titulo-venta-materiales">Materiales</h2></header>
+          <header class="tarjeta__cabecera materiales__cabecera">
+            <h2 id="titulo-venta-materiales">Materiales</h2>
+            <span class="campo__etiqueta">Cantidad (m³)</span>
+          </header>
           <ul class="lista-materiales">
             @for (fila of filas(); track fila.id) {
               <li class="material">
                 <div class="material__datos">
                   <strong>{{ fila.nombre }}</strong>
-                  <span>{{ fila.precio | currency:'CLP':'symbol-narrow':'1.0-0' }} por m³</span>
-                  @if (fila.subtotal > 0) { <small>Subtotal {{ fila.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small> }
+                  <div class="material__precio">
+                    <span>{{ fila.precio | currency:'CLP':'symbol-narrow':'1.0-0' }} por m³</span>
+                    @if (fila.subtotal > 0) { <small>Subtotal {{ fila.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small> }
+                  </div>
                 </div>
                 <label class="campo">
-                  <span class="campo__etiqueta">Cantidad (m³)</span>
                   <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="13"
                     [name]="'cantidad-' + fila.id" [attr.aria-label]="'Cantidad de ' + fila.nombre + ' en metros cúbicos'"
                     [ngModel]="fila.valor" (ngModelChange)="editarCantidad(fila.id, $event)" [disabled]="bloqueado()"
@@ -142,8 +146,10 @@
         </section>
 
         <section class="tarjeta tarjeta__contenido pago-venta" aria-labelledby="titulo-venta-pago">
-          <h2 id="titulo-venta-pago">Pago</h2>
-          <div class="pago-venta__total"><span>Total</span> <strong aria-live="polite">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+          <header class="pago-venta__cabecera">
+            <h2 id="titulo-venta-pago">Pago</h2>
+            <div class="pago-venta__total"><span>Total</span> <strong aria-live="polite">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+          </header>
           <fieldset class="medios" [disabled]="bloqueado()">
             <legend>Medio de pago</legend>
             <label class="medio" [class.medio--activo]="medio() === 'tarjeta'">
@@ -183,16 +189,18 @@
                 <div><dt>Banco</dt><dd>{{ destino.banco }}</dd></div>
                 <div><dt>Cuenta {{ destino.tipoCuenta }}</dt><dd>{{ destino.numeroCuenta }}</dd></div>
               </dl>
-              <p class="ayuda-transferencia">Después de que el cliente transfiera, anota el número de operación y la fecha del comprobante.</p>
-              <label class="campo">
-                <span class="campo__etiqueta">Número de operación bancaria</span>
-                <input name="referencia" type="text" maxlength="100" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)"
-                  [disabled]="bloqueado()" required>
-              </label>
-              <label class="campo">
-                <span class="campo__etiqueta">Fecha de la transferencia</span>
-                <input name="fecha" type="date" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="bloqueado()" required>
-              </label>
+              <p class="ayuda-transferencia">Completa estos datos con el comprobante de la transferencia.</p>
+              <div class="datos-transferencia">
+                <label class="campo">
+                  <span class="campo__etiqueta">N.º de operación</span>
+                  <input name="referencia" type="text" maxlength="100" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)"
+                    [disabled]="bloqueado()" required>
+                </label>
+                <label class="campo">
+                  <span class="campo__etiqueta">Fecha de transferencia</span>
+                  <input name="fecha" type="date" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="bloqueado()" required>
+                </label>
+              </div>
             }
           }
 

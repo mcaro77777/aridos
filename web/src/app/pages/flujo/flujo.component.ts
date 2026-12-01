@@ -93,7 +93,8 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
-      <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal">
+      <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal"
+        [class.cabecera-flujo--venta]="enMop && pantalla.clave === 'venta-presencial'">
         <div>
           <h1 #tituloPantalla tabindex="-1">{{ pantalla.titulo }}</h1>
           <p>{{ pantalla.ayuda }}</p>

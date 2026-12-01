@@ -1,0 +1,223 @@
+@if (consultandoFolio(); as folioActual) {
+  <section class="tarjeta tarjeta__contenido resultado" aria-labelledby="titulo-venta-resultado">
+    @if (venta(); as resultado) {
+      <header class="resultado__cabecera">
+        <div>
+          <h2 #resultadoTitulo tabindex="-1" id="titulo-venta-resultado">{{ resultado.estado === 'en_revision' && resultado.medio === 'transferencia' ? 'Transferencia por confirmar' : estados[resultado.estado] }}</h2>
+          <p>Folio <strong>{{ resultado.folio }}</strong> · <strong>{{ resultado.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></p>
+        </div>
+        @if (resultado.simulado) { <span class="insignia insignia--parcial">Pago simulado</span> }
+      </header>
+      @switch (resultado.estado) {
+        @case ('confirmado') {
+          <p>El comprobante de pago se envía al correo del cliente. Verifica su cédula para emitir el comprobante de retiro.</p>
+          @if (token(); as qr) {
+            <div class="acciones resultado__acciones">
+              <a class="boton" [routerLink]="['/retiro', qr]">Validar y emitir retiro</a>
+            </div>
+            <details class="qr-venta">
+              <summary>Ver QR y comprobante de pago</summary>
+              <app-comprobante-compra [token]="qr" />
+            </details>
+          } @else {
+            <p role="status">El QR se está preparando. Actualiza el estado para cargarlo.</p>
+          }
+        }
+        @case ('en_revision') {
+          @if (resultado.medio === 'transferencia') {
+            <p>Tesorería revisará el depósito. Una vez confirmado, el cliente recibirá el comprobante de pago y su QR por correo.</p>
+          } @else {
+            <p>Consulta el estado del pago con Tesorería antes de iniciar otro cobro. El comprobante y el QR se enviarán al confirmar el pago.</p>
+          }
+        }
+        @case ('pendiente') {
+          @if (enlacePago(); as enlace) {
+            <p>Actualiza el estado después de que el cliente complete el pago.</p>
+            <a class="boton" [href]="enlace">Continuar al pago con tarjeta</a>
+          } @else {
+            <p>Estamos verificando el inicio del pago. Pulsa Actualizar estado. Si sigue pendiente, consulta con Tesorería antes de registrar otra venta.</p>
+          }
+        }
+        @case ('rechazado') { <p>El pago fue rechazado. Todo nuevo intento debe iniciarse desde Nueva venta.</p> }
+        @case ('anulado') { <p>Esta venta quedó anulada.</p> }
+      }
+    } @else {
+      <h2 #resultadoTitulo tabindex="-1" id="titulo-venta-resultado">Venta {{ folioActual }}</h2>
+    }
+    @if (cargandoEstado()) { <p role="status">Consultando el estado de la venta…</p> }
+    @if (errorConsulta()) { <p class="alerta alerta--error" role="alert">{{ errorConsulta() }}</p> }
+    <div class="acciones resultado__acciones">
+      <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()">Actualizar estado</button>
+      <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado()">Nueva venta</button>
+    </div>
+  </section>
+} @else {
+  <details class="tarjeta buscar-venta">
+    <summary>Consultar venta por folio</summary>
+    <form role="search" class="buscar-venta__formulario" (ngSubmit)="buscarVenta()">
+      <label class="campo">
+        <span class="campo__etiqueta">Folio de compra</span>
+        <input name="folioVenta" type="search" placeholder="AR-…" maxlength="64" autocomplete="off"
+          [ngModel]="folioBusqueda()" (ngModelChange)="folioBusqueda.set($event); errorConsulta.set('')" [disabled]="bloqueado()">
+      </label>
+      <button class="boton boton--secundario" type="submit" [disabled]="bloqueado() || !folioBusqueda().trim()">Consultar</button>
+    </form>
+    @if (errorConsulta()) { <p class="error-campo" role="alert">{{ errorConsulta() }}</p> }
+  </details>
+
+  @if (errorVenta()) {
+    <div #alerta class="alerta alerta--error error-venta" tabindex="-1" role="alert">
+      <p>{{ errorVenta() }}</p>
+      @if (puedeReintentar()) {
+        <button class="boton boton--secundario" type="button" (click)="reintentar()">Reintentar registro</button>
+      }
+    </div>
+  }
+
+  @if (cargando()) {
+    <div class="tarjeta cargando" role="status">Cargando materiales y medios de pago…</div>
+  } @else if (errorCarga()) {
+    <div class="alerta alerta--error error-venta" role="alert">
+      <p>{{ errorCarga() }}</p>
+      <button class="boton boton--secundario" type="button" (click)="cargar()">Reintentar</button>
+    </div>
+  } @else if (configuracion(); as config) {
+    @if (!tarifas().length) {
+      <section class="tarjeta">
+        <app-estado-vacio titulo="Aún no hay materiales con precio" detalle="Registra las tarifas en Precios para vender." icono="catalogos" />
+      </section>
+    } @else {
+      <form class="venta-presencial" (ngSubmit)="preparar()" [attr.aria-busy]="guardando()">
+        <section class="tarjeta tarjeta__contenido datos-cliente" aria-labelledby="titulo-venta-cliente">
+          <h2 id="titulo-venta-cliente">Datos del cliente</h2>
+          <div class="datos-cliente__campos">
+            <label class="campo">
+              <span class="campo__etiqueta">RUT</span>
+              <input name="rut" type="text" placeholder="11.111.111-1" maxlength="18" required
+                [ngModel]="cliente().rut" (ngModelChange)="editarCliente('rut', $event)" [disabled]="bloqueado()"
+                [attr.aria-invalid]="erroresCliente().rut ? 'true' : null">
+              @if (erroresCliente().rut; as error) { <small class="error-campo">{{ error }}</small> }
+            </label>
+            <label class="campo">
+              <span class="campo__etiqueta">Nombre</span>
+              <input name="nombre" type="text" maxlength="120" required
+                [ngModel]="cliente().nombre" (ngModelChange)="editarCliente('nombre', $event)" [disabled]="bloqueado()"
+                [attr.aria-invalid]="erroresCliente().nombre ? 'true' : null">
+              @if (erroresCliente().nombre; as error) { <small class="error-campo">{{ error }}</small> }
+            </label>
+            <label class="campo">
+              <span class="campo__etiqueta">Apellido</span>
+              <input name="apellido" type="text" maxlength="120" required
+                [ngModel]="cliente().apellido" (ngModelChange)="editarCliente('apellido', $event)" [disabled]="bloqueado()"
+                [attr.aria-invalid]="erroresCliente().apellido ? 'true' : null">
+              @if (erroresCliente().apellido; as error) { <small class="error-campo">{{ error }}</small> }
+            </label>
+            <label class="campo">
+              <span class="campo__etiqueta">Celular</span>
+              <input name="celular" type="tel" maxlength="30" required
+                [ngModel]="cliente().celular" (ngModelChange)="editarCliente('celular', $event)" [disabled]="bloqueado()"
+                [attr.aria-invalid]="erroresCliente().celular ? 'true' : null">
+              @if (erroresCliente().celular; as error) { <small class="error-campo">{{ error }}</small> }
+            </label>
+            <label class="campo campo--correo">
+              <span class="campo__etiqueta">Correo del cliente</span>
+              <input name="correo" type="email" maxlength="254" required
+                [ngModel]="cliente().correo" (ngModelChange)="editarCliente('correo', $event)" [disabled]="bloqueado()"
+                [attr.aria-invalid]="erroresCliente().correo ? 'true' : null" aria-describedby="venta-correo-ayuda">
+              <small id="venta-correo-ayuda" [class.error-campo]="erroresCliente().correo">{{ erroresCliente().correo || 'A este correo llegará el comprobante de pago.' }}</small>
+            </label>
+          </div>
+        </section>
+
+        <section class="tarjeta materiales" aria-labelledby="titulo-venta-materiales">
+          <header class="tarjeta__cabecera"><h2 id="titulo-venta-materiales">Materiales</h2></header>
+          <ul class="lista-materiales">
+            @for (fila of filas(); track fila.id) {
+              <li class="material">
+                <div class="material__datos">
+                  <strong>{{ fila.nombre }}</strong>
+                  <span>{{ fila.precio | currency:'CLP':'symbol-narrow':'1.0-0' }} por m³</span>
+                  @if (fila.subtotal > 0) { <small>Subtotal {{ fila.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small> }
+                </div>
+                <label class="campo">
+                  <span class="campo__etiqueta">Cantidad (m³)</span>
+                  <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="13"
+                    [name]="'cantidad-' + fila.id" [attr.aria-label]="'Cantidad de ' + fila.nombre + ' en metros cúbicos'"
+                    [ngModel]="fila.valor" (ngModelChange)="editarCantidad(fila.id, $event)" [disabled]="bloqueado()"
+                    [attr.aria-invalid]="fila.milesimas === null ? 'true' : null">
+                  @if (fila.milesimas === null) { <small class="error-campo">Escribe una cantidad como 2 o 2,5.</small> }
+                </label>
+              </li>
+            }
+          </ul>
+        </section>
+
+        <section class="tarjeta tarjeta__contenido pago-venta" aria-labelledby="titulo-venta-pago">
+          <h2 id="titulo-venta-pago">Pago</h2>
+          <div class="pago-venta__total"><span>Total</span> <strong aria-live="polite">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+          <fieldset class="medios" [disabled]="bloqueado()">
+            <legend>Medio de pago</legend>
+            <label class="medio" [class.medio--activo]="medio() === 'tarjeta'">
+              <input type="radio" name="medio" value="tarjeta" [ngModel]="medio()" (ngModelChange)="cambiarMedio($event)"
+                [disabled]="!config.tarjetaHabilitada || bloqueado()">
+              <span><strong>Pago con tarjeta</strong>
+                @if (!config.tarjetaHabilitada) { <small>{{ config.tarjetasMotivo || 'Tarjeta no disponible' }}</small> }
+                @else if (config.tarjetaSimulada) { <small>Tarjeta de prueba · Pago simulado</small> }
+                @else { <small>Webpay Plus</small> }
+              </span>
+            </label>
+            <label class="medio" [class.medio--activo]="medio() === 'transferencia'">
+              <input type="radio" name="medio" value="transferencia" [ngModel]="medio()" (ngModelChange)="cambiarMedio($event)"
+                [disabled]="!config.cuentas.length || bloqueado()">
+              <span><strong>Transferencia bancaria</strong>
+                @if (!config.cuentas.length) { <small>Falta configurar una cuenta recaudadora.</small> }
+              </span>
+            </label>
+          </fieldset>
+
+          @if (medio() === 'transferencia' && config.cuentas.length) {
+            @if (config.cuentas.length > 1) {
+              <label class="campo">
+                <span class="campo__etiqueta">Cuenta recaudadora</span>
+                <select name="cuenta" [ngModel]="cuentaId()" (ngModelChange)="cuentaId.set($event)" [disabled]="bloqueado()" required>
+                  <option [ngValue]="null">Selecciona una cuenta</option>
+                  @for (cuentaDisponible of config.cuentas; track cuentaDisponible.id) {
+                    <option [ngValue]="cuentaDisponible.id">{{ cuentaDisponible.banco }} · {{ cuentaDisponible.titular }} · {{ cuentaDisponible.numeroCuenta }}</option>
+                  }
+                </select>
+              </label>
+            }
+            @if (cuenta(); as destino) {
+              <dl class="cuenta-transferencia">
+                <div><dt>Titular</dt><dd>{{ destino.titular }}</dd></div>
+                <div><dt>RUT</dt><dd>{{ destino.rutTitular }}</dd></div>
+                <div><dt>Banco</dt><dd>{{ destino.banco }}</dd></div>
+                <div><dt>Cuenta {{ destino.tipoCuenta }}</dt><dd>{{ destino.numeroCuenta }}</dd></div>
+              </dl>
+              <p class="ayuda-transferencia">Después de que el cliente transfiera, anota el número de operación y la fecha del comprobante.</p>
+              <label class="campo">
+                <span class="campo__etiqueta">Número de operación bancaria</span>
+                <input name="referencia" type="text" maxlength="100" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)"
+                  [disabled]="bloqueado()" required>
+              </label>
+              <label class="campo">
+                <span class="campo__etiqueta">Fecha de la transferencia</span>
+                <input name="fecha" type="date" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="bloqueado()" required>
+              </label>
+            }
+          }
+
+          <button class="boton accion-pago" type="submit" [disabled]="bloqueado() || !medioDisponible()">
+            @if (guardando()) { Registrando venta… }
+            @else if (medio() === 'transferencia') { Enviar a revisión de Tesorería }
+            @else if (medio() === 'tarjeta' && config.tarjetaSimulada) { Ir al pago de prueba }
+            @else { Continuar al pago con tarjeta }
+          </button>
+        </section>
+      </form>
+    }
+  }
+}
+
+<app-pago-simulado [abierto]="mostrarSimulador()" [total]="total()" [procesando]="guardando()"
+  (cancelar)="cancelarSimulacion()" (confirmar)="confirmarSimulacion()" />

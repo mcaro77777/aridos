@@ -186,8 +186,10 @@ export class AccesoComponent {
       if (!disponibles.some((area) => area.ruta === modulo.ruta)) return undefined;
       const retorno = this.retornoPermitido([modulo], []);
       if (retorno) return retorno;
+      const parametros = this.route.snapshot.queryParamMap;
+      const seccion = parametros.get('seccion');
       return this.router.createUrlTree(['/', modulo.ruta], {
-        queryParams: { seccion: this.route.snapshot.queryParamMap.get('seccion') },
+        queryParams: { seccion, folio: modulo.rol === 'mop' && seccion === 'venta-presencial' ? parametros.get('folio') : null },
       });
     }
 

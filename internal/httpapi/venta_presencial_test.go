@@ -1,0 +1,156 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+)
+
+func TestVentaPresencialMySQL(t *testing.T) {
+	dsn := os.Getenv("ARIDOS_TEST_DSN_VENTA_PRESENCIAL")
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil || cfg.DBName != "gestion_aridos_pruebas" {
+		t.Skip("Requiere MySQL aislado con la migración de venta presencial")
+	}
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := t.Context()
+	semilla, err := folioFlujo("VQA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	crear := func(q string, args ...any) int64 {
+		t.Helper()
+		res, err := db.ExecContext(ctx, q, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	correoFunc := strings.ToLower(semilla) + "@example.test"
+	const correoVecina = "vecina@example.test"
+	const fecha = "2026-10-27"
+	funcionario := perfil{ID: crear("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", correoFunc, "Personal MOP", "qa"), Roles: []string{"mop"}}
+	tesorero := perfil{ID: crear("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", "teso-"+correoFunc, "Tesorería", "qa"), Roles: []string{"tesoreria"}}
+	planta := crear("INSERT INTO plantas(codigo,nombre) VALUES(?,?)", semilla, "Planta de prueba")
+	material := crear("INSERT INTO materiales(codigo,nombre,unidad_medida,precio_unitario_actual_clp) VALUES(?,?,'m3',200)", strings.ToLower(semilla), "Arena de prueba")
+	crear("INSERT INTO inventario_aridos(planta_id,material_id,fisico_m3) VALUES(?,?,10)", planta, material)
+	cuenta := crear(`INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,activa,admite_flow)
+		VALUES(?,'Pruebas','Ficticio','corriente','0',1,1)`, semilla)
+	s := &Servidor{db: db, pagoSimulado: true, origenPermitido: "https://aridos.example.test"}
+	e := entradaVentaPresencial{
+		entradaCompraDirecta: entradaCompraDirecta{RUT: "2-7", Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400, Lineas: []lineaCompraDirecta{{Material: material, Cantidad: 2}}},
+		Nombre:               "Vecina", Apellido: "De ensayo", Celular: "+56 9 9999 9999", Correo: correoVecina,
+		Medio: medioTransferenciaVenta, Cuenta: cuenta, Referencia: "ABONO-" + semilla, Fecha: fecha,
+	}
+	registrar := func(e entradaVentaPresencial) (resultadoVentaPresencial, error) {
+		t.Helper()
+		if err := normalizarVentaPresencial(&e); err != nil {
+			return resultadoVentaPresencial{}, err
+		}
+		tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		resultado, err := s.registrarVentaPresencial(ctx, tx, funcionario, e, nil)
+		if err == nil {
+			err = tx.Commit()
+		}
+		return resultado, err
+	}
+	transferencia, err := registrar(e)
+	if err != nil || transferencia.Estado != "en_revision" || transferencia.Token != "" || transferencia.PagoID <= 0 || transferencia.Simulado {
+		t.Fatalf("transferencia antes de Tesorería: %+v (%v)", transferencia, err)
+	}
+	if reintento, err := registrar(e); err != nil || reintento != transferencia {
+		t.Fatalf("reintento de transferencia: %+v (%v)", reintento, err)
+	}
+	modificada := e
+	modificada.Correo = "otra-persona@example.test"
+	if _, err := registrar(modificada); err == nil {
+		t.Fatal("se aceptaron datos distintos con la misma operación")
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = s.confirmarPagoFlujo(ctx, tx, tesorero, entradaFlujo{ID: transferencia.PagoID, Monto: 400, Fecha: fecha, Referencia: e.Referencia}); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	confirmada, err := leerVentaPresencial(ctx, db, "o.folio", transferencia.Folio, false)
+	if err != nil || confirmada.Estado != "confirmado" || !tokenValidoRetiroQR(confirmada.Token) || confirmada.Medio != medioTransferenciaVenta {
+		t.Fatalf("transferencia confirmada: %+v (%v)", confirmada, err)
+	}
+	tarjeta := e
+	tarjeta.Medio = medioTarjetaVenta
+	tarjeta.Apellido = "Corregido"
+	tarjeta.Operacion = "a69c2401-bc77-4882-b07d-c96e977bb1a7"
+	simulada, err := registrar(tarjeta)
+	if err != nil || !simulada.Simulado || simulada.Estado != "confirmado" || !tokenValidoRetiroQR(simulada.Token) {
+		t.Fatalf("tarjeta simulada: %+v (%v)", simulada, err)
+	}
+	if ficha, err := s.cargarFichaRetiroQR(ctx, simulada.Token, funcionario); err != nil || ficha.Cliente != "Vecina Corregido" {
+		t.Fatalf("el retiro debe mostrar el nombre de la venta (%v)", err)
+	}
+	for _, venta := range []resultadoVentaPresencial{confirmada, simulada} {
+		var enCola bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM correos_compra_aridos WHERE orden_id=?)`, venta.OrdenID).Scan(&enCola); err != nil || !enCola {
+			t.Fatalf("la venta %d debe tener correo en cola (%v)", venta.OrdenID, err)
+		}
+		_, _, comprador, vigente, err := s.leerReciboCorreoCompra(ctx, venta.OrdenID, venta.Simulado)
+		if err != nil || !vigente || comprador != correoVecina {
+			t.Fatalf("debe notificar el correo indicado en la venta (%v)", err)
+		}
+	}
+	var fichas int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT p.solicitante_id) FROM compras_directas_aridos d
+		JOIN ordenes_pago_aridos o ON o.id=d.orden_id JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id
+		JOIN pedidos_aridos p ON p.id=c.pedido_id WHERE d.usuario_id=?`, funcionario.ID).Scan(&fichas); err != nil || fichas != 1 {
+		t.Fatalf("debe reutilizarse la ficha presencial por RUT (%d, %v)", fichas, err)
+	}
+	// La pasarela ficticia comprueba su contrato sin enviar cobros o correos externos.
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("FLOW_AMBIENTE", "sandbox")
+	t.Setenv("FLOW_API_KEY", "simulacion-local")
+	t.Setenv("FLOW_SECRET_KEY", "simulacion-local")
+	t.Setenv("ARIDOS_SMTP_HOST", "smtp.example.test")
+	t.Setenv("ARIDOS_SMTP_USUARIO", "remitente@example.test")
+	t.Setenv("ARIDOS_SMTP_CLAVE", "simulacion-local")
+	t.Setenv("ARIDOS_SMTP_REMITENTE", "remitente@example.test")
+	t.Setenv("ARIDOS_CORREOS_COPIA", "")
+	t.Setenv("ARIDOS_CUENTA_FLOW", semilla)
+	s.pagoSimulado = false
+	tarjeta.Operacion = "a69c2401-bc77-4882-b07d-c96e977bb1a8"
+	real, err := registrar(tarjeta)
+	if err != nil || real.Estado != "pendiente" || real.Token != "" || real.Simulado {
+		t.Fatalf("tarjeta antes de la pasarela: %+v (%v)", real, err)
+	}
+	iniciada, err := s.iniciarPagoCompraFlow(ctx, funcionario, real.OrdenID, func(_ context.Context, metodo, ruta string, datos url.Values) (datosFlow, error) {
+		if metodo != "POST" || ruta != "payment/create" || datos.Get("email") != correoVecina || datos.Get("paymentMethod") != "42" ||
+			!strings.Contains(datos.Get("urlReturn"), "venta=mop") || datos.Get("amount") != "400" {
+			t.Fatal("parámetros de la tarjeta presencial incorrectos")
+		}
+		return datosFlow{FlowOrder: time.Now().UnixNano() % 1_000_000_000, Token: "token-de-prueba", URL: "https://sandbox.flow.cl/app/web/pay.php"}, nil
+	}, false, "42")
+	if err != nil || iniciada.URLPago == "" || iniciada.Estado != "pendiente" {
+		t.Fatalf("inicio de tarjeta presencial: %+v (%v)", iniciada, err)
+	}
+}

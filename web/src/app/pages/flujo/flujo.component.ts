@@ -15,6 +15,7 @@ import { BuscarRetiroComponent } from '../retiro-qr/buscar-retiro.component';
 import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } from './acceso-cuenta.component';
 import { AtencionComprasComponent } from './atencion-compras.component';
 import { CompraDirectaComponent, ConfiguracionPago } from './compra-directa.component';
+import { CorreosCopiaComponent } from './correos-copia.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
 import { InventarioChancadoraComponent } from './inventario-chancadora.component';
@@ -22,6 +23,7 @@ import { MisComprasComponent } from './mis-compras.component';
 import { MopResumenComponent } from './mop-resumen.component';
 import { PreciosAridosComponent } from './precios-aridos.component';
 import { FiltroPagoTesoreria, TesoreriaPagosComponent } from './tesoreria-pagos.component';
+import { VentaPresencialComponent } from './venta-presencial.component';
 
 type Valor = string | number | boolean | null;
 type Fila = Record<string, Valor>;
@@ -31,7 +33,7 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
-const seccionesConVistaPropia = new Set(['comprobantes-retiro', 'precios-aridos', 'seguimiento']);
+const seccionesConVistaPropia = new Set(['comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 const revisionPagoBancario = new Set(['confirmar-pago', 'rechazar-pago']);
@@ -55,21 +57,26 @@ const encabezadosMop: Record<string, { titulo: string; ayuda: string }> = {
 
 const etiquetasAuditoria: Record<string, Record<string, string>> = {
   entidad: {
-    chofer: 'Chofer', cliente: 'Cliente', entrega: 'Entrega', flujo: 'Operación', material: 'Material',
-    pago: 'Pago', retiro_qr: 'Retiro con QR', solicitante: 'Solicitante', solicitud: 'Solicitud', usuario: 'Usuario', vehiculo: 'Vehículo',
+    chofer: 'Chofer', cliente: 'Cliente', correo_compra: 'Correo de compra',
+    entrega: 'Entrega', flujo: 'Operación', material: 'Material',
+    pago: 'Pago', retiro_qr: 'Retiro con QR', solicitante: 'Solicitante', solicitud: 'Solicitud', usuario: 'Usuario',
+    vehiculo: 'Vehículo', venta_presencial: 'Venta presencial',
   },
   origen: { usuario: 'Cuenta de usuario', sistema: 'Sistema', flow: 'Flow' },
   accion: {
-    aceptar: 'Aceptar cotización', actualizar_perfiles: 'Actualizar perfiles', anular: 'Anular registro',
+    aceptar: 'Aceptar cotización', 'actualizar-correos-copia': 'Actualizar correos en copia',
+    actualizar_perfiles: 'Actualizar perfiles', anular: 'Anular registro',
     autorizar: 'Autorizar retiro', cambiar_clave: 'Cambiar contraseña', cliente: 'Registrar cliente',
     confirmar: 'Confirmar pago', 'confirmar-pago': 'Confirmar abono bancario', 'conciliar-flow': 'Conciliar liquidación Flow',
     coordinar: 'Programar viaje', cotizar: 'Emitir cotización', cuenta: 'Registrar cuenta recaudadora',
     despachar: 'Registrar carga efectiva', emitir_comprobante: 'Emitir comprobante de retiro',
     entregar: 'Registrar entrega con QR', entregar_contingencia: 'Registrar entrega de contingencia',
-    'habilitar-portal': 'Habilitar acceso al portal', 'informar-pago': 'Informar pago bancario', orden: 'Emitir orden de pago',
+    'habilitar-portal': 'Habilitar acceso al portal', 'informar-pago': 'Informar pago bancario',
+    'informar-transferencia': 'Informar transferencia de venta presencial', orden: 'Emitir orden de pago',
     pedido: 'Registrar solicitud', planta: 'Registrar planta', 'precio-actualizado': 'Cambiar precio',
     'rechazar-pago': 'Rechazar comprobante de pago', rechazar: 'Rechazar cotización',
-    registro_directo: 'Registrar cuenta de cliente', registro_publico: 'Confirmar registro de cliente', rendir: 'Emitir rendición',
+    registro_directo: 'Registrar cuenta de cliente', registro_publico: 'Confirmar registro de cliente',
+    'registrar-venta-presencial': 'Registrar venta presencial', rendir: 'Emitir rendición',
     'revertir-despacho': 'Corregir despacho y reintegrar stock', 'revisar-rendicion': 'Revisar rendición', rol: 'Agregar perfil',
     'simular-tarjeta': 'Simular pago con tarjeta', stock: 'Registrar movimiento de stock', usuario: 'Crear cuenta de usuario',
     'vincular-historial': 'Vincular historial de cliente',
@@ -79,7 +86,8 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
 @Component({
   selector: 'app-flujo',
   imports: [FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
-    CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent],
+    CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent,
+    PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, CorreosCopiaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
@@ -269,6 +277,10 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
       } @else if (pantalla.clave === 'comprobantes-retiro') {
         <app-buscar-retiro [enMop]="enMop" />
+      } @else if (pantalla.clave === 'venta-presencial') {
+        <app-venta-presencial [folio]="folioDevuelto()" (procesando)="guardando.set($event)" />
+      } @else if (pantalla.clave === 'correos-copia') {
+        <app-correos-copia />
       } @else if (pantalla.clave === 'precios-aridos') {
         <app-precios-aridos />
       } @else if (pantalla.clave === 'comprar') {

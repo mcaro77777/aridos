@@ -71,14 +71,7 @@ func cargarCorreoCompraCompartida() (correoCompraConfig, error) {
 	if err != nil {
 		return correoCompraConfig{}, err
 	}
-	copias, err := cargarCopiasCompra()
-	if err != nil {
-		return correoCompraConfig{}, err
-	}
-	if len(copias) != 2 {
-		return correoCompraConfig{}, errors.New("configura los dos correos en ARIDOS_CORREOS_COPIA")
-	}
-	return correoCompraConfig{smtp: smtp, simulado: true, copias: copias}, nil
+	return correoCompraConfig{smtp: smtp, simulado: true}, nil
 }
 
 func cargarCorreoCompraProduccion() (correoCompraConfig, error) {
@@ -86,29 +79,19 @@ func cargarCorreoCompraProduccion() (correoCompraConfig, error) {
 	if !valida {
 		return correoCompraConfig{}, errors.New("configura el servidor de correo en ARIDOS_SMTP_*")
 	}
-	copias, err := cargarCopiasCompra()
-	if err != nil {
-		return correoCompraConfig{}, err
-	}
-	return correoCompraConfig{smtp: smtp, copias: copias}, nil
+	return correoCompraConfig{smtp: smtp}, nil
 }
 
 func cargarCopiasCompra() ([]string, error) {
-	var copias []string
-	if lista := strings.TrimSpace(os.Getenv("ARIDOS_CORREOS_COPIA")); lista != "" {
-		vistos := make(map[string]bool)
-		for _, valor := range strings.Split(lista, ",") {
-			correo := strings.ToLower(strings.TrimSpace(valor))
-			if !correoValido(correo) {
-				return nil, errors.New("revisa las direcciones en ARIDOS_CORREOS_COPIA")
-			}
-			if !vistos[correo] {
-				copias = append(copias, correo)
-				vistos[correo] = true
-			}
-		}
+	lista := strings.TrimSpace(os.Getenv("ARIDOS_CORREOS_COPIA"))
+	if lista == "" {
+		return []string{}, nil
 	}
-	return copias, nil
+	correos, err := normalizarCorreosCopia(strings.Split(lista, ","))
+	if err != nil {
+		return nil, errors.New("revisa las direcciones en ARIDOS_CORREOS_COPIA")
+	}
+	return correos, nil
 }
 
 func (s *Servidor) enlaceRetiroQR(token string) (string, error) {
@@ -240,6 +223,12 @@ func (s *Servidor) procesarSiguienteCorreoCompra(ctx context.Context, config cor
 	if err != nil {
 		return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Enlace del comprobante", err)
 	}
+	if len(config.destinatarios) == 0 {
+		config.copias, err = s.copiasActivasCorreoCompra(ctx)
+		if err != nil {
+			return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Configuración de copias", err)
+		}
+	}
 	mensaje, destinatarios, err := config.mensaje(recibo, enlace, propietario)
 	if err != nil {
 		return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Preparación del comprobante", err)
@@ -260,12 +249,20 @@ func (s *Servidor) leerReciboCorreoCompra(ctx context.Context, ordenID int64, si
 	defer tx.Rollback()
 	var estado string
 	var cotizacion int64
-	err = tx.QueryRowContext(ctx, `SELECT o.folio,q.token,o.monto_clp,q.creado_en,q.simulado,o.cotizacion_id,
-		COALESCE(comprador.correo,''),`+estadoRetiroQR+desdeRetiroQR+`
+	const selectRecibo = `SELECT o.folio,q.token,o.monto_clp,q.creado_en,q.simulado,o.cotizacion_id,`
+	const joinsCompra = `
 		LEFT JOIN compras_directas_aridos cd ON cd.orden_id=o.id
-		LEFT JOIN usuarios comprador ON comprador.id=cd.usuario_id
-		WHERE o.id=? AND q.simulado=?`, ordenID, simulado).
-		Scan(&recibo.folio, &token, &recibo.montoCLP, &recibo.pagadoEn, &recibo.simulado, &cotizacion, &propietario, &estado)
+		LEFT JOIN usuarios comprador ON comprador.id=cd.usuario_id`
+	const filtrosCompra = ` WHERE o.id=? AND q.simulado=?`
+	leerCompra := func(correo, ventaPresencial, joinPresencial string) error {
+		return tx.QueryRowContext(ctx, selectRecibo+correo+","+ventaPresencial+","+estadoRetiroQR+
+			desdeRetiroQR+joinsCompra+joinPresencial+filtrosCompra, ordenID, simulado).
+			Scan(&recibo.folio, &token, &recibo.montoCLP, &recibo.pagadoEn, &recibo.simulado, &cotizacion, &propietario, &recibo.presencial, &estado)
+	}
+	err = leerCompra("COALESCE(vp.correo,comprador.correo,'')", "vp.orden_id IS NOT NULL", " LEFT JOIN ventas_presenciales_aridos vp ON vp.orden_id=o.id")
+	if tablaMySQLNoExiste(err) {
+		err = leerCompra("COALESCE(comprador.correo,'')", "FALSE", "")
+	}
 	if err != nil {
 		return recibo, "", "", false, err
 	}
@@ -410,7 +407,11 @@ func escribirBase64Correo(w io.Writer, datos []byte) error {
 func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, string) {
 	var texto, pagina strings.Builder
 	const titulo = "Comprobante de pago"
-	const siguiente = "Ve al MOP con tu cédula y presenta este QR. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."
+	const siguiente = "Ve al MOP con tu cédula. Muestra el QR de este correo o del comprobante adjunto en PDF. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."
+	textoEnlace := "Abrir ficha de la compra"
+	if r.presencial {
+		textoEnlace = "Abrir ficha de la compra para el personal del MOP"
+	}
 	fecha := fechaPagoRapaNui(r.pagadoEn)
 	fmt.Fprintf(&texto, "%s\r\n%s\r\nFolio %s · %s\r\n\r\n", titulo, r.estadoPago(), r.folio, fecha)
 	fmt.Fprintf(&pagina, `<html lang="es"><body style="font-family:Arial,sans-serif;color:#17171a"><h2>%s</h2><p><strong>%s</strong><br>Folio %s · %s</p>`,
@@ -430,8 +431,8 @@ func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, st
 		pagina.WriteString("</tbody></table>")
 	}
 	total := pesosCompra(r.montoCLP)
-	fmt.Fprintf(&texto, "Total pagado %s CLP\r\n\r\n%s\r\nAbre la ficha de la compra en %s\r\nAdjuntamos el comprobante de pago en PDF.\r\n", total, siguiente, enlace)
-	fmt.Fprintf(&pagina, `<p><strong>Total pagado %s CLP</strong></p><p>%s</p><p><a href="%s">Abrir ficha de la compra</a></p><img src="cid:%s" width="240" height="240" alt="QR para presentar en el MOP"><p>Adjuntamos el comprobante de pago en PDF.</p></body></html>`,
-		total, siguiente, html.EscapeString(enlace), idImagen)
+	fmt.Fprintf(&texto, "Total pagado %s CLP\r\n\r\n%s\r\n%s\r\n%s\r\n", total, siguiente, textoEnlace, enlace)
+	fmt.Fprintf(&pagina, `<p><strong>Total pagado %s CLP</strong></p><p>%s</p><p><a href="%s">%s</a></p><img src="cid:%s" width="240" height="240" alt="QR para presentar en el MOP"></body></html>`,
+		total, siguiente, html.EscapeString(enlace), textoEnlace, idImagen)
 	return texto.String(), pagina.String()
 }

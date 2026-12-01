@@ -29,7 +29,7 @@ export function pagoFlowValido(valor: string): string | null {
   }
 }
 
-function cantidadEnMilesimas(valor: string): number | null {
+export function cantidadEnMilesimas(valor: string): number | null {
   const texto = valor.trim();
   if (!texto) return 0;
   if (!/^\d{1,9}(?:[.,]\d{0,3})?$/.test(texto)) return null;
@@ -38,7 +38,7 @@ function cantidadEnMilesimas(valor: string): number | null {
   return cantidad <= cantidadMaxima ? cantidad : null;
 }
 
-function normalizarRut(valor: string): string | null {
+export function normalizarRut(valor: string): string | null {
   const limpio = valor.trim().replaceAll(/[.\s-]/g, '').toUpperCase();
   if (!/^\d{1,8}[0-9K]$/.test(limpio)) return null;
   const numero = limpio.slice(0, -1).replace(/^0+/, '');

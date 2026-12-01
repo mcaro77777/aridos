@@ -108,7 +108,7 @@ func leerResultadoCompraFlow(ctx context.Context, db consultaCompraDirecta, p pe
 	return resultado, nil
 }
 
-func (s *Servidor) reservarIntentoCompraFlow(ctx context.Context, p perfil, ordenID int64, reintentar bool) (resultadoCompraDirecta, *intentoCompraFlow, error) {
+func (s *Servidor) reservarIntentoCompraFlow(ctx context.Context, p perfil, ordenID int64, reintentar bool, tarjeta string) (resultadoCompraDirecta, *intentoCompraFlow, error) {
 	var resultado resultadoCompraDirecta
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
@@ -121,6 +121,18 @@ func (s *Servidor) reservarIntentoCompraFlow(ctx context.Context, p perfil, orde
 	}
 	if o.cuentaSimulada {
 		return resultado, nil, conflicto("Esta orden corresponde a un pago de prueba")
+	}
+	intento := &intentoCompraFlow{}
+	if tarjeta != "" {
+		if !p.permite("mop") {
+			return resultado, nil, errSinPermiso
+		}
+		err = tx.QueryRowContext(ctx, `SELECT correo FROM ventas_presenciales_aridos WHERE orden_id=? AND medio='tarjeta'`, ordenID).Scan(&intento.correo)
+	} else {
+		err = accesoCliente(ctx, tx, p, o.cliente)
+	}
+	if err != nil {
+		return resultado, nil, err
 	}
 	resultado, err = leerResultadoCompraFlow(ctx, tx, p, ordenID)
 	if err != nil {
@@ -153,12 +165,14 @@ func (s *Servidor) reservarIntentoCompraFlow(ctx context.Context, p perfil, orde
 	if otroPago {
 		return resultado, nil, conflicto("La compra ya tiene un pago que se está procesando")
 	}
-	intento := &intentoCompraFlow{cotizado: saldo}
-	if err = tx.QueryRowContext(ctx, `SELECT correo FROM usuarios WHERE id=? AND activo=1`, p.ID).Scan(&intento.correo); err != nil {
-		return resultado, nil, err
+	intento.cotizado = saldo
+	if tarjeta == "" {
+		if err = tx.QueryRowContext(ctx, `SELECT correo FROM usuarios WHERE id=? AND activo=1`, p.ID).Scan(&intento.correo); err != nil {
+			return resultado, nil, err
+		}
 	}
 	if !correoValido(intento.correo) {
-		return resultado, nil, conflicto("Tu cuenta necesita un correo válido para recibir el comprobante")
+		return resultado, nil, conflicto("Se necesita un correo válido para recibir el comprobante")
 	}
 	intento.folio, err = folioFlujo("ARIDOS")
 	if err != nil {
@@ -177,6 +191,10 @@ func (s *Servidor) reservarIntentoCompraFlow(ctx context.Context, p perfil, orde
 }
 
 func (s *Servidor) iniciarPagoCompraDirecta(ctx context.Context, p perfil, ordenID int64, llamar clienteFlow, reintentar bool) (resultadoCompraDirecta, error) {
+	return s.iniciarPagoCompraFlow(ctx, p, ordenID, llamar, reintentar, "")
+}
+
+func (s *Servidor) iniciarPagoCompraFlow(ctx context.Context, p perfil, ordenID int64, llamar clienteFlow, reintentar bool, tarjeta string) (resultadoCompraDirecta, error) {
 	if s.usaPagoSimulado() {
 		return resultadoCompraDirecta{}, conflicto("La compra en línea usa actualmente la tarjeta de prueba")
 	}
@@ -184,19 +202,27 @@ func (s *Servidor) iniciarPagoCompraDirecta(ctx context.Context, p perfil, orden
 	if err != nil {
 		return resultadoCompraDirecta{}, err
 	}
-	resultado, intento, err := s.reservarIntentoCompraFlow(ctx, p, ordenID, reintentar)
+	resultado, intento, err := s.reservarIntentoCompraFlow(ctx, p, ordenID, reintentar, tarjeta)
 	if err != nil || intento == nil {
 		return resultado, err
 	}
 	// La referencia se confirma en MySQL antes de invocar al proveedor. Si se pierde
 	// la respuesta, un reintento no crea otra orden de cobro para esa compra.
 	retorno := origen.JoinPath("api", "flow", "retorno")
-	retorno.RawQuery = url.Values{"folio": {resultado.Folio}}.Encode()
-	datos, err := llamar(ctx, "POST", "payment/create", url.Values{
+	datosRetorno := url.Values{"folio": {resultado.Folio}}
+	if tarjeta != "" {
+		datosRetorno.Set("venta", "mop")
+	}
+	retorno.RawQuery = datosRetorno.Encode()
+	parametros := url.Values{
 		"commerceOrder": {intento.folio}, "subject": {"Compra de áridos " + resultado.Folio},
 		"currency": {"CLP"}, "amount": {strconv.FormatInt(intento.cotizado, 10)}, "email": {intento.correo},
 		"urlConfirmation": {origen.JoinPath("api", "flow", "confirmacion").String()}, "urlReturn": {retorno.String()},
-	})
+	}
+	if tarjeta != "" {
+		parametros.Set("paymentMethod", tarjeta)
+	}
+	datos, err := llamar(ctx, "POST", "payment/create", parametros)
 	if err != nil {
 		s.registrarErrorInicioFlow(resultado.PagoID, err)
 		return resultado, nil

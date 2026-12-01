@@ -104,6 +104,14 @@ En **Retiros**, abre la ficha con el enlace del QR o busca por el folio de compr
 
 En **Resumen**, compara las compras pagadas, la recaudación y las entregas entre dos períodos. Las compras con pago simulado se informan aparte de la recaudación. En **Precios** puedes cambiar tarifas y consultar quién hizo cada cambio. En **Disponibilidad** puedes ver el saldo y los movimientos por planta. En **Rendiciones**, abre la fila de un cierre para registrar si queda revisado u observado.
 
+### Venta presencial en el MOP
+
+1. En DBeaver, selecciona `gestion_aridos` y ejecuta [`migracion_venta_presencial_aridos.sql`](documentacion/migracion_venta_presencial_aridos.sql) y [`migracion_correos_copia_aridos.sql`](documentacion/migracion_correos_copia_aridos.sql) después de la migración de compra directa. Luego implementa esta versión.
+2. En **MOP → Venta presencial**, registra el RUT, nombre, apellido, celular y correo del cliente. Indica los materiales y cantidades. El sistema aplica el precio vigente de cada árido y calcula el total. El cliente puede comprar aunque todavía no tenga cuenta en el portal.
+3. Con **Pago con tarjeta**, el cliente completa el pago en la pasarela configurada. Para habilitar Webpay vía Flow en el MOP, usa la configuración real de Flow y agrega `ARIDOS_FLOW_MEDIO_TARJETA` con el identificador de Webpay del comercio. Con `ARIDOS_PAGO_SIMULADO=1` se muestra la tarjeta de prueba. Consulta la [creación de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/create-order).
+4. Con **Transferencia bancaria**, selecciona la cuenta recaudadora institucional, entrega los datos al cliente y registra la fecha y referencia del depósito. Tesorería coteja la cartola y confirma el abono.
+5. Al quedar confirmado el pago, el sistema encola el comprobante con QR para el cliente y la lista de **Administración → Correos de copia**. La lista inicial se toma de `ARIDOS_CORREOS_COPIA`. Los cambios guardados desde Administración se aplican a los siguientes envíos. En **Retiros**, el MOP coteja la cédula y emite el comprobante que se imprime y se timbra para la planta.
+
 ### Registro de clientes
 
 Los clientes empiezan en `/portal`. Tras iniciar sesión, eligen los materiales y pagan en **Comprar áridos**. En **Mis compras** consultan los comprobantes y el avance de cada retiro.
@@ -118,8 +126,8 @@ Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_RE
 
 - En DBeaver selecciona la base de operación y ejecuta [`migracion_compra_directa_aridos.sql`](documentacion/migracion_compra_directa_aridos.sql) después de la migración del flujo de áridos. Puedes volver a ejecutar el script sobre la misma base.
 - Configura `FLOW_AMBIENTE=produccion`, `FLOW_API_KEY`, `FLOW_SECRET_KEY` y `APP_BASE_URL` con el dominio HTTPS de la aplicación. Para ensayar con la pasarela usa `FLOW_AMBIENTE=sandbox`, un ambiente de desarrollo con HTTPS y credenciales de sandbox.
-- Configura una cuenta recaudadora activa habilitada para Flow. Si hay varias, indica el código de la cuenta del portal en `ARIDOS_CUENTA_FLOW`. Configura el remitente con `ARIDOS_SMTP_*` y, si corresponde, indica las copias institucionales en `ARIDOS_CORREOS_COPIA` separadas por coma. El correo de compra real se dirige al comprador y a las copias configuradas.
-- Flow usa `POST /api/flow/confirmacion` para notificar y `POST /api/flow/retorno` para volver a **Mis compras**. Al confirmar el pago se habilita la ficha con QR y el comprobante PDF, y se encola el correo. El MOP valida la identidad antes de autorizar y reservar el retiro. Revisa la [confirmación de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/order-confirmation).
+- Configura una cuenta recaudadora activa habilitada para Flow. Si hay varias, indica el código de la cuenta del portal en `ARIDOS_CUENTA_FLOW`. Configura el remitente con `ARIDOS_SMTP_*` y las copias institucionales en **Administración → Correos de copia** o en el valor inicial de `ARIDOS_CORREOS_COPIA` separado por comas. El correo de compra real se dirige al comprador y a las copias configuradas.
+- Flow usa `POST /api/flow/confirmacion` para notificar y `POST /api/flow/retorno` para volver a **Mis compras** o **Venta presencial** según el origen. Al confirmar el pago se habilita la ficha con QR y el comprobante PDF, y se encola el correo. El MOP valida la identidad antes de autorizar y reservar el retiro. Revisa la [confirmación de órdenes de Flow](https://developers.flow.cl/docs/tutorial-basics/order-confirmation).
 - El cliente siempre entra a **Comprar áridos** y consulta el estado en **Mis compras**. Cuando el pago en línea está pendiente de configuración, el portal muestra las tarifas y el historial, e indica que el botón de pago aún no está disponible.
 
 ### Tarjeta simulada en `gestion_aridos`
@@ -142,7 +150,7 @@ ARIDOS_CORREOS_COPIA=destino1@example.com,destino2@example.com
 
 ### Ensayo en base separada
 
-1. Desde la carpeta del proyecto ejecuta `powershell -NoProfile -File .\documentacion\preparar_base_pruebas.ps1`. Abre `tmp/base_pruebas_aridos.sql` en DBeaver y ejecútalo como script completo sobre tu conexión MySQL. Crea `gestion_aridos_pruebas` y aplica las cinco migraciones en orden. Puedes volver a ejecutar el script para actualizar esa base.
+1. Desde la carpeta del proyecto ejecuta `powershell -NoProfile -File .\documentacion\preparar_base_pruebas.ps1`. Abre `tmp/base_pruebas_aridos.sql` en DBeaver y ejecútalo como script completo sobre tu conexión MySQL. Crea `gestion_aridos_pruebas` y aplica las migraciones en orden. Puedes volver a ejecutar el script para actualizar esa base.
 2. En el servicio de EasyPanel para el ensayo, usa las variables de abajo y conserva una cuenta de administrador y un `APP_AUTH_SECRET` propios del ambiente. El dominio en `APP_BASE_URL` debe abrir para quienes reciban el QR. Gmail recibe los mensajes por SMTP con STARTTLS. Si falta la configuración de correo, los avisos quedan pendientes y la ficha sigue disponible en la aplicación.
 3. Con la cuenta administradora, registra la planta, el stock inicial, el chofer y el vehículo de prueba. En **MOP → Precios de áridos**, define el precio en pesos por m³. Para recorrer las pantallas con cada perfil, crea una cuenta MOP y una cuenta de operador con la planta de ensayo asignada.
 4. En el portal, **Comprar áridos** muestra las tarifas y calcula el total al ingresar las cantidades. Ingresa el RUT ficticio `1-9` y pulsa **Ir al pago de prueba**. Revisa el total y la tarjeta ficticia en la pantalla de pago y confirma. El sistema pone en cola el correo con el PDF y el QR. **Mis compras** muestra el siguiente paso.

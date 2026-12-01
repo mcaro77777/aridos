@@ -346,9 +346,14 @@ func (s *Servidor) aplicarEstadoFlow(ctx context.Context, tx *sql.Tx, d datosFlo
 }
 
 func (s *Servidor) retornoFlow(w http.ResponseWriter, r *http.Request) {
+	destino := "/portal/cuenta"
 	parametros := url.Values{"seccion": {"mis-compras"}}
+	if r.URL.Query().Get("venta") == "mop" {
+		destino = "/mop"
+		parametros.Set("seccion", "venta-presencial")
+	}
 	if folio := r.URL.Query().Get("folio"); len(folio) <= 64 && strings.HasPrefix(folio, "AR-") {
 		parametros.Set("folio", folio)
 	}
-	http.Redirect(w, r, "/portal/cuenta?"+parametros.Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, destino+"?"+parametros.Encode(), http.StatusSeeOther)
 }

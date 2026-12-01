@@ -128,6 +128,10 @@ func TestCorreoDeCompraProduccionUsaDestinatariosDeCompra(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.copias, err = cargarCopiasCompra()
+	if err != nil {
+		t.Fatal(err)
+	}
 	recibo := reciboPagoCompra{folio: "AR-01", montoCLP: 6700, pagadoEn: time.Now()}
 	contenido, destinos, err := c.mensaje(recibo, "https://aridos.example.test/retiro/token", "cliente@example.test")
 	if err != nil || !slices.Equal(destinos, []string{"cliente@example.test", "operaciones@example.test"}) {
@@ -150,6 +154,10 @@ func TestCorreoDeCompraConTarjetaSimuladaEnBaseCompartida(t *testing.T) {
 	c, err := cargarCorreoCompraCompartida()
 	if err != nil || !c.simulado || c.smtp.host != "smtp.gmail.com" || len(c.destinatarios) != 0 {
 		t.Fatalf("Configuración compartida de correo inválida: %v", err)
+	}
+	c.copias, err = cargarCopiasCompra()
+	if err != nil {
+		t.Fatal(err)
 	}
 	r := reciboPagoCompra{folio: "AR-COMPARTIDA", montoCLP: 1000, pagadoEn: time.Now(), simulado: true}
 	const enlace = "https://aridos.example.test/retiro/token"

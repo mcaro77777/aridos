@@ -73,6 +73,9 @@ JOIN vista_saldo_cobro_aridos b ON b.orden_id=o.id
 LEFT JOIN retiros_aridos r ON r.id=q.retiro_id
 LEFT JOIN plantas p ON p.id=q.planta_id`
 
+const nombreRetiroPresencialSQL = `COALESCE(CONCAT(vp.nombre,' ',vp.apellido),s.nombre)`
+const enlaceRetiroPresencialSQL = ` LEFT JOIN ventas_presenciales_aridos vp ON vp.orden_id=o.id`
+
 const estadoRetiroQR = `CASE
 	WHEN r.estado='revocado' THEN 'revocado'
 	WHEN b.saldo_clp<>0 OR o.estado IN ('anulada','vencida') THEN 'pago_no_vigente'
@@ -194,11 +197,17 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 	var retiro, planta sql.NullInt64
 	var folio, lugar, ubicacion, responsable sql.NullString
 	var emision sql.NullTime
-	err = tx.QueryRowContext(ctx, `SELECT q.token,o.folio,s.nombre,q.rut,o.monto_clp,q.creado_en,q.simulado,`+
-		estadoRetiroQR+`,o.cotizacion_id,q.comprobante_folio,q.retiro_id,q.planta_id,p.nombre,p.ubicacion,q.emitido_en,u.nombre`+
-		desdeRetiroQR+` LEFT JOIN usuarios u ON u.id=q.emitido_por WHERE q.token=? AND `+alcance, append([]any{token}, args...)...).
-		Scan(&ficha.Token, &ficha.Folio, &ficha.Cliente, &ficha.RUT, &ficha.MontoClp, &ficha.PagadoEn, &ficha.Simulado, &ficha.Estado,
-			&cotizacion, &folio, &retiro, &planta, &lugar, &ubicacion, &emision, &responsable)
+	consultar := func(nombre, venta string) error {
+		return tx.QueryRowContext(ctx, `SELECT q.token,o.folio,`+nombre+`,q.rut,o.monto_clp,q.creado_en,q.simulado,`+
+			estadoRetiroQR+`,o.cotizacion_id,q.comprobante_folio,q.retiro_id,q.planta_id,p.nombre,p.ubicacion,q.emitido_en,u.nombre`+
+			desdeRetiroQR+venta+` LEFT JOIN usuarios u ON u.id=q.emitido_por WHERE q.token=? AND `+alcance, append([]any{token}, args...)...).
+			Scan(&ficha.Token, &ficha.Folio, &ficha.Cliente, &ficha.RUT, &ficha.MontoClp, &ficha.PagadoEn, &ficha.Simulado, &ficha.Estado,
+				&cotizacion, &folio, &retiro, &planta, &lugar, &ubicacion, &emision, &responsable)
+	}
+	err = consultar(nombreRetiroPresencialSQL, enlaceRetiroPresencialSQL)
+	if tablaMySQLNoExiste(err) {
+		err = consultar("s.nombre", "")
+	}
 	if tablaMySQLNoExiste(err) {
 		return ficha, sql.ErrNoRows
 	}
@@ -300,8 +309,14 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 		alcance += ` AND (LEFT(o.folio,CHAR_LENGTH(?))=? OR LEFT(q.comprobante_folio,CHAR_LENGTH(?))=?)`
 		args = append(args, buscar, buscar, buscar, buscar)
 	}
-	rows, err := s.db.QueryContext(r.Context(), `SELECT q.token,o.folio,s.nombre,o.monto_clp,q.simulado,`+estadoRetiroQR+
-		`,p.nombre,q.creado_en,q.comprobante_folio`+desdeRetiroQR+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
+	consultar := func(nombre, venta string) (*sql.Rows, error) {
+		return s.db.QueryContext(r.Context(), `SELECT q.token,o.folio,`+nombre+`,o.monto_clp,q.simulado,`+estadoRetiroQR+
+			`,p.nombre,q.creado_en,q.comprobante_folio`+desdeRetiroQR+venta+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
+	}
+	rows, err := consultar(nombreRetiroPresencialSQL, enlaceRetiroPresencialSQL)
+	if tablaMySQLNoExiste(err) {
+		rows, err = consultar("s.nombre", "")
+	}
 	if tablaMySQLNoExiste(err) && !s.modoPruebas {
 		w.Header().Set("Cache-Control", "no-store")
 		escribirJSON(w, http.StatusOK, map[string]any{"filas": []filaRetiroQR{}})

@@ -135,12 +135,16 @@ func (s *Servidor) confirmarPagoSimulado(ctx context.Context, tx *sql.Tx, p perf
 	if err := accesoCliente(ctx, tx, p, o.cliente); err != nil {
 		return resultado, err
 	}
+	return s.registrarPagoSimulado(ctx, tx, o, p.ID, e.RUT)
+}
 
+func (s *Servidor) registrarPagoSimulado(ctx context.Context, tx *sql.Tx, o ordenFlujo, usuario int64, rut string) (resultadoPagoSimulado, error) {
+	resultado := resultadoPagoSimulado{OrdenID: o.id, Simulado: true}
 	// El bloqueo de la orden serializa reintentos y pagos concurrentes.
-	err = tx.QueryRowContext(ctx, `SELECT id FROM pagos_aridos
-		WHERE orden_id=? AND canal='simulado' AND estado='confirmado' LIMIT 1`, e.ID).Scan(&resultado.PagoID)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM pagos_aridos
+		WHERE orden_id=? AND canal='simulado' AND estado='confirmado' LIMIT 1`, o.id).Scan(&resultado.PagoID)
 	if err == nil {
-		resultado.Token, err = registrarRetiroDigital(ctx, tx, e.ID, e.RUT, true)
+		resultado.Token, err = registrarRetiroDigital(ctx, tx, o.id, rut, true)
 		return resultado, err
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -152,14 +156,14 @@ func (s *Servidor) confirmarPagoSimulado(ctx context.Context, tx *sql.Tx, p perf
 	var vigente, tienePagoPrevio bool
 	err = tx.QueryRowContext(ctx, `SELECT vence_en IS NULL OR vence_en>=UTC_TIMESTAMP(3),
 		EXISTS(SELECT 1 FROM pagos_aridos p WHERE p.orden_id=o.id AND p.estado IN ('pendiente','en_revision','confirmado'))
-		FROM ordenes_pago_aridos o WHERE o.id=?`, e.ID).Scan(&vigente, &tienePagoPrevio)
+		FROM ordenes_pago_aridos o WHERE o.id=?`, o.id).Scan(&vigente, &tienePagoPrevio)
 	if err != nil {
 		return resultado, err
 	}
 	if !vigente || tienePagoPrevio {
 		return resultado, conflicto("Usa una orden de prueba vigente sin otros pagos pendientes o confirmados")
 	}
-	saldo, err := saldoFlujo(ctx, tx, e.ID)
+	saldo, err := saldoFlujo(ctx, tx, o.id)
 	if err != nil {
 		return resultado, err
 	}
@@ -170,16 +174,16 @@ func (s *Servidor) confirmarPagoSimulado(ctx context.Context, tx *sql.Tx, p perf
 	resultado.PagoID, err = insertarID(ctx, tx, `INSERT INTO pagos_aridos(
 		orden_id,cuenta_recaudadora_id,canal,medio,estado,monto_clp,pagado_en,confirmado_en,confirmado_por,creado_por)
 		VALUES (?,?,'simulado','tarjeta_simulada','confirmado',?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?,?)`,
-		e.ID, o.cuenta, o.monto, p.ID, p.ID)
+		o.id, o.cuenta, o.monto, usuario, usuario)
 	if err != nil {
 		return resultado, err
 	}
-	resultado.Token, err = registrarRetiroDigital(ctx, tx, e.ID, e.RUT, true)
+	resultado.Token, err = registrarRetiroDigital(ctx, tx, o.id, rut, true)
 	if err != nil {
 		return resultado, err
 	}
-	if err := auditarAccionFlujo(ctx, tx, p.ID, resultado.PagoID, "pago", "simular-tarjeta", nil); err != nil {
+	if err := auditarAccionFlujo(ctx, tx, usuario, resultado.PagoID, "pago", "simular-tarjeta", nil); err != nil {
 		return resultado, err
 	}
-	return resultado, s.encolarCorreoCompra(ctx, tx, e.ID)
+	return resultado, s.encolarCorreoCompra(ctx, tx, o.id)
 }

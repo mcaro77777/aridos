@@ -18,6 +18,7 @@ type reciboPagoCompra struct {
 	montoCLP   int64
 	pagadoEn   time.Time
 	simulado   bool
+	presencial bool
 	materiales []materialRetiroQR
 }
 

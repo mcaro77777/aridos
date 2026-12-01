@@ -65,17 +65,21 @@ func crearPedidoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo)
 			return nil, err
 		}
 	}
-	id, err := insertarID(ctx, tx, "INSERT INTO pedidos_aridos(solicitante_id,origen,contacto,observaciones,creado_por) SELECT id,?,?,?,? FROM solicitantes WHERE id=? AND activo=1", origen, e.Referencia, e.Nota, p.ID, e.Cliente)
+	return registrarPedidoFlujo(ctx, tx, p.ID, origen, e)
+}
+
+func registrarPedidoFlujo(ctx context.Context, tx *sql.Tx, usuario int64, origen string, e entradaFlujo) (int64, error) {
+	id, err := insertarID(ctx, tx, "INSERT INTO pedidos_aridos(solicitante_id,origen,contacto,observaciones,creado_por) SELECT id,?,?,?,? FROM solicitantes WHERE id=? AND activo=1", origen, e.Referencia, e.Nota, usuario, e.Cliente)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	if id == 0 {
-		return nil, conflicto("El solicitante no está activo")
+		return 0, conflicto("El solicitante no está activo")
 	}
 	for _, l := range e.Lineas {
 		err = cambioRequerido(tx.ExecContext(ctx, "INSERT INTO pedidos_aridos_materiales SELECT ?,id,? FROM materiales WHERE id=? AND activo=1 AND unidad_medida='m3'", id, m3(l.Cantidad), l.Material))
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
 	}
 	return id, nil
@@ -132,12 +136,16 @@ func decidirCotizacion(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo
 		return nil, err
 	}
 	if aceptar {
-		return e.ID, cambioRequerido(tx.ExecContext(ctx, "UPDATE cotizaciones_aridos SET estado='aceptada',aceptada_en=UTC_TIMESTAMP(3),aceptada_por=? WHERE id=? AND estado='emitida' AND vence_en>=UTC_TIMESTAMP(3)", p.ID, e.ID))
+		return e.ID, aceptarCotizacionRegistrada(ctx, tx, p.ID, e.ID)
 	}
 	if err := cambioRequerido(tx.ExecContext(ctx, "UPDATE cotizaciones_aridos SET estado='rechazada' WHERE id=? AND estado='emitida'", e.ID)); err != nil {
 		return nil, err
 	}
 	return e.ID, cambioRequerido(tx.ExecContext(ctx, "UPDATE pedidos_aridos p JOIN cotizaciones_aridos c ON c.pedido_id=p.id SET p.estado='cerrado' WHERE c.id=? AND p.estado='cotizado'", e.ID))
+}
+
+func aceptarCotizacionRegistrada(ctx context.Context, tx *sql.Tx, usuario, cotizacion int64) error {
+	return cambioRequerido(tx.ExecContext(ctx, "UPDATE cotizaciones_aridos SET estado='aceptada',aceptada_en=UTC_TIMESTAMP(3),aceptada_por=? WHERE id=? AND estado='emitida' AND vence_en>=UTC_TIMESTAMP(3)", usuario, cotizacion))
 }
 
 func aceptarFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
@@ -237,7 +245,7 @@ func informarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo
 	return insertarID(ctx, tx, "INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,estado,monto_clp,pagado_en,creado_por,observaciones) VALUES(?,?,'banco','en_revision',?,?,?,?)", e.ID, o.cuenta, e.Monto, e.Fecha, p.ID, e.Referencia)
 }
 
-func confirmarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
+func (s *Servidor) confirmarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {
 	var orden int64
 	if err := tx.QueryRowContext(ctx, "SELECT orden_id FROM pagos_aridos WHERE id=?", e.ID).Scan(&orden); err != nil {
 		return nil, err
@@ -270,7 +278,13 @@ func confirmarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFluj
 	if _, err = tx.ExecContext(ctx, "INSERT INTO abonos_aridos_pagos(abono_id,pago_id,cuenta_recaudadora_id,bruto_clp) VALUES(?,?,?,?)", abono, e.ID, o.cuenta, monto); err != nil {
 		return nil, err
 	}
-	return e.ID, cambioRequerido(tx.ExecContext(ctx, "UPDATE pagos_aridos SET estado='confirmado',confirmado_en=UTC_TIMESTAMP(3),confirmado_por=? WHERE id=? AND estado='en_revision'", p.ID, e.ID))
+	if err := cambioRequerido(tx.ExecContext(ctx, "UPDATE pagos_aridos SET estado='confirmado',confirmado_en=UTC_TIMESTAMP(3),confirmado_por=? WHERE id=? AND estado='en_revision'", p.ID, e.ID)); err != nil {
+		return nil, err
+	}
+	if monto == saldo {
+		return e.ID, s.registrarRetiroTransferenciaPresencial(ctx, tx, orden)
+	}
+	return e.ID, nil
 }
 
 func rechazarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (any, error) {

@@ -50,30 +50,9 @@ func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
 	if !leerJSON(w, r, &entrada) {
 		return
 	}
-	entrada.Operacion = strings.ToLower(strings.TrimSpace(entrada.Operacion))
-	if !identificadorCompra.MatchString(entrada.Operacion) || entrada.Total <= 0 || entrada.Total > maximoTotalCompraDirecta {
-		s.errorFlujo(w, conflicto("Revisa los materiales, las cantidades y el total de tu compra"))
+	if err := normalizarCompraDirecta(&entrada); err != nil {
+		s.errorFlujo(w, err)
 		return
-	}
-	rut, valido := normalizarRUTRetiro(entrada.RUT)
-	if !valido {
-		s.errorFlujo(w, conflicto("Ingresa un RUT válido del comprador"))
-		return
-	}
-	entrada.RUT = rut
-	if len(entrada.Lineas) == 0 || len(entrada.Lineas) > 100 {
-		s.errorFlujo(w, conflicto("Agrega entre 1 y 100 materiales"))
-		return
-	}
-	sort.Slice(entrada.Lineas, func(i, j int) bool { return entrada.Lineas[i].Material < entrada.Lineas[j].Material })
-	var ultimo int64
-	for i, linea := range entrada.Lineas {
-		if linea.Material <= ultimo || !cantidadValida(linea.Cantidad) {
-			s.errorFlujo(w, conflicto("Revisa las cantidades y materiales repetidos"))
-			return
-		}
-		ultimo = linea.Material
-		entrada.Lineas[i].Cantidad = math.Round(linea.Cantidad*1000) / 1000
 	}
 	ctx := r.Context()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
@@ -101,6 +80,34 @@ func (s *Servidor) comprarDirecto(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, map[string]any{"resultado": resultado})
 }
 
+func normalizarCompraDirecta(e *entradaCompraDirecta) error {
+	e.Operacion = strings.ToLower(strings.TrimSpace(e.Operacion))
+	if !identificadorCompra.MatchString(e.Operacion) || e.Total <= 0 || e.Total > maximoTotalCompraDirecta {
+		return conflicto("Revisa los materiales, las cantidades y el total de la compra")
+	}
+	rut, valido := normalizarRUTRetiro(e.RUT)
+	if !valido {
+		return conflicto("Ingresa un RUT válido del comprador")
+	}
+	e.RUT = rut
+	if len(e.Lineas) == 0 || len(e.Lineas) > 100 {
+		return conflicto("Agrega entre 1 y 100 materiales")
+	}
+	sort.Slice(e.Lineas, func(i, j int) bool { return e.Lineas[i].Material < e.Lineas[j].Material })
+	var ultimo int64
+	for i, linea := range e.Lineas {
+		if linea.Material <= ultimo || !cantidadValida(linea.Cantidad) {
+			return conflicto("Revisa las cantidades y materiales repetidos")
+		}
+		ultimo = linea.Material
+		e.Lineas[i].Cantidad = math.Round(linea.Cantidad*1000) / 1000
+		if e.Lineas[i].Cantidad == 0 {
+			return conflicto("La cantidad mínima por material es de 0,001 m³")
+		}
+	}
+	return nil
+}
+
 func (s *Servidor) registrarCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, e entradaCompraDirecta) (resultadoCompraDirecta, error) {
 	var resultado resultadoCompraDirecta
 	// El cuerpo ya se normalizó y ordenó para que los reintentos equivalentes tengan la misma huella.
@@ -108,27 +115,16 @@ func (s *Servidor) registrarCompraDirecta(ctx context.Context, tx *sql.Tx, p per
 	if err != nil {
 		return resultado, err
 	}
-	huella := sha256.Sum256(cuerpo)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO compras_directas_aridos(usuario_id,operacion,huella,rut)
-		VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE operacion=compras_directas_aridos.operacion`, p.ID, e.Operacion, huella[:], e.RUT); err != nil {
+	orden, err := bloquearOperacionCompra(ctx, tx, p.ID, e, sha256.Sum256(cuerpo))
+	if err != nil {
 		return resultado, err
-	}
-	var huellaRegistrada []byte
-	var orden sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT huella,orden_id FROM compras_directas_aridos
-		WHERE usuario_id=? AND operacion=? FOR UPDATE`, p.ID, e.Operacion).Scan(&huellaRegistrada, &orden); err != nil {
-		return resultado, err
-	}
-	if !bytes.Equal(huella[:], huellaRegistrada) {
-		return resultado, conflicto("La operación ya se usó en una compra con otros datos")
 	}
 	if !orden.Valid {
 		orden.Int64, err = s.crearOrdenCompraDirecta(ctx, tx, p, e)
 		if err != nil {
 			return resultado, err
 		}
-		if err := cambioRequerido(tx.ExecContext(ctx, `UPDATE compras_directas_aridos SET orden_id=?
-			WHERE usuario_id=? AND operacion=? AND orden_id IS NULL`, orden.Int64, p.ID, e.Operacion)); err != nil {
+		if err := vincularOperacionCompra(ctx, tx, p.ID, e.Operacion, orden.Int64); err != nil {
 			return resultado, err
 		}
 	}
@@ -146,7 +142,29 @@ func (s *Servidor) registrarCompraDirecta(ctx context.Context, tx *sql.Tx, p per
 	return resultado, err
 }
 
-func (s *Servidor) crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, e entradaCompraDirecta) (int64, error) {
+func bloquearOperacionCompra(ctx context.Context, tx *sql.Tx, usuario int64, e entradaCompraDirecta, huella [32]byte) (sql.NullInt64, error) {
+	var orden sql.NullInt64
+	if _, err := tx.ExecContext(ctx, `INSERT INTO compras_directas_aridos(usuario_id,operacion,huella,rut)
+		VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE operacion=compras_directas_aridos.operacion`, usuario, e.Operacion, huella[:], e.RUT); err != nil {
+		return orden, err
+	}
+	var huellaRegistrada []byte
+	if err := tx.QueryRowContext(ctx, `SELECT huella,orden_id FROM compras_directas_aridos
+		WHERE usuario_id=? AND operacion=? FOR UPDATE`, usuario, e.Operacion).Scan(&huellaRegistrada, &orden); err != nil {
+		return orden, err
+	}
+	if !bytes.Equal(huella[:], huellaRegistrada) {
+		return sql.NullInt64{}, conflicto("La operación ya se usó en una compra con otros datos")
+	}
+	return orden, nil
+}
+
+func vincularOperacionCompra(ctx context.Context, tx *sql.Tx, usuario int64, operacion string, orden int64) error {
+	return cambioRequerido(tx.ExecContext(ctx, `UPDATE compras_directas_aridos SET orden_id=?
+		WHERE usuario_id=? AND operacion=? AND orden_id IS NULL`, orden, usuario, operacion))
+}
+
+func valorarCompraDirecta(ctx context.Context, tx *sql.Tx, e entradaCompraDirecta) ([]lineaFlujo, error) {
 	lineas := make([]lineaFlujo, 0, len(e.Lineas))
 	var total int64
 	for _, l := range e.Lineas {
@@ -157,22 +175,29 @@ func (s *Servidor) crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p pe
 			AND precio_unitario_actual_clp BETWEEN 1 AND ? FOR SHARE`, m3(l.Cantidad), l.Material, precioMaximoCotizacion).
 			Scan(&precio, &subtotal)
 		if errors.Is(err, sql.ErrNoRows) {
-			return 0, conflicto("Uno de los materiales ya no está disponible para comprar o no tiene precio")
+			return nil, conflicto("Uno de los materiales ya no está disponible para comprar o no tiene precio")
 		}
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		if subtotal > maximoTotalCompraDirecta-total {
-			return 0, conflicto("El total supera el monto permitido para una compra en línea")
+			return nil, conflicto("El total supera el monto permitido para una compra")
 		}
 		total += subtotal
 		lineas = append(lineas, lineaFlujo{Material: l.Material, Cantidad: l.Cantidad, Precio: precio})
 	}
 	if total != e.Total {
-		return 0, conflicto("El total cambió. Actualiza los precios y revisa la compra antes de pagar")
+		return nil, conflicto("El total cambió. Actualiza los precios y revisa la compra antes de pagar")
+	}
+	return lineas, nil
+}
+
+func (s *Servidor) crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, e entradaCompraDirecta) (int64, error) {
+	lineas, err := valorarCompraDirecta(ctx, tx, e)
+	if err != nil {
+		return 0, err
 	}
 	var cuenta int64
-	var err error
 	nota := "Compra directa en el portal"
 	if s.usaPagoSimulado() {
 		cuenta, err = obtenerCuentaCompraPrueba(ctx, tx)
@@ -187,16 +212,25 @@ func (s *Servidor) crearOrdenCompraDirecta(ctx context.Context, tx *sql.Tx, p pe
 	if err != nil {
 		return 0, err
 	}
+	return emitirCompraDirecta(ctx, tx, p, pedido, lineas, cuenta, nota, s.usaPagoSimulado(), false)
+}
+
+func emitirCompraDirecta(ctx context.Context, tx *sql.Tx, p perfil, pedido int64, lineas []lineaFlujo, cuenta int64, nota string, simulada, presencial bool) (int64, error) {
 	cotizacion, err := idCompraDirecta(cotizarFlujo(ctx, tx, p, entradaFlujo{
 		ID: pedido, Lineas: lineas, Hasta: time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly),
 	}))
 	if err != nil {
 		return 0, err
 	}
-	if _, err = aceptarFlujo(ctx, tx, p, entradaFlujo{ID: cotizacion}); err != nil {
+	if presencial {
+		err = aceptarCotizacionRegistrada(ctx, tx, p.ID, cotizacion)
+	} else {
+		_, err = aceptarFlujo(ctx, tx, p, entradaFlujo{ID: cotizacion})
+	}
+	if err != nil {
 		return 0, err
 	}
-	return idCompraDirecta(emitirOrdenConCuenta(ctx, tx, p, entradaFlujo{ID: cotizacion, Cuenta: cuenta, Nota: nota}, s.usaPagoSimulado()))
+	return idCompraDirecta(emitirOrdenConCuenta(ctx, tx, p, entradaFlujo{ID: cotizacion, Cuenta: cuenta, Nota: nota}, simulada))
 }
 
 func idCompraDirecta(resultado any, err error) (int64, error) {

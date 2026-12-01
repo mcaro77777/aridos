@@ -26,6 +26,7 @@ type entradaFlujo struct {
 	Neto       int64        `json:"neto"`
 	Comision   int64        `json:"comision"`
 	Nombre     string       `json:"nombre"`
+	RUT        string       `json:"rut"`
 	Correo     string       `json:"correo"`
 	Clave      string       `json:"clave"`
 	Rol        string       `json:"rol"`
@@ -89,7 +90,7 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		"rechazar":           {[]string{"cliente", "atencion_municipal"}, rechazarCotizacionFlujo},
 		"orden":              {[]string{"atencion_municipal"}, emitirOrdenFlujo},
 		"informar-pago":      {[]string{"cliente", "tesoreria"}, informarPagoFlujo},
-		"confirmar-pago":     {[]string{"tesoreria"}, confirmarPagoFlujo},
+		"confirmar-pago":     {[]string{"tesoreria"}, s.confirmarPagoFlujo},
 		"rechazar-pago":      {[]string{"tesoreria"}, rechazarPagoFlujo},
 		"stock":              {[]string{"operador_chancadora"}, moverStockFlujo},
 		"autorizar":          {[]string{"tesoreria"}, autorizarRetiroFlujo},
@@ -288,7 +289,15 @@ func crearCuentaFlujo(ctx context.Context, tx *sql.Tx, _ perfil, e entradaFlujo)
 			return nil, conflicto("Completa todos los datos de la cuenta autorizada")
 		}
 	}
-	return insertarID(ctx, tx, "INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,activa,admite_flow) VALUES(?,?,?,?,?,1,?)", e.Codigo, e.Nombre, e.Nota, e.Tipo, e.Referencia, e.Monto == 1)
+	rut := strings.TrimSpace(e.RUT)
+	if rut != "" {
+		var valido bool
+		rut, valido = normalizarRUTRetiro(rut)
+		if !valido {
+			return nil, conflicto("Indica un RUT de titular válido")
+		}
+	}
+	return insertarID(ctx, tx, "INSERT INTO cuentas_recaudadoras(codigo,titular,rut_titular,banco,tipo_cuenta,numero_cuenta,activa,admite_flow) VALUES(?,?,NULLIF(?,''),?,?,?,1,?)", e.Codigo, e.Nombre, rut, e.Nota, e.Tipo, e.Referencia, e.Monto == 1)
 }
 
 func folioFlujo(prefijo string) (string, error) {

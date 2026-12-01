@@ -149,7 +149,7 @@ func TestPagoSimuladoCompartidoMySQL(t *testing.T) {
 	if err != nil || canal != "simulado" || cuenta != codigoCuentaCompraPrueba {
 		t.Fatalf("el pago debe estar marcado y usar la cuenta de prueba: %s/%s (%v)", cuenta, canal, err)
 	}
-	if _, _, err := real.reservarIntentoCompraFlow(ctx, actor, salida.Resultado.OrdenID, true); err == nil || !strings.Contains(err.Error(), "pago de prueba") {
+	if _, _, err := real.reservarIntentoCompraFlow(ctx, actor, salida.Resultado.OrdenID, true, ""); err == nil || !strings.Contains(err.Error(), "pago de prueba") {
 		t.Fatalf("una orden de prueba no debe convertirse en cobro real: %v", err)
 	}
 }

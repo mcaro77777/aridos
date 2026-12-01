@@ -1,0 +1,93 @@
+:host {
+  display: grid;
+  min-width: 0;
+  gap: .8rem;
+}
+
+h2 { margin: 0; font-size: 1.12rem; }
+p { margin: 0; }
+.acciones { flex-wrap: wrap; }
+.boton { min-height: 44px; }
+
+.buscar-venta { padding: .25rem .95rem; }
+.buscar-venta summary, .qr-venta summary { cursor: pointer; min-height: 44px; padding: .6rem 0; font-weight: 650; color: var(--primario-oscuro); }
+.buscar-venta__formulario { display: flex; align-items: end; gap: .65rem; padding-bottom: .75rem; }
+.buscar-venta__formulario .campo { width: min(100%, 25rem); }
+.buscar-venta .error-campo { padding-bottom: .65rem; }
+.error-venta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin: 0; }
+
+.venta-presencial {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17.5rem, .62fr);
+  grid-template-areas: "cliente pago" "materiales pago";
+  align-items: start;
+  gap: .85rem;
+}
+
+.datos-cliente { grid-area: cliente; }
+.materiales { grid-area: materiales; }
+.pago-venta { grid-area: pago; }
+.venta-presencial > section { min-width: 0; }
+.datos-cliente, .pago-venta { display: grid; align-content: start; gap: .8rem; }
+.datos-cliente__campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.campo--correo { grid-column: 1 / -1; }
+.campo { min-width: 0; }
+.campo input, .campo select { min-height: 44px; width: 100%; }
+
+.lista-materiales { list-style: none; padding: 0; margin: 0; }
+.material {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 11rem);
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem 1rem;
+  border-top: 1px solid var(--borde-suave);
+}
+.material:first-child { border-top: 0; }
+.material__datos { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
+.material__datos span { color: var(--texto-suave); }
+.material__datos small { color: var(--texto); font-weight: 650; }
+.material input { text-align: right; }
+
+.pago-venta__total { display: flex; justify-content: space-between; align-items: center; gap: .5rem; min-width: 0; }
+.pago-venta__total span { color: var(--texto-suave); }
+.pago-venta__total strong { font-size: clamp(1.4rem, 3vw, 2rem); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.medios { display: grid; gap: .45rem; padding: 0; border: 0; margin: 0; min-width: 0; }
+.medios legend { padding: 0; margin-bottom: .35rem; color: var(--texto-suave); font-weight: 650; }
+.medio {
+  display: flex;
+  gap: .6rem;
+  align-items: center;
+  padding: .55rem .65rem;
+  min-height: 44px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-control, 13px);
+  cursor: pointer;
+}
+.medio input { width: 1rem; height: 1rem; flex: 0 0 1rem; margin: 0; accent-color: var(--primario); }
+.medio span { display: grid; gap: .12rem; }
+.medio small { color: var(--texto-suave); }
+.medio--activo { background: var(--primario-suave); border-color: var(--primario-borde); }
+.medio:has(input:disabled) { cursor: default; }
+.cuenta-transferencia { display: grid; gap: .3rem; margin: 0; padding: .6rem .7rem; border-radius: .7rem; background: var(--hover); }
+.cuenta-transferencia div { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1fr); gap: .5rem; }
+.cuenta-transferencia dt, .ayuda-transferencia { color: var(--texto-suave); }
+.cuenta-transferencia dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.accion-pago { width: 100%; white-space: normal; text-align: center; }
+
+.resultado { max-width: 50rem; display: grid; gap: .8rem; }
+.resultado__cabecera { display: flex; justify-content: space-between; align-items: start; gap: .65rem; flex-wrap: wrap; }
+.resultado__cabecera p { margin-top: .35rem; overflow-wrap: anywhere; color: var(--texto-suave); }
+.resultado__acciones { gap: .6rem; }
+.qr-venta { margin-block: -.35rem 0; }
+.qr-venta app-comprobante-compra { display: block; padding-bottom: .3rem; }
+
+@media (max-width: 880px) {
+  .venta-presencial { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cliente" "materiales" "pago"; }
+}
+
+@media (max-width: 480px) {
+  .datos-cliente__campos { grid-template-columns: minmax(0, 1fr); }
+  .buscar-venta__formulario { flex-wrap: wrap; }
+  .material { grid-template-columns: minmax(0, 1fr) minmax(6rem, .6fr); }
+}

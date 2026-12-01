@@ -22,6 +22,7 @@ const mop = 'mop';
 export const tiposCliente = ['persona', 'empresa', 'institucion'] as const;
 
 export const secciones: Seccion[] = [
+  { clave: 'venta-presencial', titulo: 'Venta presencial', ayuda: 'Registra al cliente, elige los áridos y selecciona el medio de pago.', roles: [mop], acciones: [] },
   { clave: 'panel', titulo: 'Panel ejecutivo', ayuda: 'Compara órdenes, pagos, abonos y despachos con el período inmediatamente anterior.', roles: [mop, tesoreria], acciones: [] },
   { clave: 'comprar', titulo: 'Comprar áridos', ayuda: 'Elige cuánto necesitas de cada material y revisa el total antes de pagar.', roles: [cliente], acciones: [] },
   { clave: 'mis-compras', titulo: 'Mis compras', ayuda: 'Revisa tu pago, abre el QR y consulta qué hacer para retirar tus áridos.', roles: [cliente], acciones: [] },
@@ -117,8 +118,10 @@ export const secciones: Seccion[] = [
   { clave: 'cuentas', titulo: 'Cuentas recaudadoras', ayuda: 'Registra cuentas institucionales autorizadas para las órdenes de pago.', roles: [], acciones: [
     { clave: 'cuenta', titulo: 'Registrar cuenta', roles: [], campos: [
       ['codigo', 'Código interno', 'text', true], ['nombre', 'Titular', 'text', true], ['nota', 'Banco', 'text', true], ['tipo', 'Tipo de cuenta', 'text', true],
-      ['referencia', 'Número de cuenta', 'text', true], ['monto', 'Habilitar Flow en esta cuenta', 'boolean'],
+      ['referencia', 'Número de cuenta', 'text', true], ['rut', 'RUT del titular', 'text'],
+      ['monto', 'Habilitar Flow en esta cuenta', 'boolean'],
     ] },
   ] },
+  { clave: 'correos-copia', titulo: 'Correos de copia', ayuda: 'Define quién recibe una copia del comprobante de compra y su QR.', roles: [], acciones: [] },
   { clave: 'auditoria', titulo: 'Historial de cambios', ayuda: 'Consulta quién registró cada cambio y cuándo se hizo.', roles: [], acciones: [] },
 ];

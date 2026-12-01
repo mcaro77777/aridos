@@ -9,7 +9,7 @@ export interface ModuloPersonal {
 export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes', 'tramites-anteriores']);
 export const seccionesTesoreria = new Set(['pagos', 'abonos', 'rendiciones', 'inventario']);
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes']);
-export const seccionesMop = ['comprobantes-retiro', 'panel', 'precios-aridos', 'inventario', 'rendiciones'] as const;
+export const seccionesMop = ['comprobantes-retiro', 'venta-presencial', 'panel', 'precios-aridos', 'inventario', 'rendiciones'] as const;
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes']);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
@@ -27,7 +27,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
   },
   {
     ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'comprobantes-retiro',
-    descripcion: 'Verifica compras, emite comprobantes de retiro y consulta la gestión de áridos.',
+    descripcion: 'Registra ventas presenciales, emite comprobantes de retiro y consulta la gestión de áridos.',
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',

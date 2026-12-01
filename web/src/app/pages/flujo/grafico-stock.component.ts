@@ -15,6 +15,7 @@ export interface SaldoMaterial {
   imports: [DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './grafico-stock.component.scss',
+  host: { '[class.grafico-compacto]': 'compacto()' },
   template: `
     <ul class="materiales-stock" role="list">
       @for (saldo of materiales(); track saldo.material_id) {
@@ -65,6 +66,7 @@ export interface SaldoMaterial {
 })
 export class GraficoStockComponent {
   readonly materiales = input.required<readonly SaldoMaterial[]>();
+  readonly compacto = input(false);
 
   readonly maximo = computed(() => this.materiales().reduce(
     (actual, saldo) => Math.max(actual, saldo.saldo_inicial_m3 ?? 0, saldo.fisico_m3),

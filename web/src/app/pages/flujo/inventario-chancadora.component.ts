@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal, viewChild } from '@angular/core';
+import { afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -51,6 +51,7 @@ const nombresMovimiento: Record<string, string> = {
   templateUrl: './inventario-chancadora.component.html',
   styleUrl: './inventario-chancadora.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.inventario-compacto]': 'compacto()' },
 })
 export class InventarioChancadoraComponent implements OnInit {
   private readonly http = inject(HttpClient);
@@ -59,12 +60,14 @@ export class InventarioChancadoraComponent implements OnInit {
   private readonly dialogoAjuste = viewChild<ElementRef<HTMLDialogElement>>('dialogoAjuste');
   private readonly errorMovimiento = viewChild<ElementRef<HTMLElement>>('errorMovimiento');
   private readonly mensajeExito = viewChild<ElementRef<HTMLElement>>('mensajeExito');
+  private readonly filasHistorial = viewChild<ElementRef<HTMLElement>>('filasHistorial');
   private readonly api = '/api/flujo/';
   private peticionSaldos?: Subscription;
   private peticionHistorial?: Subscription;
   private botonAjuste?: HTMLElement;
 
   readonly ambitoChancadora = input(false);
+  readonly compacto = input(false);
   readonly permiteAjustes = input(false);
   readonly permiteAdministrar = input(false);
   readonly planta = signal<number | null>(null);
@@ -73,6 +76,7 @@ export class InventarioChancadoraComponent implements OnInit {
   readonly catalogo = signal<Opcion[]>([]);
   readonly saldos = signal<SaldoMaterial[]>([]);
   readonly historial = signal<Movimiento[]>([]);
+  readonly altoHistorial = signal<string | null>(null);
   readonly siguiente = signal<number | null>(null);
   readonly materialSeleccionado = signal<SeleccionMaterial | null>(null);
   readonly cargandoCatalogos = signal(false);
@@ -104,6 +108,7 @@ export class InventarioChancadoraComponent implements OnInit {
     const saldo = this.materialActivo()?.saldo;
     return saldo ? [saldo] : [];
   });
+  readonly comparaMateriales = computed(() => this.compacto() && this.materialSeleccionado() === 'todos' && this.saldosVisibles().length > 1);
   readonly materialesAjuste = computed(() => this.modo() === 'inicial' ? this.materialesSinInicio() : this.materialesConSaldo());
   readonly operacion = computed(() => {
     const modo = this.modo();
@@ -127,6 +132,33 @@ export class InventarioChancadoraComponent implements OnInit {
       && cantidad <= 999999999.999 && Math.abs(cantidad * 1000 - Math.round(cantidad * 1000)) < 0.0000001
       && !this.excedeDisponible() && motivo.length > 0 && motivo.length <= 255;
   });
+
+  constructor() {
+    afterRenderEffect({
+      read: (alLimpiar) => {
+        if (!this.compacto()) return;
+        const filas = this.filasHistorial()?.nativeElement;
+        const contenido = filas?.closest('main');
+        const documento = filas?.ownerDocument;
+        const ventana = documento?.defaultView;
+        if (!filas || !contenido || !documento || !ventana) return;
+
+        const ajustarAlto = () => {
+          const altoOcupado = contenido.getBoundingClientRect().bottom + ventana.scrollY - filas.getBoundingClientRect().height;
+          const restante = Math.floor(documento.documentElement.clientHeight - altoOcupado);
+          this.altoHistorial.set(`${Math.max(88, restante)}px`);
+        };
+        const observador = new ResizeObserver(ajustarAlto);
+        observador.observe(contenido, { box: 'border-box' });
+        ventana.addEventListener('resize', ajustarAlto);
+        ajustarAlto();
+        alLimpiar(() => {
+          observador.disconnect();
+          ventana.removeEventListener('resize', ajustarAlto);
+        });
+      },
+    });
+  }
 
   ngOnInit(): void {
     this.actualizar();

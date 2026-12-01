@@ -47,6 +47,7 @@
   cursor: pointer;
 }
 .opcion-material > span { font-size: .88rem; font-weight: 650; }
+.opcion-material .saldo-material { display: grid; gap: .2rem; font-weight: normal; }
 .opcion-material strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; line-height: 1.3; }
 .opcion-material small { align-self: center; color: var(--texto-suave); font-size: .8rem; line-height: 1.625; }
 .opcion-material:hover:not(:disabled) { border-color: var(--primario); }
@@ -95,6 +96,52 @@
 .alerta-historial { margin: .8rem 1rem; }
 .pie-historial { display: flex; justify-content: center; padding: .75rem; border-top: 1px solid var(--borde-suave); }
 .sin-plantas { padding-bottom: 1.1rem; text-align: center; }
+
+:host(.inventario-compacto) {
+  --relleno-estado-vacio: .85rem 1rem;
+  gap: .6rem;
+}
+:host(.inventario-compacto) .barra-inventario,
+:host(.inventario-compacto) .selector-materiales,
+:host(.inventario-compacto) .cabecera-historial { padding: .6rem .85rem; }
+:host(.inventario-compacto) .cabecera-materiales { margin-bottom: .45rem; }
+:host(.inventario-compacto) .opciones-materiales { gap: .4rem; }
+:host(.inventario-compacto) .opcion-material { gap: .1rem; padding: .35rem .6rem; }
+:host(.inventario-compacto) .saldo-material { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .35rem; }
+:host(.inventario-compacto) .saldo-material strong { white-space: nowrap; }
+:host(.inventario-compacto) .detalle-stock { margin-top: .55rem; }
+:host(.inventario-compacto) .cargando { min-height: 5.5rem; }
+
+@media (min-width: 1001px) {
+  :host(.inventario-compacto) .barra-inventario { align-items: center; }
+  :host(.inventario-compacto) .cabecera-historial { padding-block: .4rem; align-items: center; }
+  :host(.inventario-compacto) .selector-planta { flex: 0 1 17rem; flex-direction: row; align-items: center; gap: .6rem; }
+  :host(.inventario-compacto) .selector-planta select,
+  :host(.inventario-compacto) :is(.acciones-inventario, .cabecera-historial, .pie-historial) .boton {
+    min-height: 36px;
+    padding-block: .35rem;
+  }
+  :host(.inventario-compacto) .tabla-stock :is(th, td) { padding: .4rem .65rem; }
+  :host(.inventario-compacto) .cabecera-historial .boton { min-height: 32px; }
+  :host(.inventario-compacto) .pie-historial { padding: .4rem; }
+}
+
+@media (min-width: 1001px) and (min-height: 660px) {
+  :host(.inventario-compacto) .detalle-stock--comparacion {
+    max-block-size: clamp(9.5rem, 21dvh, 14rem);
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+  :host(.inventario-compacto) .filas-historial {
+    max-block-size: var(--alto-historial, none);
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+  :host(.inventario-compacto) .filas-historial:focus-visible,
+  :host(.inventario-compacto) .detalle-stock--comparacion:focus-visible { outline-offset: -2px; }
+  :host(.inventario-compacto) .tabla-stock { border-collapse: separate; border-spacing: 0; }
+  :host(.inventario-compacto) .tabla-stock th { position: sticky; top: 0; z-index: 1; }
+}
 
 @media (max-width: 700px) {
   .barra-inventario, .cabecera-historial { align-items: stretch; }

@@ -94,7 +94,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   template: `
     @if (actual(); as pantalla) {
       <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal"
-        [class.cabecera-flujo--venta]="enMop && pantalla.clave === 'venta-presencial'">
+        [class.cabecera-flujo--compacta]="enMop && (pantalla.clave === 'venta-presencial' || usaInventario())">
         <div>
           <h1 #tituloPantalla tabindex="-1">{{ pantalla.titulo }}</h1>
           <p>{{ pantalla.ayuda }}</p>
@@ -286,7 +286,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         <app-tesoreria-pagos [filas]="datos().filas" [cargando]="cargando()" [guardando]="guardando()" [error]="errorCarga() ? error() : ''" [csv]="enlaceCsv()"
           (filtrar)="filtrarPagosTesoreria($event)" (abrirDetalle)="verDetalle($event.fila, $event.origen)" (actualizar)="cargar()" />
       } @else if (usaInventario()) {
-        <app-inventario-chancadora [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
+        <app-inventario-chancadora [compacto]="enMop" [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
       } @else if (vistaVentas()) {
         <div class="listado-ventas-mop" [hidden]="!listaVentas()">

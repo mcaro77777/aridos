@@ -34,7 +34,7 @@
     <div class="cabecera-materiales">
       <div>
         <h2 id="titulo-materiales-inventario">Stock por material</h2>
-        <p>Elige un árido para ver su stock y sus movimientos.</p>
+        @if (!compacto()) { <p>Elige un árido para ver su stock y sus movimientos.</p> }
       </div>
       @if (materialesVista().length && !errorSaldos()) {
         <button class="boton boton--secundario todos-materiales" type="button"
@@ -49,8 +49,7 @@
             [disabled]="guardando() || cargandoSaldos()" (click)="seleccionarMaterial(material.id)">
             <span>{{ material.nombre }}</span>
             @if (material.saldo; as saldo) {
-              <strong>{{ saldo.disponible_m3 | number:'1.0-3' }} m³</strong>
-              <small>Disponible</small>
+              <span class="saldo-material"><strong>{{ saldo.disponible_m3 | number:'1.0-3' }} m³</strong><small>Disponible</small></span>
             } @else {
               <small>{{ cargandoSaldos() ? 'Consultando…' : 'Sin saldo inicial' }}</small>
             }
@@ -58,13 +57,15 @@
         }
       </div>
     }
-    <div class="detalle-stock" [attr.aria-busy]="cargandoSaldos()">
+    <div class="detalle-stock" [class.detalle-stock--comparacion]="comparaMateriales()"
+      [attr.tabindex]="comparaMateriales() ? 0 : null" [attr.role]="comparaMateriales() ? 'region' : null"
+      [attr.aria-label]="comparaMateriales() ? 'Comparación de stock por material' : null" [attr.aria-busy]="cargandoSaldos()">
       @if (errorSaldos()) {
         <p class="alerta alerta--error" role="alert">{{ errorSaldos() }}</p>
       } @else if (cargandoSaldos() && !saldos().length) {
         <div class="cargando" role="status">Cargando stock…</div>
       } @else if (saldosVisibles().length) {
-        <app-grafico-stock [materiales]="saldosVisibles()" />
+        <app-grafico-stock [compacto]="compacto()" [materiales]="saldosVisibles()" />
       } @else if (materialActivo(); as material) {
         <app-estado-vacio [titulo]="material.nombre + ' aún no tiene saldo inicial'"
           [detalle]="permiteAjustes() ? 'Usa Registrar saldo inicial para ingresar el volumen en patio de este material.' : 'El stock se mostrará aquí cuando se registre el saldo inicial.'" icono="catalogos" />
@@ -141,7 +142,7 @@
     <header class="tarjeta__cabecera cabecera-historial">
       <div>
         <h2 id="titulo-historial-stock">Historial de stock@if (materialActivo(); as material) { · {{ material.nombre }} }</h2>
-        <p>Consulta el saldo inicial, la producción, las entradas y los ajustes registrados.</p>
+        @if (!compacto()) { <p>Consulta el saldo inicial, la producción, las entradas y los ajustes registrados.</p> }
       </div>
       @if (historial().length) { <a class="boton boton--secundario" [href]="enlaceCsv()">Exportar CSV</a> }
     </header>
@@ -151,7 +152,9 @@
       </p>
     }
     @if (historial().length) {
-      <div class="tabla-contenedor">
+      <div class="tabla-contenedor filas-historial" #filasHistorial [style.--alto-historial]="altoHistorial()"
+        [attr.tabindex]="compacto() ? 0 : null" [attr.role]="compacto() ? 'region' : null"
+        [attr.aria-labelledby]="compacto() ? 'titulo-historial-stock' : null">
         <table class="tabla tabla--adaptable tabla-stock" aria-labelledby="titulo-historial-stock">
           <thead><tr>
             <th scope="col">Fecha y hora</th><th scope="col">Movimiento</th><th scope="col">Material</th>
@@ -180,18 +183,18 @@
             }
           </tbody>
         </table>
+        @if (siguiente(); as cursor) {
+          <div class="pie-historial">
+            <button class="boton boton--secundario" type="button" (click)="cargarHistorial(cursor)" [disabled]="cargandoHistorial()">
+              {{ cargandoHistorial() ? 'Cargando…' : 'Ver movimientos anteriores' }}
+            </button>
+          </div>
+        }
       </div>
     } @else if (cargandoHistorial() || cargandoSaldos()) {
       <div class="cargando" role="status">Cargando movimientos…</div>
     } @else if (!errorHistorial()) {
       <app-estado-vacio titulo="Aún no hay movimientos de inventario" detalle="Aquí aparecerán los saldos iniciales, la producción, las entradas y los ajustes." />
-    }
-    @if (siguiente(); as cursor) {
-      <div class="pie-historial">
-        <button class="boton boton--secundario" type="button" (click)="cargarHistorial(cursor)" [disabled]="cargandoHistorial()">
-          {{ cargandoHistorial() ? 'Cargando…' : 'Ver movimientos anteriores' }}
-        </button>
-      </div>
     }
   </section>
 } @else if (cargandoCatalogos()) {

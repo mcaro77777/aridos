@@ -13,6 +13,7 @@ import { patronTokenRetiro } from '../../core/retiro-qr';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { BuscarRetiroComponent } from '../retiro-qr/buscar-retiro.component';
+import { VentasMopComponent } from './ventas-mop.component';
 import { FichaRetiroComponent } from '../retiro-qr/ficha-retiro.component';
 import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } from './acceso-cuenta.component';
 import { AtencionComprasComponent } from './atencion-compras.component';
@@ -89,12 +90,12 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   selector: 'app-flujo',
   imports: [FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
     CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent,
-    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, CorreosCopiaComponent],
+    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
       <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal"
-        [class.cabecera-flujo--compacta]="enMop && (pantalla.clave === 'venta-presencial' || usaInventario())">
+        [class.cabecera-flujo--compacta]="enMop && (vistaVentas() || usaInventario())">
         <div>
           <h1 #tituloPantalla tabindex="-1">{{ pantalla.titulo }}</h1>
           <p>{{ pantalla.ayuda }}</p>
@@ -290,7 +291,11 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
       } @else if (vistaVentas()) {
         <div class="listado-ventas-mop" [hidden]="!listaVentas()">
-          <app-buscar-retiro #buscadorVentas [enMop]="true" (abrirVenta)="abrirVentaPresencial($event)" (abrirRetiro)="abrirRetiroVenta($event)" />
+          @defer (when listaVentas()) {
+            <app-ventas-mop #grillaVentas [visible]="listaVentas()" (abrirVenta)="abrirVentaPresencial($event)" (abrirRetiro)="abrirRetiroVenta($event)" />
+          } @loading (after 180ms) {
+            <p class="tarjeta cargando" role="status">Cargando ventas…</p>
+          }
         </div>
         @if (pantalla.clave === 'venta-presencial') {
           <app-venta-presencial [folio]="folioDevuelto()" (procesando)="guardando.set($event)" />
@@ -557,7 +562,7 @@ export class FlujoComponent {
   readonly modoPruebas = computed(() => this.configuracionPago()?.modoPruebas === true);
   readonly errorConfiguracionPago = signal(false);
   readonly folioDevuelto = computed(() => this.parametros().get('folio') ?? '');
-  private readonly buscadorVentas = viewChild<BuscarRetiroComponent>('buscadorVentas');
+  private readonly grillaVentas = viewChild<VentasMopComponent>('grillaVentas');
   private readonly tituloPantalla = viewChild<ElementRef<HTMLElement>>('tituloPantalla');
   readonly vistaVentas = computed(() => this.enMop && ['comprobantes-retiro', 'venta-presencial'].includes(this.seccion()));
   readonly retiroEnVentas = computed(() => {
@@ -780,7 +785,7 @@ export class FlujoComponent {
 
   volverVentas(): void {
     if (this.listaVentas() || this.guardando()) return;
-    this.buscadorVentas()?.actualizar();
+    this.grillaVentas()?.actualizar();
     this.navegarVentas({ seccion: 'comprobantes-retiro' });
   }
 

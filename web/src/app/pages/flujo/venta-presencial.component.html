@@ -82,10 +82,10 @@
           <div class="datos-cliente__campos">
             <label class="campo">
               <span class="campo__etiqueta">RUT</span>
-              <input name="rut" type="text" placeholder="11.111.111-1" maxlength="18" required
+              <input name="rut" type="text" inputmode="numeric" placeholder="123456785" maxlength="9" pattern="[0-9]{9}" required
                 [ngModel]="cliente().rut" (ngModelChange)="editarCliente('rut', $event)" [disabled]="bloqueado()"
-                [attr.aria-invalid]="erroresCliente().rut ? 'true' : null">
-              @if (erroresCliente().rut; as error) { <small class="error-campo">{{ error }}</small> }
+                [attr.aria-invalid]="erroresCliente().rut ? 'true' : null" aria-describedby="venta-rut-ayuda">
+              <small id="venta-rut-ayuda" [class.error-campo]="erroresCliente().rut">{{ erroresCliente().rut || '9 dígitos, sin puntos ni guion.' }}</small>
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Nombre</span>

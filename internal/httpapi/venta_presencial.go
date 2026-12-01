@@ -138,6 +138,9 @@ func (s *Servidor) cuentasPresenciales(ctx context.Context) ([]cuentaVentaPresen
 }
 
 func normalizarVentaPresencial(e *entradaVentaPresencial) error {
+	if len(e.RUT) != 9 || strings.ContainsFunc(e.RUT, func(c rune) bool { return c < '0' || c > '9' }) {
+		return conflicto("Escribe exactamente 9 dígitos en el RUT, sin puntos ni guion")
+	}
 	if err := normalizarCompraDirecta(&e.entradaCompraDirecta); err != nil {
 		return err
 	}

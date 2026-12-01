@@ -13,6 +13,39 @@ import (
 	"github.com/go-sql-driver/mysql"
 )
 
+func TestNormalizarRutVentaPresencial(t *testing.T) {
+	for _, prueba := range []struct {
+		nombre, rut, esperado, errorEsperado string
+	}{
+		{nombre: "formato aceptado", rut: "123456785", esperado: "12345678-5"},
+		{nombre: "menos de 9 dígitos", rut: "12345678", errorEsperado: "9 dígitos"},
+		{nombre: "más de 9 dígitos", rut: "0123456785", errorEsperado: "9 dígitos"},
+		{nombre: "letra", rut: "12345678K", errorEsperado: "9 dígitos"},
+		{nombre: "puntos y guion", rut: "12.345.678-5", errorEsperado: "9 dígitos"},
+		{nombre: "verificador erróneo", rut: "123456784", errorEsperado: "RUT válido"},
+	} {
+		t.Run(prueba.nombre, func(t *testing.T) {
+			e := entradaVentaPresencial{
+				entradaCompraDirecta: entradaCompraDirecta{
+					RUT: prueba.rut, Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400,
+					Lineas: []lineaCompraDirecta{{Material: 1, Cantidad: 2}},
+				},
+				Nombre: "Vecina", Apellido: "De ensayo", Celular: "+56 9 9999 9999", Correo: "vecina@example.test", Medio: medioTarjetaVenta,
+			}
+			err := normalizarVentaPresencial(&e)
+			if prueba.errorEsperado != "" {
+				if err == nil || !strings.Contains(err.Error(), prueba.errorEsperado) {
+					t.Fatalf("error esperado %q, recibido %v", prueba.errorEsperado, err)
+				}
+				return
+			}
+			if err != nil || e.RUT != prueba.esperado {
+				t.Fatalf("RUT normalizado %q, error %v", e.RUT, err)
+			}
+		})
+	}
+}
+
 func TestVentaPresencialMySQL(t *testing.T) {
 	dsn := os.Getenv("ARIDOS_TEST_DSN_VENTA_PRESENCIAL")
 	cfg, err := mysql.ParseDSN(dsn)
@@ -53,7 +86,7 @@ func TestVentaPresencialMySQL(t *testing.T) {
 		VALUES(?,'Pruebas','Ficticio','corriente','0',1,1)`, semilla)
 	s := &Servidor{db: db, pagoSimulado: true, origenPermitido: "https://aridos.example.test"}
 	e := entradaVentaPresencial{
-		entradaCompraDirecta: entradaCompraDirecta{RUT: "2-7", Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400, Lineas: []lineaCompraDirecta{{Material: material, Cantidad: 2}}},
+		entradaCompraDirecta: entradaCompraDirecta{RUT: "123456785", Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400, Lineas: []lineaCompraDirecta{{Material: material, Cantidad: 2}}},
 		Nombre:               "Vecina", Apellido: "De ensayo", Celular: "+56 9 9999 9999", Correo: correoVecina,
 		Medio: medioTransferenciaVenta, Cuenta: cuenta, Referencia: "ABONO-" + semilla, Fecha: fecha,
 	}
@@ -91,7 +124,7 @@ func TestVentaPresencialMySQL(t *testing.T) {
 		t.Fatalf("la búsqueda de %q no encontró la transferencia", busqueda)
 		return filaVentaMOP{}
 	}
-	for _, termino := range []string{"", transferencia.Folio, "00.000.002-7", "vecina", "DE ENSAYO", correoVecina, "999999999"} {
+	for _, termino := range []string{"", transferencia.Folio, "12.345.678-5", "vecina", "DE ENSAYO", correoVecina, "999999999"} {
 		fila := buscarVenta(termino)
 		if !fila.Presencial || fila.Cliente != "Vecina De ensayo" || fila.Estado != "en_revision" || fila.Token != nil || fila.PagadoEn.IsZero() || fila.MontoClp != 400 {
 			t.Fatalf("venta pendiente en el listado: %+v", fila)

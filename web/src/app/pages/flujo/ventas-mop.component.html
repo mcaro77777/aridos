@@ -1,0 +1,99 @@
+<section class="tarjeta grilla-ventas" aria-labelledby="titulo-grilla-ventas" [attr.aria-busy]="cargando()">
+  <header class="cabecera-grilla">
+    <h2 id="titulo-grilla-ventas">{{ filtrado() ? 'Resultados' : 'Registros de ventas' }}</h2>
+    <div class="acciones-grilla">
+      @if (filtrado()) {
+        <button type="button" class="boton boton--texto" (click)="limpiar()">Limpiar filtros</button>
+      }
+      @if (!cargando() && !error()) {
+        <span role="status">{{ total() | number:'1.0-0' }} {{ total() === 1 ? 'venta' : 'ventas' }}</span>
+      }
+    </div>
+  </header>
+  @if (error()) {
+    <div class="alerta alerta--error" role="alert">{{ error() }}
+      <button type="button" class="boton boton--texto" (click)="reintentar()">Reintentar</button>
+    </div>
+  }
+  <p-table #tabla [value]="filas()" [rows]="porBloque" [totalRecords]="total()"
+    [scrollable]="true" [scrollHeight]="altoVista()" [virtualScroll]="true" [virtualScrollItemSize]="altoFila"
+    [lazy]="true" [lazyLoadOnInit]="false" [virtualScrollDelay]="70" [virtualScrollOptions]="opcionesScroll()"
+    [pt]="atributosTabla" tableStyleClass="tabla-ventas-mop" (onLazyLoad)="cargarRango($event)"
+    [style.--alto-fila]="altoFila + 'px'" [style.--alto-grilla]="altoVista()">
+    <ng-template #colgroup>
+      <colgroup>
+        <col class="col-folio"><col class="col-fecha"><col class="col-cliente"><col class="col-rut"><col class="col-celular">
+        <col class="col-correo"><col class="col-estado"><col class="col-planta"><col class="col-monto"><col class="col-accion">
+      </colgroup>
+    </ng-template>
+    <ng-template #header>
+      <tr [formGroup]="filtros">
+        @for (columna of columnas; track columna.clave) {
+          <th scope="col" [attr.aria-sort]="orden() === columna.clave ? (direccion() === 'asc' ? 'ascending' : 'descending') : null">
+            <button type="button" class="orden-columna" (click)="ordenar(columna.clave)"
+              [attr.aria-label]="'Ordenar por ' + columna.titulo">
+              {{ columna.titulo }} <span aria-hidden="true">{{ orden() === columna.clave ? (direccion() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+            </button>
+            @switch (columna.clave) {
+              @case ('estado') {
+                <select name="estado" formControlName="estado" aria-label="Filtrar por estado">
+                  <option value="">Todos</option>
+                  @for (opcion of opcionesEstado; track opcion[0]) { <option [value]="opcion[0]">{{ opcion[1].texto }}</option> }
+                </select>
+              }
+              @case ('fecha') {
+                <input type="date" name="fecha" formControlName="fecha" aria-label="Filtrar por fecha">
+              }
+              @default {
+                <input type="search" [name]="columna.clave" [formControlName]="columna.clave" maxlength="254" autocomplete="off" spellcheck="false"
+                  [placeholder]="columna.ejemplo ?? 'Filtrar…'" [attr.inputmode]="columna.clave === 'monto' ? 'numeric' : null"
+                  [attr.aria-label]="columna.clave === 'folio' ? 'Filtrar por folio o enlace QR' : 'Filtrar por ' + columna.titulo"
+                  [attr.title]="columna.clave === 'folio' ? 'Folio de compra, comprobante de retiro o enlace QR' : null">
+              }
+            }
+          </th>
+        }
+        <th scope="col" class="encabezado-accion">Acción</th>
+      </tr>
+    </ng-template>
+    <ng-template #body let-venta>
+        @let estado = presentacionEstado(venta.estado);
+        <tr class="fila-venta">
+          <td><strong class="texto-celda" [title]="venta.folio">{{ venta.folio }}</strong></td>
+          <td>{{ venta.pagadoEn | date:'dd/MM/yyyy':'UTC' }}</td>
+          <td><span class="texto-celda" [title]="venta.cliente">{{ venta.cliente }}</span></td>
+          <td><span class="texto-celda" [title]="venta.rut">{{ venta.rut || '—' }}</span></td>
+          <td><span class="contacto-celda" [title]="venta.celular">{{ venta.celular || '—' }}</span></td>
+          <td><span class="contacto-celda" [title]="venta.correo">{{ venta.correo || '—' }}</span></td>
+          <td>
+            @if (estado) {
+              <span [class]="'insignia insignia--' + estado.tono" [title]="estado.texto">{{ estado.etiqueta || estado.texto }}</span>
+            }
+            @if (venta.simulado) { <small class="estado-prueba">Pago simulado</small> }
+          </td>
+          <td>
+            <span class="texto-celda" [title]="venta.planta">{{ venta.planta || 'Por asignar' }}</span>
+            @if (venta.comprobante) { <small class="comprobante texto-celda" [title]="venta.comprobante">{{ venta.comprobante }}</small> }
+          </td>
+          <td class="numero">{{ venta.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
+          <td>
+            @if (estado && (venta.presencial || venta.token)) {
+              <button type="button" class="boton boton--secundario accion-venta" (click)="abrirFila(venta)"
+                [attr.aria-label]="estado.accion + ' de la venta ' + venta.folio">{{ estado.accion }}</button>
+            } @else { <span>—</span> }
+          </td>
+        </tr>
+    </ng-template>
+    <ng-template #loadingbody>
+      <tr class="fila-venta fila-en-carga" aria-hidden="true"><td colspan="10"><span></span></td></tr>
+    </ng-template>
+    <ng-template #emptymessage>
+      <tr class="fila-venta mensaje-grilla">
+        <td colspan="10">
+          @if (cargando()) { <span role="status">Buscando ventas…</span> }
+          @else if (!error()) { {{ filtrado() ? 'No encontramos ventas con esos filtros.' : 'Aún no hay ventas registradas.' }} }
+        </td>
+      </tr>
+    </ng-template>
+  </p-table>
+</section>

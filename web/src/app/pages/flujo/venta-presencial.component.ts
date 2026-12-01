@@ -223,13 +223,13 @@ export class VentaPresencialComponent implements OnInit {
   private validar(): Solicitud | null {
     if (this.bloqueado() || this.cargando() || this.errorCarga()) return null;
     const cliente = this.cliente();
-    const rut = normalizarRut(cliente.rut);
     const limpio = {
-      rut: rut ?? '', nombre: cliente.nombre.trim(), apellido: cliente.apellido.trim(),
+      rut: cliente.rut, nombre: cliente.nombre.trim(), apellido: cliente.apellido.trim(),
       celular: cliente.celular.trim(), correo: cliente.correo.trim(),
     };
     const errores: Partial<Cliente> = {};
-    if (!rut) errores.rut = 'Escribe un RUT válido.';
+    if (!/^\d{9}$/.test(limpio.rut)) errores.rut = 'Escribe exactamente 9 dígitos, sin puntos ni guion.';
+    else if (!normalizarRut(limpio.rut)) errores.rut = 'Revisa el dígito verificador del RUT.';
     if (!limpio.nombre || limpio.nombre.length > 120) errores.nombre = 'Escribe el nombre.';
     if (!limpio.apellido || limpio.apellido.length > 120) errores.apellido = 'Escribe el apellido.';
     if (!/^\+?[\d() -]{7,30}$/.test(limpio.celular) || !/^\d{7,15}$/.test(limpio.celular.replace(/\D/g, ''))) {

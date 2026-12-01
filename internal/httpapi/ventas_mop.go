@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,6 +27,28 @@ type filaVentaMOP struct {
 	Token       *string   `json:"token,omitempty"`
 }
 
+type filaVentaConContactoMOP struct {
+	filaVentaMOP
+	RUT     *string `json:"rut"`
+	Celular *string `json:"celular"`
+	Correo  *string `json:"correo"`
+}
+
+type paginaVentasMOP struct {
+	Filas []filaVentaConContactoMOP `json:"filas"`
+	Total int64                     `json:"total"`
+}
+
+type filtrosVentasMOP struct {
+	buscar, folio, cliente, rut, celular, correo, estado, planta, fecha string
+	orden, direccion                                                    string
+	monto                                                               *int64
+	offset, limite                                                      int64
+	ampliada                                                            bool
+}
+
+type esquemaVentasMOP struct{ directas, presenciales, rutDirecto bool }
+
 const desdeVentasMOP = ` FROM ordenes_pago_aridos o
 JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id
 JOIN pedidos_aridos pe ON pe.id=c.pedido_id
@@ -32,128 +56,333 @@ JOIN solicitantes s ON s.id=pe.solicitante_id
 JOIN vista_saldo_cobro_aridos b ON b.orden_id=o.id
 LEFT JOIN control_retiros_aridos q ON q.orden_id=o.id
 LEFT JOIN retiros_aridos r ON r.id=q.retiro_id
-LEFT JOIN plantas p ON p.id=q.planta_id` + enlaceRetiroPresencialSQL + `
+LEFT JOIN plantas p ON p.id=q.planta_id`
+
+const enlaceCompraDirectaVentasMOP = `
 LEFT JOIN compras_directas_aridos d ON d.orden_id=o.id
+LEFT JOIN usuarios comprador ON comprador.id=d.usuario_id
 LEFT JOIN pagos_aridos pa ON pa.id=(SELECT p0.id FROM pagos_aridos p0
     WHERE p0.orden_id=o.id ORDER BY (p0.estado='confirmado') DESC,p0.id DESC LIMIT 1)`
+
+const correoPedidoVentaSQL = `CASE WHEN TRIM(pe.contacto) REGEXP '^[^[:space:]@]+@[^[:space:]@]+$' THEN TRIM(pe.contacto) END`
+const celularPedidoVentaSQL = `CASE WHEN TRIM(pe.contacto) REGEXP '^[+0-9() .-]+$' AND
+    CHAR_LENGTH(REGEXP_REPLACE(pe.contacto,'[^0-9]','')) BETWEEN 7 AND 15 THEN TRIM(pe.contacto) END`
 
 const estadoVentaPresencialSQL = `CASE WHEN o.estado IN ('anulada','vencida') THEN 'anulado'
     WHEN pa.estado='confirmado' AND b.saldo_clp<>0 THEN 'en_revision'
     ELSE COALESCE(pa.estado,'pendiente') END`
 
 func (s *Servidor) listarVentasMOP(w http.ResponseWriter, r *http.Request) {
-	buscar := strings.TrimSpace(r.URL.Query().Get("buscar"))
-	if utf8.RuneCountInString(buscar) > 254 {
-		escribirError(w, http.StatusBadRequest, "busqueda_invalida", "La búsqueda admite hasta 254 caracteres", nil)
+	filtros, campoInvalido := leerFiltrosVentasMOP(r.URL.Query())
+	if campoInvalido != "" {
+		if campoInvalido == "buscar" {
+			escribirError(w, http.StatusBadRequest, "busqueda_invalida", "La búsqueda admite hasta 254 caracteres", nil)
+		} else {
+			escribirError(w, http.StatusBadRequest, "filtro_invalido", "Revisa el filtro de ventas «"+campoInvalido+"»", nil)
+		}
 		return
 	}
-	filas, err := s.ventasMOP(r.Context(), buscar, true)
-	if tablaMySQLNoExiste(err) {
-		filas, err = s.ventasMOP(r.Context(), buscar, false)
+
+	// En instalaciones previas, las compras con QR se pueden consultar aunque falten las tablas más nuevas.
+	var datos paginaVentasMOP
+	var err error
+	for _, esquema := range []esquemaVentasMOP{{true, true, true}, {true, false, true}, {}} {
+		datos, err = s.consultarPaginaVentasMOP(r.Context(), filtros, esquema)
+		if !tablaMySQLNoExiste(err) {
+			break
+		}
 	}
 	if tablaMySQLNoExiste(err) {
-		filas, err = []filaVentaMOP{}, nil
+		datos, err = paginaVentasMOP{Filas: []filaVentaConContactoMOP{}}, nil
 	}
+
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	escribirJSON(w, http.StatusOK, map[string]any{"filas": filas})
+	if filtros.ampliada {
+		escribirJSON(w, http.StatusOK, datos)
+		return
+	}
+	escribirJSON(w, http.StatusOK, map[string]any{"filas": datos.filasSinContacto()})
+}
+
+func (p paginaVentasMOP) filasSinContacto() []filaVentaMOP {
+	filas := make([]filaVentaMOP, 0, len(p.Filas))
+	for _, fila := range p.Filas {
+		filas = append(filas, fila.filaVentaMOP)
+	}
+	return filas
 }
 
 func (s *Servidor) ventasMOP(ctx context.Context, buscar string, incluirPresenciales bool) ([]filaVentaMOP, error) {
+	filtros := filtrosVentasMOP{buscar: buscar, limite: 50, orden: "fecha", direccion: "DESC"}
+	datos, err := s.consultarPaginaVentasMOP(ctx, filtros, esquemaVentasMOP{incluirPresenciales, incluirPresenciales, incluirPresenciales})
+	return datos.filasSinContacto(), err
+}
+
+func leerFiltrosVentasMOP(parametros url.Values) (filtrosVentasMOP, string) {
+	f := filtrosVentasMOP{limite: 50, orden: "fecha", direccion: "DESC"}
+	for _, campo := range []struct {
+		nombre  string
+		destino *string
+	}{
+		{"buscar", &f.buscar}, {"folio", &f.folio}, {"cliente", &f.cliente}, {"rut", &f.rut}, {"celular", &f.celular},
+		{"correo", &f.correo}, {"estado", &f.estado}, {"planta", &f.planta}, {"fecha", &f.fecha},
+	} {
+		valor := strings.TrimSpace(parametros.Get(campo.nombre))
+		if utf8.RuneCountInString(valor) > 254 {
+			return f, campo.nombre
+		}
+		*campo.destino = valor
+		f.ampliada = f.ampliada || (campo.nombre != "buscar" && parametros.Has(campo.nombre))
+	}
+
+	if f.fecha != "" && !fechaValida(f.fecha) {
+		return f, "fecha"
+	}
+	for _, rango := range []struct {
+		nombre         string
+		destino        *int64
+		minimo, maximo int64
+	}{{"offset", &f.offset, 0, 1<<31 - 1}, {"limite", &f.limite, 1, 100}} {
+		if !parametros.Has(rango.nombre) {
+			continue
+		}
+		n, err := strconv.ParseInt(strings.TrimSpace(parametros.Get(rango.nombre)), 10, 32)
+		if err != nil || n < rango.minimo || n > rango.maximo {
+			return f, rango.nombre
+		}
+		*rango.destino = n
+		f.ampliada = true
+	}
+
+	if monto := strings.TrimSpace(parametros.Get("monto")); monto != "" {
+		limpio := strings.NewReplacer(".", "", " ", "").Replace(strings.TrimPrefix(monto, "$"))
+		n, err := strconv.ParseInt(limpio, 10, 64)
+		if err != nil || n < 0 {
+			return f, "monto"
+		}
+		f.monto = &n
+		f.ampliada = true
+	}
+	if orden := strings.TrimSpace(parametros.Get("orden")); orden != "" {
+		switch orden {
+		case "fecha", "folio", "cliente", "estado", "planta", "monto", "rut", "celular", "correo":
+			f.orden, f.ampliada = orden, true
+		default:
+			return f, "orden"
+		}
+	}
+	if direccion := strings.ToUpper(strings.TrimSpace(parametros.Get("direccion"))); direccion != "" {
+		if direccion != "ASC" && direccion != "DESC" {
+			return f, "direccion"
+		}
+		f.direccion, f.ampliada = direccion, true
+	}
+	return f, ""
+}
+
+func (s *Servidor) consultarPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, esquema esquemaVentasMOP) (paginaVentasMOP, error) {
+	pagina, err := s.leerPaginaVentasMOP(ctx, f, esquema)
+	var errorMySQL *mysql.MySQLError
+	if esquema.rutDirecto && errors.As(err, &errorMySQL) && errorMySQL.Number == 1054 && strings.Contains(errorMySQL.Message, "'d.rut'") {
+		esquema.rutDirecto = false
+		return s.leerPaginaVentasMOP(ctx, f, esquema)
+	}
+	return pagina, err
+}
+
+func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, esquema esquemaVentasMOP) (paginaVentasMOP, error) {
 	desde, nombre := desdeRetiroQR, "s.nombre"
 	fecha, simulado, presencial, estado := "q.creado_en", "q.simulado", "0", estadoRetiroQR
+	rut, correo, celular := "q.rut", correoPedidoVentaSQL, celularPedidoVentaSQL
 	donde := " WHERE (?=0 OR q.simulado=1)"
-	if incluirPresenciales {
-		desde, nombre = desdeVentasMOP, nombreRetiroPresencialSQL
+	if esquema.directas {
+		desde = desdeVentasMOP + enlaceCompraDirectaVentasMOP
 		fecha = "COALESCE(q.creado_en,pa.pagado_en,o.emitida_en)"
-		simulado, presencial = "COALESCE(q.simulado,pa.canal='simulado',0)", "vp.orden_id IS NOT NULL"
+		simulado = "COALESCE(q.simulado,pa.canal='simulado',0)"
 		estado = "CASE WHEN q.token IS NOT NULL THEN " + estadoRetiroQR + " ELSE " + estadoVentaPresencialSQL + " END"
 		donde = " WHERE (q.token IS NOT NULL OR d.orden_id IS NOT NULL) AND (?=0 OR " + simulado + "=1)"
+		correo = "COALESCE(" + correo + ",CASE WHEN pe.origen='portal' THEN comprador.correo END)"
 	}
-	filtro, valores := filtroVentasMOP(buscar, nombre, incluirPresenciales)
+	if esquema.rutDirecto {
+		rut = "COALESCE(q.rut,d.rut)"
+	}
+	if esquema.presenciales {
+		desde += enlaceRetiroPresencialSQL + " LEFT JOIN clientes_presenciales_aridos cp ON cp.solicitante_id=s.id AND vp.orden_id IS NOT NULL"
+		nombre, presencial = nombreRetiroPresencialSQL, "vp.orden_id IS NOT NULL"
+		rut = "COALESCE(" + rut + ",cp.rut)"
+		correo = "COALESCE(NULLIF(vp.correo,'')," + correo + ")"
+		celular = "COALESCE(NULLIF(vp.celular,'')," + celular + ")"
+	}
+	base := desde + donde
+	args := []any{s.modoPruebas}
+	agregar := func(condicion string, valores ...any) {
+		base += " AND " + condicion
+		args = append(args, valores...)
+	}
+	if f.buscar != "" {
+		condicion, valores := buscarTextoVentaMOP(f.buscar, nombre, rut, correo, celular, true)
+		agregar(condicion, valores...)
+	}
+	if f.folio != "" {
+		condicion, valores := condicionFolioVentasMOP(f.folio)
+		agregar(condicion, valores...)
+	}
+	if f.cliente != "" {
+		condicion, valores := buscarTextoVentaMOP(f.cliente, nombre, rut, correo, celular, false)
+		agregar(condicion, valores...)
+	}
+	if f.rut != "" {
+		if normalizado, valido := normalizarRUTRetiro(f.rut); valido {
+			agregar(rut+"=?", normalizado)
+		} else {
+			parcial := strings.NewReplacer(".", "", "-", "", " ", "").Replace(strings.ToUpper(f.rut))
+			if parcial == "" {
+				agregar("FALSE")
+			} else {
+				agregar(mascaraVentaMOP("REPLACE("+rut+",'-','')"), comodinesVentaMOP(parcial))
+			}
+		}
+	}
+	if f.celular != "" {
+		if digitos := digitosTelefonoVenta(f.celular); digitos != "" {
+			if len(digitos) == 11 {
+				digitos = strings.TrimPrefix(digitos, "56")
+			}
+			agregar(mascaraVentaMOP(celularSinFormatoSQL(celular)), comodinesVentaMOP(digitos))
+		} else {
+			agregar("FALSE")
+		}
+	}
+	if f.correo != "" {
+		agregar(mascaraVentaMOP(correo), comodinesVentaMOP(f.correo))
+	}
+	if f.estado != "" {
+		agregar(estado+"=?", f.estado)
+	}
+	planta := "COALESCE(p.nombre,'Por asignar')"
+	if f.planta != "" {
+		agregar(mascaraVentaMOP(planta), comodinesVentaMOP(f.planta))
+	}
+	if f.monto != nil {
+		agregar("o.monto_clp=?", *f.monto)
+	}
+	if f.fecha != "" {
+		agregar("("+fecha+">=? AND "+fecha+"<DATE_ADD(?,INTERVAL 1 DAY))", f.fecha, f.fecha)
+	}
+
+	columnasOrdenables := map[string]string{"folio": "o.folio", "cliente": textoVentaMOP(nombre), "estado": estado, "planta": planta,
+		"monto": "o.monto_clp", "fecha": fecha, "rut": rut, "celular": celularSinFormatoSQL(celular), "correo": textoVentaMOP(correo)}
+	orden := columnasOrdenables[f.orden]
 	consulta := "SELECT o.folio," + nombre + ",o.monto_clp," + simulado + "," + presencial + "," + estado +
-		",p.nombre," + fecha + ",q.comprobante_folio,q.token" + desde + donde + filtro +
-		" ORDER BY " + fecha + " DESC,o.id DESC LIMIT 50"
-	args := append([]any{s.modoPruebas}, valores...)
-	rows, err := s.db.QueryContext(ctx, consulta, args...)
-	var errorMySQL *mysql.MySQLError
-	if errors.As(err, &errorMySQL) && errorMySQL.Number == 1054 && strings.Contains(errorMySQL.Message, "'d.rut'") {
-		// Las instalaciones anteriores solo guardaban el RUT al confirmar el pago.
-		rows, err = s.db.QueryContext(ctx, strings.Replace(consulta, "COALESCE(q.rut,d.rut)", "q.rut", 1), args...)
-	}
+		",p.nombre," + fecha + ",q.comprobante_folio,q.token," + rut + "," + celular + "," + correo + ",COUNT(*) OVER ()" + base +
+		" ORDER BY " + orden + " " + f.direccion + ",o.id DESC LIMIT ? OFFSET ?"
+
+	// Si el conjunto cambió antes de pedir otro bloque, una página vacía aún debe informar el total.
+	pagina := paginaVentasMOP{Filas: []filaVentaConContactoMOP{}}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
-		return nil, err
+		return pagina, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, consulta, append(args, f.limite, f.offset)...)
+	if err != nil {
+		return pagina, err
 	}
 	defer rows.Close()
-	filas := []filaVentaMOP{}
 	for rows.Next() {
-		var fila filaVentaMOP
+		var fila filaVentaConContactoMOP
 		if err := rows.Scan(&fila.Folio, &fila.Cliente, &fila.MontoClp, &fila.Simulado, &fila.Presencial, &fila.Estado,
-			&fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.Token); err != nil {
-			return nil, err
+			&fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.Token, &fila.RUT, &fila.Celular, &fila.Correo, &pagina.Total); err != nil {
+			return pagina, err
 		}
 		switch fila.Estado {
 		case "pendiente_validacion", "autorizado", "cerrado":
 		default:
 			fila.Token = nil
 		}
-		filas = append(filas, fila)
+		pagina.Filas = append(pagina.Filas, fila)
 	}
-	return filas, rows.Err()
+	if err := rows.Err(); err != nil {
+		return pagina, err
+	}
+	if len(pagina.Filas) == 0 && f.offset > 0 {
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*)"+base, args...).Scan(&pagina.Total); err != nil {
+			return pagina, err
+		}
+	}
+	return pagina, tx.Commit()
 }
 
-func filtroVentasMOP(buscar, nombre string, incluirPresenciales bool) (string, []any) {
-	if buscar == "" {
-		return "", nil
-	}
+func condicionFolioVentasMOP(buscar string) (string, []any) {
 	if ruta, err := url.Parse(buscar); err == nil {
 		if token, tienePrefijo := strings.CutPrefix(ruta.Path, "/retiro/"); tienePrefijo && tokenValidoRetiroQR(token) {
 			buscar = token
 		}
 	}
 	if tokenValidoRetiroQR(buscar) {
-		return " AND q.token=?", []any{buscar}
+		return "q.token=?", []any{buscar}
 	}
-	valor := "%" + escaparBusquedaFlujo.Replace(buscar) + "%"
-	condiciones := []string{"o.folio LIKE ? ESCAPE '!'", "q.comprobante_folio LIKE ? ESCAPE '!'",
-		"CONVERT(" + nombre + " USING utf8mb4) COLLATE utf8mb4_0900_ai_ci LIKE ? ESCAPE '!'", "pe.contacto LIKE ? ESCAPE '!'"}
-	args := []any{valor, valor, valor, valor}
-	if incluirPresenciales {
-		condiciones = append(condiciones, "vp.correo LIKE ? ESCAPE '!'")
-		args = append(args, valor)
-	}
-	if rut, valido := normalizarRUTRetiro(buscar); valido {
-		columna := "q.rut"
-		if incluirPresenciales {
-			columna = "COALESCE(q.rut,d.rut)"
-		}
-		condiciones = append(condiciones, columna+"=?")
-		args = append(args, rut)
-	}
-	if celular, alternativo := telefonosBusquedaVenta(buscar); celular != "" {
-		condiciones = append(condiciones, "(pe.contacto REGEXP '^[+0-9() .-]+$' AND REGEXP_REPLACE(pe.contacto,'[^0-9]','') IN (?,?))")
-		args = append(args, celular, alternativo)
-		if incluirPresenciales {
-			condiciones = append(condiciones, "REGEXP_REPLACE(vp.celular,'[^0-9]','') IN (?,?)")
-			args = append(args, celular, alternativo)
-		}
-	}
-	return " AND (" + strings.Join(condiciones, " OR ") + ")", args
+	valor := comodinesVentaMOP(buscar)
+	return "(" + mascaraVentaMOP("o.folio") + " OR " + mascaraVentaMOP("q.comprobante_folio") + ")", []any{valor, valor}
 }
 
-func telefonosBusquedaVenta(buscar string) (string, string) {
+func buscarTextoVentaMOP(buscar, nombre, rut, correo, celular string, incluirFolio bool) (string, []any) {
+	valor := comodinesVentaMOP(buscar)
+	condiciones := []string{mascaraVentaMOP(nombre), mascaraVentaMOP(correo), mascaraVentaMOP("pe.contacto")}
+	args := []any{valor, valor, valor}
+	if incluirFolio {
+		condicion, valores := condicionFolioVentasMOP(buscar)
+		if condicion == "q.token=?" {
+			return condicion, valores
+		}
+		condiciones = append(condiciones, condicion)
+		args = append(args, valores...)
+	}
+	if normalizado, valido := normalizarRUTRetiro(buscar); valido {
+		condiciones = append(condiciones, rut+"=?")
+		args = append(args, normalizado)
+	}
+	if telefono, alternativo := telefonosBusquedaVenta(buscar); telefono != "" {
+		condiciones = append(condiciones, celularSinFormatoSQL(celular)+" IN (?,?)")
+		args = append(args, telefono, alternativo)
+	}
+	return "(" + strings.Join(condiciones, " OR ") + ")", args
+}
+
+func mascaraVentaMOP(columna string) string {
+	return textoVentaMOP(columna) + " LIKE ? ESCAPE '!'"
+}
+
+func textoVentaMOP(columna string) string {
+	return "CONVERT(" + columna + " USING utf8mb4) COLLATE utf8mb4_0900_ai_ci"
+}
+
+func celularSinFormatoSQL(columna string) string {
+	return "REGEXP_REPLACE(" + textoVentaMOP(columna) + ",'[^0-9]','')"
+}
+
+func comodinesVentaMOP(valor string) string {
+	return "%" + escaparBusquedaFlujo.Replace(valor) + "%"
+}
+
+func digitosTelefonoVenta(buscar string) string {
 	var digitos strings.Builder
 	for _, c := range buscar {
 		if c >= '0' && c <= '9' {
 			digitos.WriteByte(byte(c))
 		} else if !strings.ContainsRune("+ ().-", c) {
-			return "", ""
+			return ""
 		}
 	}
-	telefono := digitos.String()
+	return digitos.String()
+}
+
+func telefonosBusquedaVenta(buscar string) (string, string) {
+	telefono := digitosTelefonoVenta(buscar)
 	switch {
 	case len(telefono) < 7 || len(telefono) > 15:
 		return "", ""

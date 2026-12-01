@@ -1,0 +1,110 @@
+:host { display: block; min-width: 0; }
+.grilla-ventas { overflow: hidden; }
+.cabecera-grilla {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
+  padding: .5rem .8rem;
+  border-bottom: 1px solid var(--borde-suave);
+}
+.cabecera-grilla h2 { margin: 0; font-size: 1.05rem; }
+.acciones-grilla { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; color: var(--texto-suave); font-size: .86rem; }
+.acciones-grilla button { box-shadow: none; min-height: 30px; padding: .2rem .45rem; }
+.grilla-ventas .alerta { align-items: center; justify-content: space-between; margin: .45rem .8rem; }
+
+p-table { display: block; min-width: 0; }
+:host ::ng-deep .grilla-ventas .p-virtualscroller {
+  /* PrimeNG también escribe el alto de la ventana al cambiar los registros. */
+  height: var(--alto-grilla) !important;
+  scrollbar-gutter: stable;
+}
+:host ::ng-deep .grilla-ventas .p-virtualscroller:focus-visible { outline: 2px solid var(--primario); outline-offset: -2px; }
+:host ::ng-deep .tabla-ventas-mop { width: 100%; min-width: 1040px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+:host ::ng-deep .tabla-ventas-mop > thead { position: sticky; z-index: 2; top: 0; }
+:host ::ng-deep .grilla-ventas .tabla-ventas-mop :is(th, td) { padding-inline: .45rem; }
+:host ::ng-deep .grilla-ventas .tabla-ventas-mop > thead > tr > th {
+  padding-block: .24rem .35rem;
+  border-bottom: 1px solid var(--borde);
+  background: var(--superficie-2);
+}
+.col-folio { width: 10%; }
+.col-fecha { width: 8.5%; }
+.col-cliente { width: 10.5%; }
+.col-rut { width: 8.3%; }
+.col-celular { width: 9%; }
+.col-correo { width: 15.2%; }
+.col-estado { width: 12.1%; }
+.col-planta { width: 8%; }
+.col-monto { width: 8%; }
+.col-accion { width: 10.4%; }
+
+th, td { text-align: left; }
+th {
+  color: var(--texto);
+  vertical-align: bottom;
+}
+.encabezado-accion { padding-bottom: .6rem; font-size: .82rem; vertical-align: top; }
+.orden-columna {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-height: 24px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-size: .82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.orden-columna > span { color: var(--texto-suave); }
+.orden-columna:hover, th[aria-sort] .orden-columna > span { color: var(--primario-oscuro); }
+th input, th select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: .15rem .3rem;
+  border: 1px solid var(--borde);
+  border-radius: .35rem;
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: .83rem;
+}
+th :is(input, select):focus-visible { outline-offset: -1px; }
+
+.fila-venta { height: var(--alto-fila); font-size: .93rem; line-height: 1.22; }
+.fila-venta td { height: var(--alto-fila); padding-block: .2rem; border-bottom: 1px solid var(--borde-suave); }
+.fila-venta:hover { background: var(--hover); }
+.texto-celda { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contacto-celda {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.fila-venta .insignia {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  padding: .12rem .4rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: .77rem;
+}
+.estado-prueba, .comprobante { display: block; margin-top: .08rem; color: var(--texto-suave); font-size: .75rem; }
+.estado-prueba { color: var(--advertencia); }
+.numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.accion-venta { min-height: 30px; width: 100%; padding: .18rem .3rem; font-size: .8rem; white-space: nowrap; }
+.mensaje-grilla td { padding-inline: .8rem; color: var(--texto-suave); }
+.fila-en-carga span { display: block; width: min(60%, 25rem); height: .6rem; margin-left: .3rem; border-radius: .4rem; background: var(--borde-suave); }
+
+@media (max-width: 700px) {
+  th :is(input, select) { font-size: 16px; }
+}

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"database/sql"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -334,6 +335,37 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("Stock tras reversa: %d %d %v", fisico, reservado, err)
 	}
 	entrega(6)
+	accion(operador, "stock", movimientoStock(planta, "produccion", 2))
+	accion(operador, "stock", movimientoStock(planta, "ingreso", 1))
+	rutaOperativa := rutaMovimientos + "&alcance=operativo"
+	operativos := llamada("GET", rutaOperativa, "", operador, 200)
+	if err = json.Unmarshal(operativos.Body.Bytes(), &historial); err != nil || len(historial.Filas) != 5 {
+		t.Fatalf("Historial operativo incompleto: %s (%v)", operativos.Body.String(), err)
+	}
+	tiposOperativos := []string{"ingreso", "produccion", "ajuste", "ajuste", "inicial"}
+	for i, tipo := range tiposOperativos {
+		if historial.Filas[i].Tipo != tipo {
+			t.Fatalf("Historial operativo contiene movimientos incorrectos: %s", operativos.Body.String())
+		}
+	}
+	if historial.Filas[0].Saldo != "21.000" || historial.Filas[1].Saldo != "20.000" {
+		t.Fatalf("El saldo histórico debe conservar las reservas previas: %s", operativos.Body.String())
+	}
+	cursorOperativo := llamada("GET", fmt.Sprintf("%s&antes_id=%d", rutaOperativa, historial.Filas[1].ID), "", mop, 200)
+	if err = json.Unmarshal(cursorOperativo.Body.Bytes(), &historial); err != nil || len(historial.Filas) != 3 || historial.Filas[0].ID != resta.ID {
+		t.Fatalf("El cursor del historial operativo debe saltar ventas y despachos: %s (%v)", cursorOperativo.Body.String(), err)
+	}
+	exportado := llamada("GET", rutaOperativa+"&formato=csv", "", mop, 200)
+	filasCSV, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(exportado.Body.String(), "\ufeff"))).ReadAll()
+	if err != nil || len(filasCSV) != len(tiposOperativos)+1 || !slices.Contains(filasCSV[0], "tipo") {
+		t.Fatalf("CSV operativo inválido: %s (%v)", exportado.Body.String(), err)
+	}
+	columnaTipo := slices.Index(filasCSV[0], "tipo")
+	for i, tipo := range tiposOperativos {
+		if filasCSV[i+1][columnaTipo] != tipo {
+			t.Fatalf("El CSV operativo no coincide con el historial: %s", exportado.Body.String())
+		}
+	}
 	abonos := llamada("GET", "/api/flujo/abonos", "", teso, 200)
 	var a struct{ Filas []struct{ ID int64 } }
 	if err = json.Unmarshal(abonos.Body.Bytes(), &a); err != nil || len(a.Filas) != 1 {

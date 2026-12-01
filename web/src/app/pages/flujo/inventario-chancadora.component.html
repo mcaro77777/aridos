@@ -11,16 +11,16 @@
     <button class="boton boton--secundario" type="button" (click)="actualizar()" [disabled]="cargando() || guardando()">Actualizar</button>
     @if (permiteAjustes() && planta() && !errorSaldos() && !errorCatalogos()) {
       @if (!saldos().length || materialesSinInicio().length) {
-        <button class="boton" [class.boton--secundario]="materialesConSaldo().length > 0" type="button"
+        <button class="boton" [class.boton--secundario]="materialesConSaldo().length > 0" type="button" aria-haspopup="dialog"
           (click)="abrirAjuste('inicial', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos() || !materialesSinInicio().length">
           Registrar saldo inicial
         </button>
       }
       @if (materialesConSaldo().length) {
-        <button class="boton" type="button" (click)="abrirAjuste('produccion', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()">
+        <button class="boton" type="button" aria-haspopup="dialog" (click)="abrirAjuste('produccion', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()">
           <app-icono nombre="mas" /> Registrar producción
         </button>
-        <button class="boton boton--secundario" type="button" (click)="abrirAjuste('ajuste', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()">Ajustar stock</button>
+        <button class="boton boton--secundario" type="button" aria-haspopup="dialog" (click)="abrirAjuste('ajuste', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()">Ajustar stock</button>
       }
     }
   </div>
@@ -30,85 +30,120 @@
 @if (errorCatalogos()) { <p class="alerta alerta--error" role="alert">{{ errorCatalogos() }}</p> }
 
 @if (planta()) {
-  @if (operacion(); as ajuste) {
-    <form class="tarjeta tarjeta__contenido formulario-inventario" (ngSubmit)="guardar()" aria-labelledby="titulo-ajuste">
-      <h2 id="titulo-ajuste" #tituloAjuste tabindex="-1">{{ ajuste.titulo }}</h2>
-      @if (modo() === 'inicial') {
-        <p class="texto-suave">Ingresa el volumen que hay hoy en patio. Este saldo se registra una vez por material y planta.</p>
-      }
-      @if (modo() === 'ajuste') {
-        <label class="campo direccion-ajuste">
-          <span class="campo__etiqueta">¿Qué necesitas corregir?</span>
-          <select name="direccion" [ngModel]="direccion()" (ngModelChange)="direccion.set($event)" [disabled]="guardando()" required>
-            <option [ngValue]="null">Selecciona una opción</option>
-            <option value="aumentar">Aumentar stock</option>
-            <option value="disminuir">Disminuir stock</option>
-          </select>
-        </label>
-      }
-      <div class="campos-ajuste">
-        <label class="campo">
-          <span class="campo__etiqueta">Material</span>
-          <select name="material" [ngModel]="materialAjuste()" (ngModelChange)="materialAjuste.set($event)" [disabled]="guardando()" required>
-            <option [ngValue]="null">Selecciona un material</option>
-            @for (material of materialesAjuste(); track material.id) { <option [ngValue]="material.id">{{ material.nombre }}</option> }
-          </select>
-        </label>
-        <label class="campo">
-          <span class="campo__etiqueta">Cantidad (m³)</span>
-          <input name="cantidad" type="number" inputmode="decimal" [min]="modo() === 'inicial' ? 0 : 0.001"
-            [max]="disminuye() && materialAjuste() ? disponible() : 999999999.999" step="0.001"
-            [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event)" [disabled]="guardando()" required>
-        </label>
-        <label class="campo campo-motivo">
-          <span class="campo__etiqueta">Motivo</span>
-          <input name="motivo" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)"
-            [placeholder]="ajuste.motivo" maxlength="255" [disabled]="guardando()" required>
-        </label>
+  <section class="tarjeta selector-materiales" aria-labelledby="titulo-materiales-inventario">
+    <div class="cabecera-materiales">
+      <div>
+        <h2 id="titulo-materiales-inventario">Stock por material</h2>
+        <p>Elige un árido para ver su stock y sus movimientos.</p>
       </div>
-      @if (materialAjuste() && modo() !== 'inicial') {
-        <p class="ayuda-ajuste" aria-live="polite">Disponible ahora <strong>{{ disponible() | number:'1.0-3' }} m³</strong>
-          @if (saldoPrevisto() !== null) { <span> · Disponible después <strong>{{ saldoPrevisto() | number:'1.0-3' }} m³</strong></span> }
-        </p>
+      @if (materialesVista().length && !errorSaldos()) {
+        <button class="boton boton--secundario todos-materiales" type="button"
+          [attr.aria-pressed]="materialSeleccionado() === 'todos'" [disabled]="guardando() || cargandoSaldos()"
+          (click)="seleccionarMaterial('todos')">Todos los materiales</button>
       }
-      @if (excedeDisponible()) { <p class="error-campo" role="alert">Solo puedes quitar stock que esté disponible.</p> }
-      @if (errorAjuste()) { <p class="alerta alerta--error" role="alert">{{ errorAjuste() }}</p> }
-      <div class="acciones pie-ajuste">
-        <button class="boton" type="submit" [disabled]="!puedeGuardar()">{{ guardando() ? 'Guardando…' : 'Guardar movimiento' }}</button>
-        <button class="boton boton--secundario" type="button" (click)="cerrarAjuste()" [disabled]="guardando()">Cancelar</button>
-      </div>
-    </form>
-  }
-
-  @if (errorSaldos()) {
-    <p class="alerta alerta--error" role="alert">{{ errorSaldos() }}</p>
-  } @else if (cargandoSaldos() && !saldos().length) {
-    <div class="tarjeta cargando" role="status">Cargando stock…</div>
-  } @else if (saldos().length) {
-    <app-grafico-stock [materiales]="saldos()" />
-  } @else {
-    <div class="tarjeta">
-      <app-estado-vacio titulo="Esta planta aún no tiene saldo inicial"
-        [detalle]="permiteAjustes() && materialesSinInicio().length ? 'Usa Registrar saldo inicial para ingresar el volumen en patio por material.' : 'El stock se mostrará aquí cuando se registre el primer saldo.'" icono="catalogos" />
     </div>
-  }
+    @if (materialesVista().length && !errorSaldos()) {
+      <div class="opciones-materiales" role="group" aria-label="Seleccionar material">
+        @for (material of materialesVista(); track material.id) {
+          <button type="button" class="opcion-material" [attr.aria-pressed]="materialSeleccionado() === material.id"
+            [disabled]="guardando() || cargandoSaldos()" (click)="seleccionarMaterial(material.id)">
+            <span>{{ material.nombre }}</span>
+            @if (material.saldo; as saldo) {
+              <strong>{{ saldo.disponible_m3 | number:'1.0-3' }} m³</strong>
+              <small>Disponible</small>
+            } @else {
+              <small>{{ cargandoSaldos() ? 'Consultando…' : 'Sin saldo inicial' }}</small>
+            }
+          </button>
+        }
+      </div>
+    }
+    <div class="detalle-stock" [attr.aria-busy]="cargandoSaldos()">
+      @if (errorSaldos()) {
+        <p class="alerta alerta--error" role="alert">{{ errorSaldos() }}</p>
+      } @else if (cargandoSaldos() && !saldos().length) {
+        <div class="cargando" role="status">Cargando stock…</div>
+      } @else if (saldosVisibles().length) {
+        <app-grafico-stock [materiales]="saldosVisibles()" />
+      } @else if (materialActivo(); as material) {
+        <app-estado-vacio [titulo]="material.nombre + ' aún no tiene saldo inicial'"
+          [detalle]="permiteAjustes() ? 'Usa Registrar saldo inicial para ingresar el volumen en patio de este material.' : 'El stock se mostrará aquí cuando se registre el saldo inicial.'" icono="catalogos" />
+      } @else {
+        <app-estado-vacio titulo="Esta planta aún no tiene saldo inicial"
+          [detalle]="permiteAjustes() && materialesSinInicio().length ? 'Usa Registrar saldo inicial para ingresar el volumen en patio por material.' : 'El stock se mostrará aquí cuando se registre el primer saldo.'" icono="catalogos" />
+      }
+    </div>
+  </section>
+
+  <dialog class="modal formulario-inventario" #dialogoAjuste aria-labelledby="titulo-ajuste"
+    [attr.closedby]="guardando() ? 'none' : 'closerequest'" (keydown.escape)="manejarEscape($event)" (cancel)="manejarEscape($event)">
+    @if (operacion(); as ajuste) {
+      <form (ngSubmit)="guardar()">
+        <header class="modal__cabecera">
+          <div>
+            <h2 id="titulo-ajuste" tabindex="-1" autofocus>{{ ajuste.titulo }}</h2>
+            <p>Planta {{ nombrePlanta() }}</p>
+          </div>
+          <button type="button" class="cerrar-modal" aria-label="Cerrar" (click)="cerrarAjuste()" [disabled]="guardando()"><app-icono nombre="cerrar" /></button>
+        </header>
+        <div class="modal__cuerpo cuerpo-ajuste">
+          @if (modo() === 'inicial') {
+            <p class="texto-suave">Ingresa el volumen que hay hoy en patio. Este saldo se registra una vez por material y planta.</p>
+          }
+          @if (modo() === 'ajuste') {
+            <label class="campo direccion-ajuste">
+              <span class="campo__etiqueta">¿Qué necesitas corregir?</span>
+              <select name="direccion" [ngModel]="direccion()" (ngModelChange)="direccion.set($event)" [disabled]="guardando()" required>
+                <option [ngValue]="null">Selecciona una opción</option>
+                <option value="aumentar">Aumentar stock</option>
+                <option value="disminuir">Disminuir stock</option>
+              </select>
+            </label>
+          }
+          <div class="campos-ajuste">
+            <label class="campo">
+              <span class="campo__etiqueta">Material</span>
+              <select name="material" [ngModel]="materialAjuste()" (ngModelChange)="materialAjuste.set($event)" [disabled]="guardando()" required>
+                <option [ngValue]="null">Selecciona un material</option>
+                @for (material of materialesAjuste(); track material.id) { <option [ngValue]="material.id">{{ material.nombre }}</option> }
+              </select>
+            </label>
+            <label class="campo">
+              <span class="campo__etiqueta">Cantidad (m³)</span>
+              <input name="cantidad" type="number" inputmode="decimal" [min]="modo() === 'inicial' ? 0 : 0.001"
+                [max]="disminuye() && materialAjuste() ? disponible() : 999999999.999" step="0.001"
+                [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event)" [disabled]="guardando()" required>
+            </label>
+            <label class="campo campo-motivo">
+              <span class="campo__etiqueta">Motivo</span>
+              <input name="motivo" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)"
+                [placeholder]="ajuste.motivo" maxlength="255" [disabled]="guardando()" required>
+            </label>
+          </div>
+          @if (materialAjuste() && modo() !== 'inicial') {
+            <p class="ayuda-ajuste" aria-live="polite">
+              <span>Disponible ahora <strong>{{ disponible() | number:'1.0-3' }} m³</strong></span>
+              @if (saldoPrevisto() !== null) { <span>Disponible después <strong>{{ saldoPrevisto() | number:'1.0-3' }} m³</strong></span> }
+            </p>
+          }
+          @if (excedeDisponible()) { <p class="error-campo" role="alert">Solo puedes quitar stock que esté disponible.</p> }
+          @if (errorAjuste()) { <p class="alerta alerta--error" role="alert" #errorMovimiento tabindex="-1">{{ errorAjuste() }}</p> }
+        </div>
+        <footer class="modal__acciones pie-ajuste">
+          <button class="boton boton--secundario" type="button" (click)="cerrarAjuste()" [disabled]="guardando()">Cancelar</button>
+          <button class="boton" type="submit" [disabled]="!puedeGuardar()">{{ guardando() ? 'Guardando…' : 'Guardar movimiento' }}</button>
+        </footer>
+      </form>
+    }
+  </dialog>
 
   <section class="tarjeta historial-stock" aria-labelledby="titulo-historial-stock" [attr.aria-busy]="cargandoHistorial()">
     <header class="tarjeta__cabecera cabecera-historial">
       <div>
-        <h2 id="titulo-historial-stock">Historial de stock</h2>
-        <p>Al autorizar una venta pagada, se reserva el material y baja el saldo disponible. Cada despacho rebaja el volumen en patio y consume esa reserva.</p>
+        <h2 id="titulo-historial-stock">Historial de stock@if (materialActivo(); as material) { · {{ material.nombre }} }</h2>
+        <p>Consulta el saldo inicial, la producción, las entradas y los ajustes registrados.</p>
       </div>
-      <div class="acciones filtros-historial">
-        <label class="campo">
-          <span class="campo__etiqueta">Filtrar por material</span>
-          <select [ngModel]="materialHistorial()" (ngModelChange)="filtrarHistorial($event)" [disabled]="guardando()">
-            <option [ngValue]="null">Todos los materiales</option>
-            @for (material of materialesHistoria(); track material.id) { <option [ngValue]="material.id">{{ material.nombre }}</option> }
-          </select>
-        </label>
-        @if (historial().length) { <a class="boton boton--secundario" [href]="enlaceCsv()">Exportar CSV</a> }
-      </div>
+      @if (historial().length) { <a class="boton boton--secundario" [href]="enlaceCsv()">Exportar CSV</a> }
     </header>
     @if (errorHistorial()) {
       <p class="alerta alerta--error alerta-historial" role="alert">{{ errorHistorial() }}
@@ -127,7 +162,7 @@
             @for (mov of historial(); track mov.id) {
               <tr>
                 <td data-etiqueta="Fecha y hora"><time [attr.datetime]="mov.registrado_en">{{ mov.registrado_en | date:'dd/MM/yyyy HH:mm' }}</time></td>
-                <td data-etiqueta="Movimiento"><span class="insignia" [class.es-compra]="mov.tipo === 'reserva'">{{ nombreMovimiento(mov.tipo) }}</span></td>
+                <td data-etiqueta="Movimiento"><span class="insignia">{{ nombreMovimiento(mov.tipo) }}</span></td>
                 <td data-etiqueta="Material">{{ mov.material }}</td>
                 <td data-etiqueta="Cambio disponible" class="numero valor-stock"
                   [class.entrada]="numero(mov.cambio_disponible_m3) > 0" [class.salida]="numero(mov.cambio_disponible_m3) < 0">
@@ -137,20 +172,8 @@
                 <td data-etiqueta="Registró">{{ mov.responsable }}</td>
                 <td data-etiqueta="Referencia y motivo" class="detalle-movimiento">
                   <div>
-                    @if (mov.folio_orden) {
-                      <strong>{{ mov.folio_orden }}{{ mov.codigo_referencia ? ' · ' + mov.codigo_referencia : '' }}</strong>
-                    }
-                    @if (mov.marca_pago) { <small>{{ mov.marca_pago }}</small> }
-                    @if (mov.cliente) { <span>Cliente {{ mov.cliente }}</span> }
                     <span>{{ mov.motivo }}</span>
-                    @if (mov.tipo === 'despacho') { <small>Fecha de carga {{ mov.fecha_operativa | date:'dd/MM/yyyy':'UTC' }}</small> }
-                    @if (mov.viaje_id || numero(mov.cambio_reservado_m3) !== 0) {
-                      <small>
-                        @if (mov.viaje_id) { Viaje n.º {{ mov.viaje_id }} · }
-                        Patio {{ numero(mov.cambio_fisico_m3) > 0 ? '+' : '' }}{{ mov.cambio_fisico_m3 | number:'1.0-3' }} m³ ·
-                        Reserva {{ numero(mov.cambio_reservado_m3) > 0 ? '+' : '' }}{{ mov.cambio_reservado_m3 | number:'1.0-3' }} m³
-                      </small>
-                    }
+                    @if (mov.codigo_referencia) { <small>{{ mov.codigo_referencia }}</small> }
                   </div>
                 </td>
               </tr>
@@ -158,10 +181,10 @@
           </tbody>
         </table>
       </div>
-    } @else if (cargandoHistorial()) {
+    } @else if (cargandoHistorial() || cargandoSaldos()) {
       <div class="cargando" role="status">Cargando movimientos…</div>
     } @else if (!errorHistorial()) {
-      <app-estado-vacio titulo="Aún no hay movimientos" detalle="Los saldos iniciales, ajustes, compras y despachos aparecerán aquí." />
+      <app-estado-vacio titulo="Aún no hay movimientos de inventario" detalle="Aquí aparecerán los saldos iniciales, la producción, las entradas y los ajustes." />
     }
     @if (siguiente(); as cursor) {
       <div class="pie-historial">

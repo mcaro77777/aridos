@@ -14,6 +14,7 @@ type Opcion = { id: number; nombre: string };
 type Cantidad = number | string;
 type Modo = 'inicial' | 'produccion' | 'ajuste';
 type Direccion = 'aumentar' | 'disminuir';
+type SeleccionMaterial = number | 'todos';
 type Respuesta<T> = { filas: T[] };
 type SaldoApi = Omit<SaldoMaterial, 'saldo_inicial_m3' | 'fisico_m3' | 'reservado_m3' | 'disponible_m3'> & {
   saldo_inicial_m3: Cantidad | null;
@@ -25,17 +26,10 @@ type Movimiento = {
   id: number;
   material: string;
   tipo: string;
-  fecha_operativa: string;
   registrado_en: string;
   responsable: string;
   motivo: string;
-  folio_orden: string | null;
-  marca_pago: string | null;
-  cliente: string | null;
   codigo_referencia: string | null;
-  viaje_id: number | null;
-  cambio_fisico_m3: Cantidad;
-  cambio_reservado_m3: Cantidad;
   cambio_disponible_m3: Cantidad;
   saldo_disponible_m3: Cantidad;
 };
@@ -49,7 +43,6 @@ const operaciones = {
 
 const nombresMovimiento: Record<string, string> = {
   inicial: 'Saldo inicial', produccion: 'Producción', ingreso: 'Entrada de stock', ajuste: 'Ajuste manual',
-  reserva: 'Venta reservada', liberacion: 'Reserva liberada', despacho: 'Despacho', reversa: 'Despacho corregido',
 };
 
 @Component({
@@ -63,7 +56,8 @@ export class InventarioChancadoraComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destruccion = inject(DestroyRef);
   private readonly inyector = inject(Injector);
-  private readonly tituloAjuste = viewChild<ElementRef<HTMLElement>>('tituloAjuste');
+  private readonly dialogoAjuste = viewChild<ElementRef<HTMLDialogElement>>('dialogoAjuste');
+  private readonly errorMovimiento = viewChild<ElementRef<HTMLElement>>('errorMovimiento');
   private readonly mensajeExito = viewChild<ElementRef<HTMLElement>>('mensajeExito');
   private readonly api = '/api/flujo/';
   private peticionSaldos?: Subscription;
@@ -75,11 +69,12 @@ export class InventarioChancadoraComponent implements OnInit {
   readonly permiteAdministrar = input(false);
   readonly planta = signal<number | null>(null);
   readonly plantas = signal<Opcion[]>([]);
+  readonly nombrePlanta = computed(() => this.plantas().find((planta) => planta.id === this.planta())?.nombre);
   readonly catalogo = signal<Opcion[]>([]);
   readonly saldos = signal<SaldoMaterial[]>([]);
   readonly historial = signal<Movimiento[]>([]);
   readonly siguiente = signal<number | null>(null);
-  readonly materialHistorial = signal<number | null>(null);
+  readonly materialSeleccionado = signal<SeleccionMaterial | null>(null);
   readonly cargandoCatalogos = signal(false);
   readonly cargandoSaldos = signal(false);
   readonly cargandoHistorial = signal(false);
@@ -98,10 +93,16 @@ export class InventarioChancadoraComponent implements OnInit {
   private readonly saldosPorMaterial = computed(() => new Map(this.saldos().map((fila) => [fila.material_id, fila])));
   readonly materialesSinInicio = computed(() => this.catalogo().filter((material) => !this.saldosPorMaterial().has(material.id)));
   readonly materialesConSaldo = computed(() => this.catalogo().filter((material) => this.saldosPorMaterial().has(material.id)));
-  readonly materialesHistoria = computed(() => {
-    const materiales = new Map(this.catalogo().map((material) => [material.id, material]));
-    for (const fila of this.saldos()) materiales.set(fila.material_id, { id: fila.material_id, nombre: fila.material });
+  readonly materialesVista = computed(() => {
+    const materiales = new Map(this.catalogo().map((material) => [material.id, { ...material, saldo: null as SaldoMaterial | null }]));
+    for (const saldo of this.saldos()) materiales.set(saldo.material_id, { id: saldo.material_id, nombre: saldo.material, saldo });
     return [...materiales.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-CL'));
+  });
+  readonly materialActivo = computed(() => this.materialesVista().find((material) => material.id === this.materialSeleccionado()));
+  readonly saldosVisibles = computed(() => {
+    if (this.materialSeleccionado() === 'todos') return this.saldos();
+    const saldo = this.materialActivo()?.saldo;
+    return saldo ? [saldo] : [];
   });
   readonly materialesAjuste = computed(() => this.modo() === 'inicial' ? this.materialesSinInicio() : this.materialesConSaldo());
   readonly operacion = computed(() => {
@@ -154,38 +155,51 @@ export class InventarioChancadoraComponent implements OnInit {
 
   cambiarPlanta(id: number | null): void {
     if (id !== this.planta()) {
+      this.peticionSaldos?.unsubscribe();
+      this.peticionHistorial?.unsubscribe();
       this.cerrarAjuste(false);
       this.aviso.set('');
       this.planta.set(id);
       this.saldos.set([]);
       this.historial.set([]);
       this.siguiente.set(null);
-      this.materialHistorial.set(null);
+      this.cargandoSaldos.set(false);
+      this.cargandoHistorial.set(false);
+      this.errorSaldos.set('');
+      this.errorHistorial.set('');
     }
-    if (id) {
-      this.cargarSaldos(id);
-      this.cargarHistorial();
-    }
+    if (id) this.cargarSaldos(id);
   }
 
   abrirAjuste(modo: Modo, origen: EventTarget | null): void {
     this.botonAjuste = origen instanceof HTMLElement ? origen : undefined;
     this.modo.set(modo);
     const materiales = this.materialesAjuste();
-    this.materialAjuste.set(materiales.length === 1 ? materiales[0].id : null);
+    const seleccionado = materiales.find((material) => material.id === this.materialSeleccionado());
+    this.materialAjuste.set(seleccionado?.id ?? (materiales.length === 1 ? materiales[0].id : null));
     this.direccion.set(null);
     this.cantidad.set(null);
     this.motivo.set('');
     this.errorAjuste.set('');
     this.aviso.set('');
-    afterNextRender(() => this.tituloAjuste()?.nativeElement.focus(), { injector: this.inyector });
+    afterNextRender(() => {
+      const dialogo = this.dialogoAjuste()?.nativeElement;
+      if (this.modo() === modo && dialogo && !dialogo.open) dialogo.showModal();
+    }, { injector: this.inyector });
   }
 
   cerrarAjuste(enfocar = true): void {
+    const dialogo = this.dialogoAjuste()?.nativeElement;
+    if (dialogo?.open) dialogo.close();
     this.modo.set(null);
     this.errorAjuste.set('');
     if (enfocar) this.botonAjuste?.focus();
     this.botonAjuste = undefined;
+  }
+
+  manejarEscape(evento: Event): void {
+    evento.preventDefault();
+    if (!this.guardando()) this.cerrarAjuste();
   }
 
   guardar(): void {
@@ -193,33 +207,36 @@ export class InventarioChancadoraComponent implements OnInit {
     const tipo = this.modo();
     const operacion = this.operacion();
     const cantidad = this.cantidad();
-    if (!this.puedeGuardar() || !planta || !tipo || !operacion || cantidad === null) return;
+    const material = this.materialAjuste();
+    if (!this.puedeGuardar() || !planta || !tipo || !operacion || cantidad === null || material === null) return;
     this.errorAjuste.set('');
     this.guardando.set(true);
     this.http.post(this.api + 'stock', {
       planta, tipo, nota: this.motivo().trim(),
-      lineas: [{ material: this.materialAjuste(), cantidad: this.disminuye() ? -cantidad : cantidad }],
+      lineas: [{ material, cantidad: this.disminuye() ? -cantidad : cantidad }],
     }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: () => {
         this.guardando.set(false);
         this.cerrarAjuste(false);
         this.aviso.set(operacion.exito);
         afterNextRender(() => this.mensajeExito()?.nativeElement.focus(), { injector: this.inyector });
-        this.materialHistorial.set(null);
-        this.cargarSaldos(planta);
-        this.cargarHistorial();
+        this.seleccionarMaterial(material);
+        this.cargarSaldos(planta, false);
       },
       error: (err) => {
         this.errorAjuste.set(mensajeError(err, 'No se pudo registrar el movimiento.'));
         this.guardando.set(false);
-        this.cargarSaldos(planta);
+        afterNextRender(() => this.errorMovimiento()?.nativeElement.focus(), { injector: this.inyector });
+        this.cargarSaldos(planta, false);
       },
     });
   }
 
-  filtrarHistorial(material: number | null): void {
-    this.materialHistorial.set(material);
-    this.historial.set([]);
+  seleccionarMaterial(material: SeleccionMaterial): void {
+    if (this.materialSeleccionado() !== material) {
+      this.materialSeleccionado.set(material);
+      this.historial.set([]);
+    }
     this.cargarHistorial();
   }
 
@@ -258,7 +275,7 @@ export class InventarioChancadoraComponent implements OnInit {
     return Number(cantidad);
   }
 
-  private cargarSaldos(planta: number): void {
+  private cargarSaldos(planta: number, recargarHistorial = true): void {
     this.peticionSaldos?.unsubscribe();
     this.cargandoSaldos.set(true);
     this.errorSaldos.set('');
@@ -271,10 +288,16 @@ export class InventarioChancadoraComponent implements OnInit {
           fisico_m3: Number(fila.fisico_m3), reservado_m3: Number(fila.reservado_m3), disponible_m3: Number(fila.disponible_m3),
         })).sort((a, b) => a.material.localeCompare(b.material, 'es-CL')));
         this.cargandoSaldos.set(false);
+        if (this.materialSeleccionado() !== 'todos' && !this.materialActivo()) {
+          this.seleccionarMaterial(this.saldos()[0]?.material_id ?? this.materialesVista()[0]?.id ?? 'todos');
+        } else if (recargarHistorial) {
+          this.cargarHistorial();
+        }
       },
       error: (err) => {
         this.errorSaldos.set(mensajeError(err, 'No pudimos cargar el saldo de esta planta.'));
         this.cargandoSaldos.set(false);
+        if (recargarHistorial) this.cargarHistorial();
       },
     });
   }
@@ -286,8 +309,9 @@ export class InventarioChancadoraComponent implements OnInit {
 
   private parametrosHistorial(): HttpParams {
     const planta = this.planta();
-    const material = this.materialHistorial();
-    const params = planta === null ? this.parametros() : this.parametros().set('planta_id', planta);
-    return material === null ? params : params.set('material_id', material);
+    const material = this.materialSeleccionado();
+    const base = this.parametros().set('alcance', 'operativo');
+    const params = planta === null ? base : base.set('planta_id', planta);
+    return typeof material === 'number' ? params.set('material_id', material) : params;
   }
 }

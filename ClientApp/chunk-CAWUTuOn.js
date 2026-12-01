@@ -1,1 +1,0 @@
-import{t as ci}from"./chunk-B99lpbQT.js";import"./main-OVHUTCKM.js";import"./chunk-DAKl8cQL.js";import"./chunk-U5Ses9BO.js";import"./chunk-CsL5h3o4.js";import"./chunk-CJXnzvGb.js";export{ci as FichaRetiroComponent};

@@ -167,6 +167,10 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 		material := "i.material_id"
 		if recurso == "movimientos" {
 			material = "x.material_id"
+			if filtros.Get("alcance") == "operativo" {
+				// El saldo del movimiento sigue incluyendo las ventas y los despachos previos.
+				agregar("x.tipo IN (?,?,?,?)", "inicial", "produccion", "ingreso", "ajuste")
+			}
 		}
 		for _, filtro := range []struct{ clave, columna string }{{"planta_id", c.periodo}, {"material_id", material}, {"antes_id", "x.id"}} {
 			valor := filtros.Get(filtro.clave)

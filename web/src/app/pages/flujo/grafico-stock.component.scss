@@ -1,49 +1,36 @@
 :host {
-  --barra-inicial: #817a92;
-  --barra-reservada: #a96711;
+  --barra-inicial: #756b8a;
+  --barra-reservada: #a26312;
   display: block;
   min-width: 0;
 }
 
-.cabecera-stock { flex-wrap: wrap; }
-.cabecera-stock p { margin: .25rem 0 0; color: var(--texto-suave); font-size: .9rem; }
-
-.leyenda-stock, .materiales-stock { margin: 0; list-style: none; }
-.leyenda-stock {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .35rem 1rem;
-  padding: 0;
-  color: var(--texto-suave);
-  font-size: .83rem;
-}
-
-.leyenda-stock li { display: flex; align-items: center; gap: .35rem; }
-.muestra { width: .62rem; height: .62rem; border-radius: .2rem; }
-.inicial { background: var(--barra-inicial); }
-.disponible { background: var(--primario); }
-.reservado { background: var(--barra-reservada); }
-
 .materiales-stock {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: .75rem;
-  padding: 1rem 1.2rem 1.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .material-stock {
+  container-type: inline-size;
   min-width: 0;
-  padding: .8rem .95rem;
+  padding: .9rem 1.1rem 1rem;
   border: 1px solid var(--borde-suave);
   border-radius: var(--radio-control);
+  background: var(--superficie);
 }
 
 .material-stock h3 {
-  margin: 0 0 .55rem;
-  font-size: 1.08rem;
+  margin: 0 0 .7rem;
+  font-size: 1.16rem;
   overflow-wrap: anywhere;
 }
+
+.contenido-stock { display: grid; gap: .9rem; }
+.barras-stock { min-width: 0; }
 
 .lectura-stock {
   display: flex;
@@ -51,33 +38,70 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .1rem .6rem;
-  margin-bottom: .25rem;
-  color: var(--texto-suave);
-  font-size: .85rem;
+  margin-bottom: .35rem;
+  font-size: .86rem;
+  font-weight: 650;
 }
 
-.lectura-stock strong { color: var(--texto); font-variant-numeric: tabular-nums; }
-.lectura-stock--actual { margin-top: .52rem; }
+.lectura-stock strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.lectura-stock > span + span { color: var(--texto-suave); font-weight: 500; }
+.lectura-stock--actual { margin-top: .65rem; }
 
 .pista-stock {
   display: flex;
-  height: .52rem;
+  height: 1rem;
   overflow: hidden;
-  border-radius: .4rem;
-  background: var(--superficie-3);
+  border-radius: .3rem;
+  background: linear-gradient(90deg, transparent calc(50% - .5px), var(--borde) 50%, transparent calc(50% + .5px)), var(--superficie-3);
 }
 
 .pista-stock--sin-datos { border: 1px dashed var(--borde); background: transparent; }
-.pista-stock span { display: block; }
+.inicial { background: var(--barra-inicial); }
+.disponible { background: var(--primario); }
+.reservado {
+  background: repeating-linear-gradient(135deg, var(--barra-reservada) 0 4px, var(--advertencia) 4px 7px);
+}
+
+.escala-stock {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .15rem;
+  margin-top: .25rem;
+  color: var(--texto-suave);
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+}
+.escala-stock span:nth-child(2) { text-align: center; }
+.escala-stock span:last-child { text-align: right; }
 
 .cifras-stock {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .45rem .8rem;
-  margin: .6rem 0 0;
-  font-size: .82rem;
+  align-content: center;
+  gap: .5rem;
+  margin: 0;
 }
 
-.cifras-stock dt { color: var(--texto-suave); }
-.cifras-stock dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.sin-saldos { margin: 0; padding: 1.2rem; color: var(--texto-suave); }
+.cifras-stock > div { min-width: 0; padding: .65rem .75rem; border-radius: .6rem; }
+.cifra-disponible { background: var(--primario-suave); color: var(--primario-oscuro); }
+.cifra-reservada { background: var(--advertencia-suave); color: var(--advertencia); }
+.cifras-stock dt { display: flex; align-items: center; gap: .4rem; font-size: .81rem; font-weight: 650; }
+.muestra { flex: 0 0 .65rem; height: .65rem; border-radius: .17rem; }
+.cifras-stock dd {
+  margin: .18rem 0 0;
+  font-size: clamp(1.14rem, 3.4cqw, 1.6rem);
+  font-weight: 750;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cifras-stock dd span { font-size: .76em; }
+
+@container (min-width: 42rem) {
+  .contenido-stock { grid-template-columns: minmax(0, 1fr) minmax(16.5rem, 35%); align-items: center; gap: 1.4rem; }
+}
+
+@media (max-width: 420px) {
+  .material-stock { padding-inline: .75rem; }
+  .cifras-stock > div { padding-inline: .5rem; }
+}

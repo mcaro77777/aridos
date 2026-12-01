@@ -16,25 +16,12 @@ export interface SaldoMaterial {
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './grafico-stock.component.scss',
   template: `
-    <section class="tarjeta" aria-labelledby="titulo-grafico-stock">
-      <header class="tarjeta__cabecera cabecera-stock">
-        <div>
-          <h2 id="titulo-grafico-stock">Stock por material</h2>
-          <p>Saldo inicial y stock actual en metros cúbicos.</p>
-        </div>
-        @if (materiales().length) {
-          <ul class="leyenda-stock" aria-label="Leyenda del gráfico" role="list">
-            <li><span class="muestra inicial" aria-hidden="true"></span>Saldo inicial</li>
-            <li><span class="muestra disponible" aria-hidden="true"></span>Disponible</li>
-            <li><span class="muestra reservado" aria-hidden="true"></span>Reservado</li>
-          </ul>
-        }
-      </header>
-      @if (materiales().length) {
-        <ul class="materiales-stock" role="list">
-          @for (saldo of materiales(); track saldo.material_id) {
-            <li class="material-stock">
-              <h3>{{ saldo.material }}</h3>
+    <ul class="materiales-stock" role="list">
+      @for (saldo of materiales(); track saldo.material_id) {
+        <li class="material-stock">
+          <h3>{{ saldo.material }}</h3>
+          <div class="contenido-stock">
+            <div class="barras-stock">
               <div class="lectura-stock">
                 <span>Saldo inicial</span>
                 @if (saldo.saldo_inicial_m3 !== null) {
@@ -54,29 +41,32 @@ export interface SaldoMaterial {
                 <span class="disponible" [style.width.%]="proporcion(saldo.disponible_m3)"></span>
                 <span class="reservado" [style.width.%]="proporcion(saldo.reservado_m3)"></span>
               </div>
-              <dl class="cifras-stock">
-                <div>
-                  <dt>Disponible</dt>
-                  <dd>{{ saldo.disponible_m3 | number:'1.0-3' }} m³</dd>
-                </div>
-                <div>
-                  <dt>Reservado</dt>
-                  <dd>{{ saldo.reservado_m3 | number:'1.0-3' }} m³</dd>
-                </div>
-              </dl>
-            </li>
-          }
-        </ul>
-      } @else {
-        <p class="sin-saldos">Todavía no hay saldos que mostrar en esta planta.</p>
+              <div class="escala-stock" aria-hidden="true">
+                <span>0</span>
+                <span>{{ maximo() / 2 | number:'1.0-3' }}</span>
+                <span>{{ maximo() | number:'1.0-3' }} m³</span>
+              </div>
+            </div>
+            <dl class="cifras-stock">
+              <div class="cifra-disponible">
+                <dt><span class="muestra disponible" aria-hidden="true"></span>Disponible</dt>
+                <dd>{{ saldo.disponible_m3 | number:'1.0-3' }} <span>m³</span></dd>
+              </div>
+              <div class="cifra-reservada">
+                <dt><span class="muestra reservado" aria-hidden="true"></span>Reservado</dt>
+                <dd>{{ saldo.reservado_m3 | number:'1.0-3' }} <span>m³</span></dd>
+              </div>
+            </dl>
+          </div>
+        </li>
       }
-    </section>
+    </ul>
   `,
 })
 export class GraficoStockComponent {
   readonly materiales = input.required<readonly SaldoMaterial[]>();
 
-  private readonly maximo = computed(() => this.materiales().reduce(
+  readonly maximo = computed(() => this.materiales().reduce(
     (actual, saldo) => Math.max(actual, saldo.saldo_inicial_m3 ?? 0, saldo.fisico_m3),
     1,
   ));

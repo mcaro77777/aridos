@@ -99,6 +99,32 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	if err != nil || confirmada.Estado != "confirmado" || !tokenValidoRetiroQR(confirmada.Token) || confirmada.Medio != medioTransferenciaVenta {
 		t.Fatalf("transferencia confirmada: %+v (%v)", confirmada, err)
 	}
+	if err := s.emitirComprobanteRetiroQR(ctx, funcionario, confirmada.Token, entradaRetiroQR{
+		RUT: e.RUT, Planta: planta, IdentidadVerificada: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	operador := perfil{ID: crear("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)",
+		"planta-"+correoFunc, "Operador de prueba", "qa"), Roles: []string{"operador_chancadora"}}
+	crear("INSERT INTO usuarios_plantas(usuario_id,planta_id) VALUES(?,?)", operador.ID, planta)
+	ficha, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, operador)
+	if err != nil || ficha.Comprobante == nil || ficha.Estado != "autorizado" || !ficha.PuedeEntregar {
+		t.Fatalf("retiro por transferencia no autorizado para entregar (%v)", err)
+	}
+	chofer := crear("INSERT INTO choferes(nombre) VALUES('Chofer de prueba')")
+	vehiculo := crear("INSERT INTO vehiculos(patente) VALUES(?)", semilla[len(semilla)-6:])
+	if err := s.registrarEntregaRetiroQR(ctx, operador, confirmada.Token, entradaEntregaRetiroQR{
+		RUT: e.RUT, IdentidadVerificada: true, FolioComprobante: ficha.Comprobante.Folio,
+		Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a9", Fecha: fecha, Chofer: chofer, Vehiculo: vehiculo,
+		Lineas: []lineaFlujo{{Material: material, Cantidad: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var fisico, reservado float64
+	if err := db.QueryRowContext(ctx, `SELECT fisico_m3,reservado_m3 FROM inventario_aridos
+		WHERE planta_id=? AND material_id=?`, planta, material).Scan(&fisico, &reservado); err != nil || fisico != 8 || reservado != 0 {
+		t.Fatalf("stock después de entregar: físico %g, reservado %g (%v)", fisico, reservado, err)
+	}
 	tarjeta := e
 	tarjeta.Medio = medioTarjetaVenta
 	tarjeta.Apellido = "Corregido"

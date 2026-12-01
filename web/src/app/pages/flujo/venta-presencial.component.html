@@ -10,11 +10,8 @@
       </header>
       @switch (resultado.estado) {
         @case ('confirmado') {
-          <p>El comprobante de pago se envía al correo del cliente. Verifica su cédula para emitir el comprobante de retiro.</p>
+          <p>El comprobante de pago se envía al correo del cliente.</p>
           @if (token(); as qr) {
-            <div class="acciones resultado__acciones">
-              <a class="boton" [routerLink]="['/retiro', qr]">Validar y emitir retiro</a>
-            </div>
             <details class="qr-venta">
               <summary>Ver QR y comprobante de pago</summary>
               <app-comprobante-compra [token]="qr" />
@@ -47,10 +44,15 @@
     @if (cargandoEstado()) { <p role="status">Consultando el estado de la venta…</p> }
     @if (errorConsulta()) { <p class="alerta alerta--error" role="alert">{{ errorConsulta() }}</p> }
     <div class="acciones resultado__acciones">
-      <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()">Actualizar estado</button>
-      <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado()">Nueva venta</button>
+      @if (!token()) {
+        <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()">Actualizar estado</button>
+      }
+      <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado() || emitiendoRetiro()">Nueva venta</button>
     </div>
   </section>
+  @if (token(); as qr) {
+    <app-ficha-retiro [tokenVenta]="qr" (emitiendo)="cambiarEmisionRetiro($event)" />
+  }
 } @else {
   <details class="tarjeta buscar-venta">
     <summary>Consultar venta por folio</summary>

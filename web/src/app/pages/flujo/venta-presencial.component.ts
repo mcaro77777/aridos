@@ -6,11 +6,12 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, forkJoin } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 import { patronTokenRetiro } from '../../core/retiro-qr';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
+import { FichaRetiroComponent } from '../retiro-qr/ficha-retiro.component';
 import { cantidadEnMilesimas, normalizarRut, pagoFlowValido } from './compra-directa.component';
 import { ComprobanteCompraComponent } from './comprobante-compra.component';
 import { PagoSimuladoComponent } from './pago-simulado.component';
@@ -44,7 +45,7 @@ const estadosVenta: Record<Venta['estado'], string> = {
   selector: 'app-venta-presencial',
   imports: [
     ComprobanteCompraComponent, CurrencyPipe, EstadoVacioComponent,
-    FormsModule, PagoSimuladoComponent, RouterLink,
+    FichaRetiroComponent, FormsModule, PagoSimuladoComponent,
   ],
   templateUrl: './venta-presencial.component.html',
   styleUrl: './venta-presencial.component.scss',
@@ -78,6 +79,7 @@ export class VentaPresencialComponent implements OnInit {
   readonly cargandoEstado = signal(false);
   readonly cargando = signal(true);
   readonly guardando = signal(false);
+  readonly emitiendoRetiro = signal(false);
   readonly mostrarSimulador = signal(false);
   readonly errorCarga = signal('');
   readonly errorConsulta = signal('');
@@ -191,7 +193,7 @@ export class VentaPresencialComponent implements OnInit {
   }
 
   consultar(folio: string, enfocar = false): void {
-    if (!folio || this.cargandoEstado()) return;
+    if (!folio || this.cargandoEstado() || this.emitiendoRetiro()) return;
     if (this.venta()?.folio !== folio) this.venta.set(null);
     this.consultandoFolio.set(folio);
     this.errorConsulta.set('');
@@ -211,6 +213,7 @@ export class VentaPresencialComponent implements OnInit {
   }
 
   nuevaVenta(): void {
+    if (this.emitiendoRetiro()) return;
     this.venta.set(null);
     this.consultandoFolio.set('');
     this.folioBusqueda.set('');
@@ -223,6 +226,11 @@ export class VentaPresencialComponent implements OnInit {
     this.errorConsulta.set('');
     void this.router.navigate([], { relativeTo: this.ruta, queryParams: { folio: null }, queryParamsHandling: 'merge', replaceUrl: true });
     this.cargar();
+  }
+
+  cambiarEmisionRetiro(enCurso: boolean): void {
+    this.emitiendoRetiro.set(enCurso);
+    this.procesando.emit(enCurso);
   }
 
   private validar(): Solicitud | null {

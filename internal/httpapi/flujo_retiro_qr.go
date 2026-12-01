@@ -450,6 +450,15 @@ func comprobarPagoRetiroQR(ctx context.Context, tx *sql.Tx, orden, monto int64, 
 		WHERE orden_id=? AND canal=? AND estado='confirmado' AND monto_clp=?)`, orden, canal, monto).Scan(&confirmado); err != nil {
 		return err
 	}
+	if !confirmado && !simulado {
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos p
+			JOIN ventas_presenciales_aridos v ON v.orden_id=p.orden_id AND v.medio=?
+			WHERE p.orden_id=? AND p.canal='banco' AND p.medio='transferencia'
+				AND p.estado='confirmado' AND p.monto_clp=?)`, medioTransferenciaVenta, orden, monto).Scan(&confirmado)
+		if err != nil && !tablaMySQLNoExiste(err) {
+			return err
+		}
+	}
 	if !confirmado {
 		return conflicto("El pago asociado al comprobante debe estar confirmado")
 	}

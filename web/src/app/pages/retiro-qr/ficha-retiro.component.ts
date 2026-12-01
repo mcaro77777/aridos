@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -34,7 +34,10 @@ export class FichaRetiroComponent {
   private readonly botonImprimir = viewChild<ElementRef<HTMLButtonElement>>('botonImprimir');
 
   readonly estados = estadosRetiroQr;
-  readonly token = computed(() => this.parametros().get('token') ?? '');
+  readonly tokenVenta = input<string | null>(null);
+  readonly emitiendo = output<boolean>();
+  readonly enVenta = computed(() => this.tokenVenta() !== null);
+  readonly token = computed(() => this.tokenVenta() ?? this.parametros().get('token') ?? '');
   readonly ficha = signal<FichaRetiroQr | null>(null);
   readonly cargando = signal(false);
   readonly guardando = signal(false);
@@ -116,9 +119,13 @@ export class FichaRetiroComponent {
     if (!this.ficha()?.puedeEmitir || this.guardando() || !this.identidadVerificada() || !planta || !rut) return;
     this.errorEmision.set('');
     this.guardando.set(true);
+    this.emitiendo.emit(true);
     this.http.post<FichaRetiroQr>(this.api + token + '/emitir', { planta, rut, identidadVerificada: true }).pipe(
       takeUntilDestroyed(this.destruccion),
-      finalize(() => this.guardando.set(false)),
+      finalize(() => {
+        this.guardando.set(false);
+        this.emitiendo.emit(false);
+      }),
     ).subscribe({
       next: (ficha) => {
         if (token !== this.token()) return;

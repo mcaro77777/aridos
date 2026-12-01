@@ -1,26 +1,34 @@
 <div class="vista-pantalla">
-  <a class="boton boton--texto enlace-volver" [routerLink]="destinoVolver()" [queryParams]="seccionVolver()">
-    <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a Retiros' : 'Volver a comprobantes' }}
-  </a>
+  @if (!enVenta()) {
+    <a class="boton boton--texto enlace-volver" [routerLink]="destinoVolver()" [queryParams]="seccionVolver()">
+      <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a Retiros' : 'Volver a comprobantes' }}
+    </a>
+  }
   @if (cargando()) {
     <p class="tarjeta cargando" role="status">Cargando ficha de retiro…</p>
   } @else if (errorCarga()) {
     <div class="tarjeta tarjeta__contenido">
-      <h1>Ficha de retiro</h1>
+      @if (enVenta()) { <h2>Retiro de la compra</h2> } @else { <h1>Ficha de retiro</h1> }
       <p role="alert">{{ errorCarga() }}</p>
       <div class="acciones estado-retiro">
         <button type="button" class="boton boton--secundario" (click)="cargar()" [disabled]="cerrandoSesion()">Reintentar</button>
-        <button type="button" class="boton boton--secundario" (click)="cambiarCuenta()" [disabled]="cerrandoSesion()">Cambiar de cuenta</button>
+        @if (!enVenta()) {
+          <button type="button" class="boton boton--secundario" (click)="cambiarCuenta()" [disabled]="cerrandoSesion()">Cambiar de cuenta</button>
+        }
       </div>
     </div>
   } @else if (ficha(); as compra) {
     <header class="encabezado-pagina cabecera-retiro">
       <div>
-        <h1>Ficha de retiro</h1>
-        <p>Compra {{ compra.folio }}</p>
+        @if (enVenta()) {
+          <h2>Retiro de la compra</h2>
+        } @else {
+          <h1>Ficha de retiro</h1>
+          <p>Compra {{ compra.folio }}</p>
+        }
       </div>
       <div class="acciones estado-retiro">
-        @if (compra.simulado) { <span class="insignia insignia--parcial">Pago simulado</span> }
+        @if (compra.simulado && !enVenta()) { <span class="insignia insignia--parcial">Pago simulado</span> }
         <span class="insignia" [class.insignia--confirmada]="compra.estado === 'autorizado'" [class.insignia--anulada]="compra.estado === 'revocado' || compra.estado === 'pago_no_vigente'">{{ estados[compra.estado] }}</span>
         <button type="button" class="boton boton--secundario" (click)="cargar()" [disabled]="guardando()">Actualizar ficha</button>
         @if (puedeImprimir()) {
@@ -112,7 +120,7 @@
           }
         </div>
         <div class="acciones">
-          @if (compra.puedeEntregar && !registrarEntrega()) {
+          @if (!enVenta() && compra.puedeEntregar && !registrarEntrega()) {
             <button type="button" class="boton" (click)="registrarEntrega.set(true)">Registrar entrega</button>
           }
         </div>
@@ -121,7 +129,7 @@
     } @else if (compra.estado === 'pendiente_validacion' && !esCliente()) {
       <p class="alerta alerta--info" role="status">Presenta el correo con el QR y tu cédula en el MOP para recibir el comprobante timbrado.</p>
     }
-    @if (compra.puedeEntregar && registrarEntrega()) {
+    @if (!enVenta() && compra.puedeEntregar && registrarEntrega()) {
       <app-registrar-entrega-retiro [compra]="compra" (entregado)="confirmarEntrega($event)" (cancelar)="registrarEntrega.set(false)" />
     }
   }

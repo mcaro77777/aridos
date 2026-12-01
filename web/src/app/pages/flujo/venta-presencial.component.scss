@@ -79,6 +79,7 @@ p { margin: 0; }
 .resultado__cabecera { display: flex; justify-content: space-between; align-items: start; gap: .65rem; flex-wrap: wrap; }
 .resultado__cabecera p { margin-top: .35rem; overflow-wrap: anywhere; color: var(--texto-suave); }
 .resultado__acciones { gap: .6rem; }
+.resultado + app-ficha-retiro { margin: 0; min-width: 0; }
 .qr-venta { margin-block: -.35rem 0; }
 .qr-venta app-comprobante-compra { display: block; padding-bottom: .3rem; }
 
@@ -90,4 +91,9 @@ p { margin: 0; }
   .datos-cliente__campos { grid-template-columns: minmax(0, 1fr); }
   .buscar-venta__formulario { flex-wrap: wrap; }
   .material { grid-template-columns: minmax(0, 1fr) minmax(6rem, .6fr); }
+}
+
+@media print {
+  :host { display: block; }
+  :host > :not(app-ficha-retiro) { display: none; }
 }

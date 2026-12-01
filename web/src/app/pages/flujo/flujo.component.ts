@@ -2,13 +2,13 @@ import { formatDate } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { debounceTime, finalize, Subject, Subscription, switchMap } from 'rxjs';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { ErrorApi } from '../../core/modelos';
-import { ModuloPersonal, seccionesAnterioresAtencion, seccionesAnterioresMop, seccionesAnterioresTesoreria, seccionesMop, seccionesTesoreria } from '../../core/modulos';
+import { ModuloPersonal, modulosPersonal, seccionesAnterioresAtencion, seccionesAnterioresMop, seccionesAnterioresTesoreria, seccionesMop, seccionesTesoreria } from '../../core/modulos';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { BuscarRetiroComponent } from '../retiro-qr/buscar-retiro.component';
@@ -78,7 +78,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
 
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
+  imports: [FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
     CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -117,6 +117,16 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </label>
         }
       </nav>
+      @if (pantalla.clave === 'usuarios' && otrosModulosAdministrativos().length) {
+        <details class="tarjeta otros-modulos">
+          <summary>Acceso a otros módulos</summary>
+          <nav class="acciones otros-modulos__enlaces" aria-label="Acceso administrativo a otros módulos">
+            @for (area of otrosModulosAdministrativos(); track area.ruta) {
+              <a class="boton boton--secundario" [routerLink]="['/', area.ruta]">{{ area.nombre }}</a>
+            }
+          </nav>
+        </details>
+      }
       @if (!usaInventario() && error() && !edicionCuenta() && accionActual()?.clave !== 'cotizar' && (!errorCarga() || accionActual())) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (accionActual()?.clave === 'usuario' && cuentaExistente(); as existente) {
         <div class="alerta alerta--info">
@@ -552,6 +562,10 @@ export class FlujoComponent {
   readonly usaPanelMop = computed(() => this.enMop && this.seccion() === 'panel');
   readonly usaPagosTesoreria = computed(() => this.enTesoreria && this.seccion() === 'pagos');
   readonly puedeAdministrar = computed(() => this.auth.sesion()?.roles.includes('administrador') ?? false);
+  readonly otrosModulosAdministrativos = computed(() => {
+    const roles = this.auth.sesion()?.roles ?? [];
+    return roles.includes('administrador') ? modulosPersonal.filter((modulo) => !roles.includes(modulo.rol)) : [];
+  });
   readonly accionesVisibles = computed(() => (this.actual()?.acciones ?? []).filter((accion) =>
     this.puede(accion.roles) && !this.accionesClienteFila.includes(accion.clave)
     && (!this.enTesoreria || !this.usaPagosTesoreria() && accion.roles.includes('tesoreria'))

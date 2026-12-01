@@ -1,7 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
-import { ModuloPersonal, modulosDisponibles } from '../core/modulos';
+import { ModuloPersonal, modulosAsignados } from '../core/modulos';
 import { IconoComponent } from '../shared/icono.component';
 
 @Component({
@@ -79,7 +79,7 @@ export class AppShellComponent {
   readonly iconosModulos: Record<string, string> = {
     atencion: 'solicitudes', tesoreria: 'cheque', chancadora: 'camion', mop: 'inicio', administracion: 'catalogos',
   };
-  readonly modulos = computed(() => modulosDisponibles(this.auth.sesion()?.roles ?? []));
+  readonly modulos = computed(() => modulosAsignados(this.auth.sesion()?.roles ?? []));
   readonly nombreArea = this.modulo?.nombre ?? (this.enPortal ? 'Portal de clientes' : 'Gestión de áridos');
   readonly perfilesSesion = computed(() => {
     const etiquetas: Record<string, string> = {

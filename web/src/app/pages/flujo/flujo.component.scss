@@ -13,6 +13,9 @@
 .secciones { margin-bottom: 1rem; }
 .secciones__opciones { display: flex; flex-wrap: wrap; gap: .35rem; }
 .secciones__selector { display: none; }
+.otros-modulos { margin-bottom: .85rem; padding: .25rem .9rem; }
+.otros-modulos summary { padding: .6rem 0; color: var(--primario-oscuro); font-weight: 650; cursor: pointer; }
+.otros-modulos__enlaces { flex-wrap: wrap; padding: 0 0 .65rem; }
 .secciones--portal .secciones__opciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 32rem; }
 .secciones--portal .seccion { min-height: 46px; text-align: center; font-size: 1rem; }
 

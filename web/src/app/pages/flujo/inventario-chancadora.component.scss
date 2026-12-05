@@ -11,6 +11,7 @@
 
 .barra-inventario { padding: .8rem 1rem; }
 .selector-planta { flex: 0 1 20rem; }
+.selector-historial { margin-inline-start: auto; flex: 0 1 13rem; }
 .planta-tablero { margin: 0; align-self: center; overflow-wrap: anywhere; }
 .planta-tablero span { margin-inline-end: .45rem; color: var(--texto-suave); }
 .acciones-inventario { margin-left: auto; }

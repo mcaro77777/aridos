@@ -10,7 +10,7 @@ export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', '
 export const seccionesTesoreria = new Set(['pagos', 'abonos', 'rendiciones', 'inventario']);
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
-export const seccionesMop = ['comprobantes-retiro', 'inventario', 'resumen-ventas'];
+export const seccionesMop = ['inventario', 'comprobantes-retiro', 'resumen-ventas'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
@@ -27,7 +27,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
     descripcion: 'Consulta el stock de la planta y registra las entregas de áridos.',
   },
   {
-    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'comprobantes-retiro',
+    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'inventario',
     descripcion: 'Registra ventas presenciales, autoriza retiros y consulta las entregas.',
   },
   {

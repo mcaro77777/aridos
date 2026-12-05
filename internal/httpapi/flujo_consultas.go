@@ -151,6 +151,15 @@ func (s *Servidor) listarFlujo(w http.ResponseWriter, r *http.Request) {
 		args = append(args, value...)
 	}
 	var rolesInternos []string
+	if recurso == "plantas" && filtros.Get("ambito") == "gestion-stock" {
+		if !p.permite("mop") {
+			s.errorFlujo(w, errSinPermiso)
+			return
+		}
+		if !p.permite() {
+			agregar("p.id IN (SELECT planta_id FROM usuarios_plantas WHERE usuario_id=?)", p.ID)
+		}
+	}
 	for _, rol := range c.roles {
 		if rol != "cliente" {
 			rolesInternos = append(rolesInternos, rol)

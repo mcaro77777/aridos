@@ -53,7 +53,7 @@ const encabezadosMop: Record<string, { titulo: string; ayuda: string }> = {
   'comprobantes-retiro': { titulo: 'Ventas', ayuda: 'Busca la compra del cliente para autorizar el retiro o consultar su entrega.' },
   'venta-presencial': { titulo: 'Venta presencial', ayuda: 'Ingresa los datos del cliente, el material y el medio de pago.' },
   panel: { titulo: 'Resumen', ayuda: 'Revisa las compras, la recaudación y las entregas por período.' },
-  inventario: { titulo: 'Disponibilidad', ayuda: 'Consulta el stock de áridos y los movimientos de cada planta.' },
+  inventario: { titulo: 'Stock', ayuda: 'Consulta y actualiza las existencias de áridos por planta.' },
   rendiciones: { titulo: 'Rendiciones', ayuda: 'Revisa los cierres enviados por Tesorería y registra tu respuesta.' },
   abonos: { titulo: 'Depósitos conciliados', ayuda: 'Consulta el detalle de los depósitos registrados por Tesorería.' },
   viajes: { titulo: 'Despachos', ayuda: 'Consulta las cargas programadas y las entregas realizadas en cada planta.' },
@@ -292,8 +292,8 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         <app-tesoreria-pagos [filas]="datos().filas" [cargando]="cargando()" [guardando]="guardando()" [error]="errorCarga() ? error() : ''" [csv]="enlaceCsv()"
           (filtrar)="filtrarPagosTesoreria($event)" (abrirDetalle)="verDetalle($event.fila, $event.origen)" (actualizar)="cargar()" />
       } @else if (usaInventario()) {
-        <app-inventario-chancadora [compacto]="enMop || enChancadora" [ambitoChancadora]="enChancadora"
-          [permiteAjustes]="!enChancadora && puedeAdministrar()" [permiteAdministrar]="!enChancadora && puedeAdministrar()" />
+        <app-inventario-chancadora [compacto]="enMop || enChancadora" [ambitoChancadora]="enChancadora" [tableroGestion]="enMop"
+          [permiteAjustes]="enMop || (!enChancadora && puedeAdministrar())" [permiteAdministrar]="!enChancadora && puedeAdministrar()" />
       } @else if (pantalla.clave === 'resumen-ventas') {
         <app-resumen-ventas-mop />
       } @else if (vistaVentas()) {

@@ -61,17 +61,24 @@ export class InventarioChancadoraComponent implements OnInit {
   private readonly errorMovimiento = viewChild<ElementRef<HTMLElement>>('errorMovimiento');
   private readonly mensajeExito = viewChild<ElementRef<HTMLElement>>('mensajeExito');
   private readonly filasHistorial = viewChild<ElementRef<HTMLElement>>('filasHistorial');
+  private readonly tituloHistorial = viewChild<ElementRef<HTMLElement>>('tituloHistorial');
   private readonly api = '/api/flujo/';
   private peticionSaldos?: Subscription;
   private peticionHistorial?: Subscription;
   private botonAjuste?: HTMLElement;
 
   readonly ambitoChancadora = input(false);
+  readonly tableroGestion = input(false);
+  readonly usaTablero = computed(() => this.ambitoChancadora() || this.tableroGestion());
   readonly compacto = input(false);
   readonly permiteAjustes = input(false);
   readonly permiteAdministrar = input(false);
   readonly planta = signal<number | null>(null);
   readonly plantas = signal<Opcion[]>([]);
+  private readonly plantasEditables = signal<Opcion[]>([]);
+  readonly puedeEditarPlanta = computed(() => this.permiteAjustes()
+    && (!this.tableroGestion() || this.plantasEditables().some((opcion) => opcion.id === this.planta())));
+  readonly mostrarHistorial = signal(false);
   readonly nombrePlanta = computed(() => this.plantas().find((planta) => planta.id === this.planta())?.nombre);
   readonly catalogo = signal<Opcion[]>([]);
   readonly saldos = signal<SaldoMaterial[]>([]);
@@ -126,7 +133,7 @@ export class InventarioChancadoraComponent implements OnInit {
   readonly puedeGuardar = computed(() => {
     const cantidad = this.cantidad();
     const motivo = this.motivo().trim();
-    return this.permiteAjustes() && this.planta() && this.modo() && !this.guardando() && !this.cargandoSaldos() && !this.errorSaldos()
+    return this.puedeEditarPlanta() && this.planta() && this.modo() && !this.guardando() && !this.cargandoSaldos() && !this.errorSaldos()
       && (this.modo() !== 'ajuste' || this.direccion() !== null)
       && this.materialesAjuste().some((opcion) => opcion.id === this.materialAjuste())
       && cantidad !== null && Number.isFinite(cantidad) && cantidad >= (this.modo() === 'inicial' ? 0 : 0.001)
@@ -171,12 +178,17 @@ export class InventarioChancadoraComponent implements OnInit {
     forkJoin({
       plantas: this.http.get<Respuesta<Opcion>>(this.api + 'plantas', { params: this.parametros() }),
       materiales: this.ambitoChancadora() ? of({ filas: [] }) : this.http.get<Respuesta<Opcion>>(this.api + 'materiales'),
+      editables: this.tableroGestion()
+        ? this.http.get<Respuesta<Opcion>>(this.api + 'plantas', { params: { ambito: 'gestion-stock' } })
+        : of({ filas: [] }),
     }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
-      next: ({ plantas, materiales }) => {
+      next: ({ plantas, materiales, editables }) => {
         this.plantas.set(plantas.filas.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-CL')));
+        this.plantasEditables.set(editables.filas);
         this.catalogo.set(materiales.filas.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-CL')));
         this.cargandoCatalogos.set(false);
-        const elegida = this.plantas().find((opcion) => opcion.id === this.planta()) ?? this.plantas()[0];
+        const elegida = this.plantas().find((opcion) => opcion.id === this.planta())
+          ?? this.plantas().find((opcion) => editables.filas.some((planta) => planta.id === opcion.id)) ?? this.plantas()[0];
         this.cambiarPlanta(elegida?.id ?? null);
       },
       error: (err) => {
@@ -205,6 +217,7 @@ export class InventarioChancadoraComponent implements OnInit {
   }
 
   abrirAjuste(modo: Modo, origen: EventTarget | null): void {
+    if (!this.puedeEditarPlanta()) return;
     this.botonAjuste = origen instanceof HTMLElement ? origen : undefined;
     this.modo.set(modo);
     const materiales = this.materialesAjuste();
@@ -273,9 +286,20 @@ export class InventarioChancadoraComponent implements OnInit {
     this.cargarHistorial();
   }
 
+  alternarHistorial(): void {
+    this.mostrarHistorial.update((abierto) => !abierto);
+    if (this.mostrarHistorial()) {
+      this.seleccionarMaterial('todos');
+      afterNextRender(() => this.tituloHistorial()?.nativeElement.focus(), { injector: this.inyector });
+    } else {
+      this.peticionHistorial?.unsubscribe();
+      this.cargandoHistorial.set(false);
+    }
+  }
+
   cargarHistorial(antes: number | null = null): void {
     const planta = this.planta();
-    if (!planta) return;
+    if (!planta || this.ambitoChancadora() || (this.tableroGestion() && !this.mostrarHistorial())) return;
     this.peticionHistorial?.unsubscribe();
     this.cargandoHistorial.set(true);
     this.errorHistorial.set('');
@@ -321,7 +345,10 @@ export class InventarioChancadoraComponent implements OnInit {
           fisico_m3: Number(fila.fisico_m3), reservado_m3: Number(fila.reservado_m3), disponible_m3: Number(fila.disponible_m3),
         })).sort((a, b) => a.material.localeCompare(b.material, 'es-CL')));
         this.cargandoSaldos.set(false);
-        if (this.ambitoChancadora()) return;
+        if (this.usaTablero()) {
+          if (recargarHistorial) this.cargarHistorial();
+          return;
+        }
         if (this.materialSeleccionado() !== 'todos' && !this.materialActivo()) {
           this.seleccionarMaterial(this.saldos()[0]?.material_id ?? this.materialesVista()[0]?.id ?? 'todos');
         } else if (recargarHistorial) {

@@ -74,14 +74,14 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 | Atención municipal | `/atencion` | Compras y su siguiente paso |
 | Tesorería | `/tesoreria` | Buscar y revisar pagos |
 | Chancadora | `/chancadora` | Stock físico, disponible y reservado por material |
-| MOP | `/mop` | Ventas y comprobantes de retiro |
+| MOP | `/mop` | Stock por planta, con acceso a Ventas y Resumen |
 | Administración | `/administracion` | Usuarios y roles |
 
 El personal también puede entrar por `/acceso`. Una cuenta con un perfil de personal va a su módulo. Con varios perfiles, puede elegir desde esa entrada. Administración puede acceder a los módulos del personal.
 
 1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. Puede operar en todos los módulos del personal. **Historial de cambios** permite consultar la cuenta que hizo cada modificación y cuándo la registró.
 2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Atención municipal → Clientes**, busca, crea o edita la ficha para ayudar al vecino a acceder al portal.
-3. Administración registra el stock inicial y sus movimientos por planta y material. El operador consulta las existencias en **Chancadora → Stock**. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El operador registra la carga total o parcial en **Chancadora → Entregas**.
+3. El MOP registra el stock inicial y sus movimientos en las plantas que Administración asigna a su cuenta. El operador consulta las existencias en **Chancadora → Stock**. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El operador registra la carga total o parcial en **Chancadora → Entregas**.
 4. El MOP puede consultar el estado de las ventas y el avance de las entregas. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
 
 Si una cuenta tiene **Cliente** y perfiles de personal, usa el mismo correo y contraseña en `/portal` y en sus módulos de trabajo. En **Mi portal** ve solo los registros vinculados a su ficha de cliente.
@@ -106,7 +106,7 @@ En la misma grilla, **Avance** muestra el porcentaje del volumen entregado y **E
 
 Para habilitar las nuevas fechas de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [`migracion_fecha_retiro_aridos.sql`](documentacion/migracion_fecha_retiro_aridos.sql) después del esquema de compra directa y antes de desplegar la aplicación. Los comprobantes anteriores a este cambio muestran la fecha como sin registrar.
 
-En **Disponibilidad**, consulta el stock y el historial de movimientos de cada material por planta. Las tarifas y su historial se administran en **Administración → Precios**.
+En **Stock**, consulta el volumen físico, disponible y reservado. Selecciona una planta asignada para registrar el saldo inicial, sumar producción o ajustar existencias. Usa **Ver historial** para revisar los movimientos y su responsable. Las tarifas se administran en **Administración → Precios**.
 
 En **Resumen**, consulta cuántas ventas están iniciadas, autorizadas para retiro o retiradas. El avance general y por material compara los m³ entregados con los comprados en ventas con pago confirmado.
 

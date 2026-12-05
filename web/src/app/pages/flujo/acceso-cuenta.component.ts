@@ -90,11 +90,11 @@ const longitudClave = { minima: 12, maxima: 256 };
           @if (perfiles().includes('cliente') && !actual.vinculado_cliente && !actual.perfiles.includes('cliente')) {
             <p class="ayuda-clave">Se creará una ficha para que esta cuenta pueda comprar en el portal.</p>
           }
-          @if (requierePlantas()) {
+          @if (permitePlantas()) {
             <fieldset class="seleccion-perfiles" [disabled]="ocupado()">
-              <legend>Plantas del operador</legend>
+              <legend>Plantas asignadas</legend>
               @if (plantas().length) {
-                <p>Selecciona al menos una planta para el operador.</p>
+                <p>{{ requierePlantas() ? 'Selecciona al menos una planta para el operador.' : 'Selecciona las plantas cuyo stock podrá modificar esta cuenta MOP.' }}</p>
                 <div class="opciones-perfiles">
                   @for (planta of plantas(); track planta.id) {
                     <label class="opcion-perfil" [class.seleccionada]="seleccionPlantas().includes(planta.id)">
@@ -105,7 +105,7 @@ const longitudClave = { minima: 12, maxima: 256 };
                   }
                 </div>
               } @else {
-                <p>El operador debe tener una planta asignada. Todavía no hay plantas activas.</p>
+                <p>Todavía no hay plantas activas.</p>
                 @if (nuevaPlanta(); as planta) {
                   <div class="registro-planta">
                     <div class="rejilla-formulario">
@@ -202,6 +202,7 @@ export class AccesoCuentaComponent {
     return actuales.includes('cliente') && this.perfiles().some((rol) => rol !== 'cliente' && !actuales.includes(rol));
   });
   readonly requierePlantas = computed(() => this.perfiles().includes('operador_chancadora'));
+  readonly permitePlantas = computed(() => this.requierePlantas() || this.perfiles().includes('mop'));
   readonly ocupado = computed(() => this.guardando() || this.registrandoPlanta());
   readonly puedeRegistrarPlanta = computed(() => {
     const planta = this.nuevaPlanta();
@@ -212,7 +213,7 @@ export class AccesoCuentaComponent {
     const actual = this.asignacion();
     if (!actual) return false;
     const perfiles = this.perfiles();
-    const plantas = this.requierePlantas() ? this.seleccionPlantas() : [];
+    const plantas = this.permitePlantas() ? this.seleccionPlantas() : [];
     return perfiles.length !== actual.perfiles.length || actual.perfiles.some((rol) => !perfiles.includes(rol))
       || plantas.length !== actual.plantas.length || actual.plantas.some((planta) => !plantas.includes(planta));
   });
@@ -319,7 +320,7 @@ export class AccesoCuentaComponent {
     }
     this.enviarPerfiles.emit({
       perfiles: this.perfiles(),
-      plantas: this.requierePlantas() ? this.seleccionPlantas() : [],
+      plantas: this.permitePlantas() ? this.seleccionPlantas() : [],
       confirmar_cambio_cliente: this.confirmado(),
     });
   }

@@ -183,8 +183,12 @@ func validarAsignacion(e asignacionPerfiles) error {
 			return errors.New("Cada perfil seleccionado debe ser válido y aparecer una sola vez")
 		}
 	}
-	if slices.Contains(e.Perfiles, "operador_chancadora") != (len(e.Plantas) > 0) {
-		return errors.New("Selecciona al menos una planta para Operador de chancadora y deja las plantas vacías para los demás perfiles")
+	operador := slices.Contains(e.Perfiles, "operador_chancadora")
+	if operador && len(e.Plantas) == 0 {
+		return errors.New("Selecciona al menos una planta para Operador de chancadora")
+	}
+	if len(e.Plantas) > 0 && !operador && !slices.Contains(e.Perfiles, "mop") {
+		return errors.New("Solo puedes asignar plantas a los perfiles MOP y Operador de chancadora")
 	}
 	for i, planta := range e.Plantas {
 		if planta <= 0 || (i > 0 && planta == e.Plantas[i-1]) {

@@ -134,11 +134,34 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	}
 	apertura := movimientoStock(planta, "inicial", 30)
 	llamada("POST", "/api/flujo/stock", apertura, operador, 403)
-	accion(admin, "stock", apertura)
+	llamada("POST", "/api/flujo/stock", apertura, mop, 403)
+	idCuenta := func(correo string) int64 {
+		t.Helper()
+		var id int64
+		if err := db.QueryRow("SELECT id FROM usuarios WHERE correo=?", correo).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	idMop := idCuenta("mop@example.test")
+	rutaPlantasGestion := "/api/flujo/plantas?ambito=gestion-stock"
+	llamada("GET", rutaPlantasGestion, "", operador, 403)
+	sinPlantaMop := llamada("GET", rutaPlantasGestion, "", mop, 200)
+	if !strings.Contains(sinPlantaMop.Body.String(), `"filas":[]`) {
+		t.Fatalf("El MOP sin planta asignada no debe recibir plantas editables: %s", sinPlantaMop.Body.String())
+	}
+	llamada("PUT", fmt.Sprintf("/api/flujo/usuarios/%d/perfiles", idMop),
+		fmt.Sprintf(`{"perfiles":["mop"],"plantas":[%d]}`, planta), admin, 200)
+	mop = iniciar("mop@example.test", clave)
+	plantasMop := llamada("GET", rutaPlantasGestion, "", mop, 200)
+	if !strings.Contains(plantasMop.Body.String(), fmt.Sprintf(`"id":%d`, planta)) {
+		t.Fatalf("Falta la planta asignada en el alcance de gestión del MOP: %s", plantasMop.Body.String())
+	}
+	accion(mop, "stock", apertura)
 	llamada("POST", "/api/flujo/stock", apertura, admin, 409)
 	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", 5), muni, 403)
 	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", 5), operador, 403)
-	accion(admin, "stock", movimientoStock(planta, "ajuste", 5))
+	accion(mop, "stock", movimientoStock(planta, "ajuste", 5))
 	accion(admin, "stock", movimientoStock(planta, "ajuste", -5))
 	llamada("POST", "/api/flujo/cliente", `{"nombre":"No autorizado"}`, cliente, 403)
 	clientes := llamada("GET", "/api/flujo/clientes", "", cliente, 200)
@@ -337,7 +360,7 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("Stock tras reversa: %d %d %v", fisico, reservado, err)
 	}
 	entrega(6)
-	accion(admin, "stock", movimientoStock(planta, "produccion", 2))
+	accion(mop, "stock", movimientoStock(planta, "produccion", 2))
 	accion(admin, "stock", movimientoStock(planta, "ingreso", 1))
 	rutaOperativa := rutaMovimientos + "&alcance=operativo"
 	operativos := llamada("GET", rutaOperativa, "", operador, 200)
@@ -415,14 +438,6 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("Una ficha de ventanilla sin cuenta no tiene acceso al portal: %s (%v)", respuestaVentanilla.Body.String(), err)
 	}
 
-	idCuenta := func(correo string) int64 {
-		t.Helper()
-		var id int64
-		if err := db.QueryRow("SELECT id FROM usuarios WHERE correo=?", correo).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
 	rutaCuenta := func(correo string) string {
 		return fmt.Sprintf("/api/flujo/usuarios/%d/perfiles", idCuenta(correo))
 	}
@@ -457,6 +472,7 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	llamada("POST", "/api/flujo/planta", nuevaPlanta, muni, 403)
 	segundaPlanta := accion(bootstrap, "planta", nuevaPlanta)
 	llamada("POST", "/api/flujo/stock", movimientoStock(segundaPlanta, "inicial", 6), operador, 403)
+	llamada("POST", "/api/flujo/stock", movimientoStock(segundaPlanta, "inicial", 6), mop, 403)
 	accion(admin, "stock", movimientoStock(segundaPlanta, "inicial", 6))
 	for _, recurso := range []string{"plantas", "inventario", "movimientos"} {
 		ruta := "/api/flujo/" + recurso + "?ambito=chancadora"
@@ -475,7 +491,7 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		`{"perfiles":["sin_registrar"],"plantas":[]}`,
 		`{"perfiles":["mop","mop"],"plantas":[]}`,
 		`{"perfiles":["operador_chancadora"],"plantas":[]}`,
-		fmt.Sprintf(`{"perfiles":["mop"],"plantas":[%d]}`, planta),
+		fmt.Sprintf(`{"perfiles":["tesoreria"],"plantas":[%d]}`, planta),
 	} {
 		llamada("PUT", rutaOperador, invalida, admin, 400)
 	}

@@ -1,5 +1,5 @@
 <section class="tarjeta barra-inventario" aria-label="Controles de inventario">
-  @if (ambitoChancadora() && plantas().length === 1) {
+  @if (usaTablero() && plantas().length === 1) {
     <p class="planta-tablero"><span>Planta</span> <strong>{{ nombrePlanta() }}</strong></p>
   } @else if (plantas().length) {
     <label class="campo selector-planta">
@@ -12,18 +12,23 @@
   <div class="acciones acciones-inventario">
     <button class="boton boton--secundario" type="button" (click)="actualizar()" [disabled]="cargando() || guardando()"><app-icono nombre="actualizar" /> Actualizar</button>
     @if (permiteAjustes() && planta() && !errorSaldos() && !errorCatalogos()) {
-      @if (!saldos().length || materialesSinInicio().length) {
+      @if (tableroGestion() || !saldos().length || materialesSinInicio().length) {
         <button class="boton" [class.boton--secundario]="materialesConSaldo().length > 0" type="button" aria-haspopup="dialog"
-          (click)="abrirAjuste('inicial', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos() || !materialesSinInicio().length">
+          (click)="abrirAjuste('inicial', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos() || !puedeEditarPlanta() || !materialesSinInicio().length">
           <app-icono nombre="catalogos" /> Registrar saldo inicial
         </button>
       }
-      @if (materialesConSaldo().length) {
-        <button class="boton" type="button" aria-haspopup="dialog" (click)="abrirAjuste('produccion', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()">
+      @if (tableroGestion() || materialesConSaldo().length) {
+        <button class="boton" type="button" aria-haspopup="dialog" (click)="abrirAjuste('produccion', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos() || !puedeEditarPlanta() || !materialesConSaldo().length">
           <app-icono nombre="mas" /> Registrar producción
         </button>
-        <button class="boton boton--secundario" type="button" aria-haspopup="dialog" (click)="abrirAjuste('ajuste', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()"><app-icono nombre="editar" /> Ajustar stock</button>
+        <button class="boton boton--secundario" type="button" aria-haspopup="dialog" (click)="abrirAjuste('ajuste', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos() || !puedeEditarPlanta() || !materialesConSaldo().length"><app-icono nombre="editar" /> Ajustar stock</button>
       }
+    }
+    @if (tableroGestion() && planta()) {
+      <button class="boton boton--secundario" type="button" [attr.aria-expanded]="mostrarHistorial()" (click)="alternarHistorial()">
+        <app-icono nombre="solicitudes" /> {{ mostrarHistorial() ? 'Ocultar historial' : 'Ver historial' }}
+      </button>
     }
   </div>
 </section>
@@ -31,7 +36,10 @@
 @if (aviso()) { <p class="alerta alerta--exito" #mensajeExito tabindex="-1" role="status">{{ aviso() }}</p> }
 @if (errorCatalogos()) { <p class="alerta alerta--error" role="alert">{{ errorCatalogos() }}</p> }
 
-@if (planta() && ambitoChancadora()) {
+@if (planta() && usaTablero()) {
+  @if (tableroGestion() && !cargandoCatalogos() && !errorCatalogos() && !puedeEditarPlanta()) {
+    <p class="alerta alerta--info" role="status">Para registrar movimientos aquí, pide a Administración que asigne esta planta a tu cuenta.</p>
+  }
   <section class="tablero-stock" aria-label="Stock por material" [attr.aria-busy]="cargandoSaldos()">
     @if (errorSaldos()) {
       <p class="alerta alerta--error" role="alert">{{ errorSaldos() }}</p>
@@ -41,7 +49,8 @@
       <app-grafico-stock [materiales]="saldosEnPatio()" [soloStockActual]="true" />
     } @else {
       <div class="tarjeta">
-        <app-estado-vacio titulo="Esta planta no tiene áridos en stock" detalle="" icono="catalogos" />
+        <app-estado-vacio titulo="Esta planta no tiene áridos en stock"
+          [detalle]="tableroGestion() && puedeEditarPlanta() && !saldos().length ? 'Usa Registrar saldo inicial para ingresar el primer conteo de un material.' : ''" icono="catalogos" />
       </div>
     }
   </section>
@@ -91,7 +100,9 @@
       }
     </div>
   </section>
+}
 
+@if (planta() && !ambitoChancadora()) {
   <dialog class="modal formulario-inventario" #dialogoAjuste aria-labelledby="titulo-ajuste"
     [attr.closedby]="guardando() ? 'none' : 'closerequest'" (keydown.escape)="manejarEscape($event)" (cancel)="manejarEscape($event)">
     @if (operacion(); as ajuste) {
@@ -154,12 +165,24 @@
     }
   </dialog>
 
+}
+
+@if (planta() && !ambitoChancadora() && (!tableroGestion() || mostrarHistorial())) {
   <section class="tarjeta historial-stock" aria-labelledby="titulo-historial-stock" [attr.aria-busy]="cargandoHistorial()">
     <header class="tarjeta__cabecera cabecera-historial">
       <div>
-        <h2 id="titulo-historial-stock">Historial de stock@if (materialActivo(); as material) { · {{ material.nombre }} }</h2>
+        <h2 id="titulo-historial-stock" #tituloHistorial tabindex="-1">Historial de stock@if (materialActivo(); as material) { · {{ material.nombre }} }</h2>
         @if (!compacto()) { <p>Consulta el saldo inicial, la producción, las entradas y los ajustes registrados.</p> }
       </div>
+      @if (tableroGestion()) {
+        <label class="campo selector-historial">
+          <span class="campo__etiqueta">Material</span>
+          <select [ngModel]="materialSeleccionado()" (ngModelChange)="seleccionarMaterial($event)">
+            <option [ngValue]="'todos'">Todos los materiales</option>
+            @for (material of materialesVista(); track material.id) { <option [ngValue]="material.id">{{ material.nombre }}</option> }
+          </select>
+        </label>
+      }
       @if (historial().length) { <a class="boton boton--secundario" [href]="enlaceCsv()">Exportar CSV</a> }
     </header>
     @if (errorHistorial()) {
@@ -213,9 +236,10 @@
       <app-estado-vacio titulo="Aún no hay movimientos de inventario" detalle="Aquí aparecerán los saldos iniciales, la producción, las entradas y los ajustes." />
     }
   </section>
-} @else if (cargandoCatalogos()) {
+}
+@if (!planta() && cargandoCatalogos()) {
   <div class="tarjeta cargando" role="status">Cargando plantas…</div>
-} @else if (!errorCatalogos()) {
+} @else if (!planta() && !errorCatalogos()) {
   <section class="tarjeta sin-plantas">
     <app-estado-vacio titulo="No hay plantas disponibles"
       [detalle]="permiteAdministrar() ? 'Registra una planta para empezar a llevar el stock.' : 'Solicita a Administración que habilite una planta o la asigne a tu cuenta.'" icono="catalogos" />

@@ -32,7 +32,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',
-    descripcion: 'Administra cuentas, perfiles, plantas y cuentas recaudadoras.',
+    descripcion: 'Administra usuarios, perfiles, plantas, precios y correos de copia.',
   },
 ];
 

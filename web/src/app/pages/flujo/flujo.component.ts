@@ -37,6 +37,7 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
+const seccionesOcultasAdministracion = new Set(['inventario', 'cuentas']);
 const seccionesConVistaPropia = new Set(['comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
@@ -594,6 +595,7 @@ export class FlujoComponent {
       });
     }
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0))
+      .filter((s) => rol !== 'administrador' || !seccionesOcultasAdministracion.has(s.clave))
       .filter((s) => !this.enChancadora || s.clave === 'inventario' || s.clave === 'comprobantes-retiro')
       .filter((s) => !this.enAtencion || !seccionesAnterioresAtencion.has(s.clave))
       .filter((s) => !this.enTesoreria || seccionesTesoreria.has(s.clave))
@@ -705,15 +707,17 @@ export class FlujoComponent {
       const accesoAnteriorTesoreria = this.enTesoreria && pedida !== null && seccionesAnterioresTesoreria.has(pedida);
       const accesoAnteriorMop = this.enMop && pedida !== null && seccionesAnterioresMop.has(pedida);
       const accesoAnteriorChancadora = this.enChancadora && (pedida === 'retiros' || pedida === 'viajes');
+      const accesoOcultoAdministracion = this.modulo?.rol === 'administrador' && pedida !== null && seccionesOcultasAdministracion.has(pedida);
       const claveActualizada = this.enPortal && pedida && seccionesAnterioresCompras.has(pedida)
         ? 'mis-compras' : pedida === 'movimientos' ? 'inventario' : pedida;
       const clave = accesoAnteriorAtencion ? 'seguimiento' : accesoAnteriorTesoreria ? 'pagos'
-        : accesoAnteriorMop ? 'comprobantes-retiro' : accesoAnteriorChancadora ? 'inventario' : claveActualizada;
+        : accesoAnteriorMop ? 'comprobantes-retiro' : accesoAnteriorChancadora ? 'inventario'
+        : accesoOcultoAdministracion ? this.modulo?.seccionInicial : claveActualizada;
       const destino = permitidas.find((s) => s.clave === clave) ?? permitidas[0];
       if (destino && destino.clave !== this.seccion() && !this.guardando()) {
         untracked(() => this.seleccionarSeccion(destino.clave));
       }
-      if ((this.enPortal || accesoAnteriorAtencion || this.enTesoreria || this.enMop || this.enChancadora) && pedida && clave !== pedida) {
+      if ((this.enPortal || accesoAnteriorAtencion || this.enTesoreria || this.enMop || this.enChancadora || accesoOcultoAdministracion) && pedida && clave !== pedida) {
         void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: clave }, queryParamsHandling: 'merge', replaceUrl: true });
       }
     });

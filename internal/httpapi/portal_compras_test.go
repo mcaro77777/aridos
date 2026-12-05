@@ -26,7 +26,7 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := t.Context()
-	s := &Servidor{db: db, origenPermitido: "https://aridos.example.test"}
+	s := &Servidor{db: db, compraDirecta: true, origenPermitido: "https://aridos.example.test"}
 	folio, err := folioFlujo("PORTAL")
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestMisComprasYRetiroFlowMySQL(t *testing.T) {
 		t.Fatalf("Una ficha real no debe aparecer en modo simulado: %v", err)
 	}
 	actor := perfil{ID: mop, Roles: []string{"mop"}}
-	compartido := &Servidor{db: db, pagoSimulado: true}
+	compartido := &Servidor{db: db, compraDirecta: true, pagoSimulado: true}
 	if err := compartido.emitirComprobanteRetiroQR(ctx, actor, token, entradaRetiroQR{
 		Planta: planta, RUT: "11111111-1", IdentidadVerificada: true, FechaRetiro: time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly),
 	}); err != nil {

@@ -17,6 +17,7 @@
     </form>
   </section>
 
+  @if (compraDirectaHabilitada()) {
   <details class="tarjeta ayuda-compra">
     <summary>Ayudar a comprar</summary>
     <div class="ayuda-compra__contenido">
@@ -35,6 +36,7 @@
       <span class="aviso-enlace" role="status">{{ avisoEnlace() }}</span>
     </div>
   </details>
+  }
 </div>
 
 <section class="tarjeta resultados-atencion" aria-labelledby="atencion-compras-titulo" [attr.aria-busy]="buscando()">

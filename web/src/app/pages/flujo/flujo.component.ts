@@ -28,6 +28,7 @@ import { PreciosAridosComponent } from './precios-aridos.component';
 import { ResumenVentasMopComponent } from './resumen-ventas-mop.component';
 import { FiltroPagoTesoreria, TesoreriaPagosComponent } from './tesoreria-pagos.component';
 import { VentaPresencialComponent } from './venta-presencial.component';
+import { TramitesMunicipalesComponent } from './tramites-municipales.component';
 
 type Valor = string | number | boolean | null;
 type Fila = Record<string, Valor>;
@@ -38,20 +39,21 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
 const seccionesOcultasAdministracion = new Set(['inventario', 'cuentas']);
-const seccionesConVistaPropia = new Set(['comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas']);
+const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 const revisionPagoBancario = new Set(['confirmar-pago', 'rechazar-pago']);
 
 const encabezadosTesoreria: Record<string, { titulo: string; ayuda: string }> = {
-  pagos: { titulo: 'Pagos', ayuda: 'Busca un pago y revisa su estado, el monto y el comprobante.' },
+  tramites: { titulo: 'Pagos municipales', ayuda: 'Busca el giro y registra el comprobante entregado por Caja.' },
+  pagos: { titulo: 'Pagos anteriores', ayuda: 'Consulta el estado, el monto y el comprobante de las compras directas.' },
   abonos: { titulo: 'Conciliación', ayuda: 'Compara los pagos de Flow con los depósitos de la cuenta recaudadora.' },
   rendiciones: { titulo: 'Rendiciones', ayuda: 'Agrupa los abonos conciliados de un período y emite la rendición para el MOP.' },
   inventario: { titulo: 'Disponibilidad', ayuda: 'Consulta cuánto material hay disponible en cada planta.' },
 };
 
 const encabezadosMop: Record<string, { titulo: string; ayuda: string }> = {
-  'comprobantes-retiro': { titulo: 'Ventas', ayuda: 'Busca la compra del cliente para autorizar el retiro o consultar su entrega.' },
+  'comprobantes-retiro': { titulo: 'Ventas directas', ayuda: 'Consulta las compras registradas y sus retiros.' },
   'venta-presencial': { titulo: 'Venta presencial', ayuda: 'Ingresa los datos del cliente, el material y el medio de pago.' },
   panel: { titulo: 'Resumen', ayuda: 'Revisa las compras, la recaudación y las entregas por período.' },
   inventario: { titulo: 'Stock', ayuda: 'Consulta y actualiza las existencias de áridos por planta.' },
@@ -93,7 +95,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   imports: [FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
     CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent,
     FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent,
-    ResumenVentasMopComponent],
+    ResumenVentasMopComponent, TramitesMunicipalesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (actual(); as pantalla) {
@@ -105,8 +107,10 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         </div>
         @if (vistaVentas()) {
           <div class="acciones acciones-pagina">
-            @if (listaVentas()) {
+            @if (listaVentas() && compraDirectaHabilitada()) {
               <button type="button" class="boton" (click)="abrirVentaPresencial()"><app-icono nombre="mas" /> Venta presencial</button>
+            } @else if (listaVentas()) {
+              <button type="button" class="boton boton--secundario" (click)="abrir('tramites')"><app-icono nombre="volver" /> Volver a trámites</button>
             } @else {
               <button type="button" class="boton boton--secundario" (click)="volverVentas()" [disabled]="guardando()">
                 <app-icono nombre="volver" /> Volver a ventas
@@ -287,8 +291,11 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         </form>
       }
-      @if (pantalla.clave === 'seguimiento') {
-        <app-atencion-compras />
+      @if (pantalla.clave === 'tramites') {
+        <app-tramites-municipales [oficina]="enMop ? 'mop' : enAtencion ? 'atencion' : 'tesoreria'"
+          (procesando)="guardando.set($event)" />
+      } @else if (pantalla.clave === 'seguimiento') {
+        <app-atencion-compras [compraDirectaHabilitada]="compraDirectaHabilitada()" />
       } @else if (usaPagosTesoreria()) {
         <app-tesoreria-pagos [filas]="datos().filas" [cargando]="cargando()" [guardando]="guardando()" [error]="errorCarga() ? error() : ''" [csv]="enlaceCsv()"
           (filtrar)="filtrarPagosTesoreria($event)" (abrirDetalle)="verDetalle($event.fila, $event.origen)" (actualizar)="cargar()" />
@@ -324,7 +331,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         }
         <app-compra-directa [config]="configuracionPago()" (procesando)="guardando.set($event)" />
       } @else if (pantalla.clave === 'mis-compras') {
-        <app-mis-compras [folio]="folioDevuelto()" />
+        <app-mis-compras [folio]="folioDevuelto()" [compraDirectaHabilitada]="compraDirectaHabilitada()" />
       } @else {
       <div class="tarjeta herramientas-flujo">
         <div class="herramientas-flujo__fila">
@@ -568,6 +575,7 @@ export class FlujoComponent {
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
   readonly seccion = signal('');
   readonly configuracionPago = signal<ConfiguracionPago | null>(null);
+  readonly compraDirectaHabilitada = computed(() => this.configuracionPago()?.compraDirectaHabilitada === true);
   readonly modoPruebas = computed(() => this.configuracionPago()?.modoPruebas === true);
   readonly errorConfiguracionPago = signal(false);
   readonly folioDevuelto = computed(() => this.parametros().get('folio') ?? '');
@@ -582,16 +590,21 @@ export class FlujoComponent {
   readonly detalleDeVenta = computed(() => this.enMop && (!!this.retiroEnVentas() || (this.seccion() === 'venta-presencial' && !!this.folioDevuelto())));
   private readonly disponiblesEnRuta = computed(() => {
     if (this.enPortal) {
-      return secciones.filter((s) => seccionesPortal.has(s.clave) && this.puede(s.roles));
+      return secciones.filter((s) => seccionesPortal.has(s.clave) && this.puede(s.roles)
+        && (s.clave !== 'comprar' || this.compraDirectaHabilitada()));
     }
     const visibles = secciones.filter((s) => s.clave !== 'movimientos' && !seccionesPortal.has(s.clave));
     if (!this.modulo) return visibles.filter((s) => this.puede(s.roles));
     const { rol, seccionInicial } = this.modulo;
     if (this.enMop) {
-      return [...seccionesMop, 'venta-presencial', 'viajes', 'abonos'].flatMap((clave) => {
+      return [...seccionesMop, 'comprobantes-retiro', 'venta-presencial', 'viajes', 'abonos'].flatMap((clave) => {
         if (seccionesAnterioresMop.has(clave)) return [];
         const seccion = visibles.find((s) => s.clave === clave && s.roles.includes(rol));
-        return seccion ? [{ ...seccion, ...encabezadosMop[clave] }] : [];
+        if (!seccion) return [];
+        const encabezado = clave === 'comprobantes-retiro' && !this.compraDirectaHabilitada()
+          ? { titulo: 'Ventas anteriores', ayuda: 'Consulta el pago y la entrega de una venta registrada anteriormente.' }
+          : encabezadosMop[clave];
+        return [{ ...seccion, ...encabezado }];
       });
     }
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0))
@@ -600,6 +613,10 @@ export class FlujoComponent {
       .filter((s) => !this.enAtencion || !seccionesAnterioresAtencion.has(s.clave))
       .filter((s) => !this.enTesoreria || seccionesTesoreria.has(s.clave))
       .map((s) => this.enTesoreria ? { ...s, ...encabezadosTesoreria[s.clave] }
+        : this.enAtencion && s.clave === 'tramites'
+        ? { ...s, titulo: 'Giros municipales', ayuda: 'Busca la autorización del MOP y registra el número del giro municipal.' }
+        : this.enAtencion && s.clave === 'seguimiento'
+        ? { ...s, titulo: 'Compras anteriores', ayuda: 'Consulta el estado de compras directas ya registradas.' }
         : this.enAtencion && s.clave === 'inventario'
         ? { ...s, titulo: 'Disponibilidad', ayuda: 'Consulta cuánto material hay disponible en cada planta.' }
         : this.enChancadora && s.clave === 'inventario'
@@ -610,7 +627,7 @@ export class FlujoComponent {
   });
   readonly actual = computed(() => this.disponiblesEnRuta().find((s) => s.clave === this.seccion()));
   readonly iconosSeccion: Record<string, string> = {
-    'comprobantes-retiro': this.enChancadora ? 'camion' : 'solicitudes', inventario: 'catalogos', 'resumen-ventas': 'grafico',
+    'comprobantes-retiro': this.enChancadora ? 'camion' : 'solicitudes', tramites: 'solicitudes', inventario: 'catalogos', 'resumen-ventas': 'grafico',
   };
   readonly disponibles = computed(() => {
     const todas = this.disponiblesEnRuta();
@@ -619,7 +636,7 @@ export class FlujoComponent {
   });
   readonly seccionNavegacion = computed(() => {
     const seccion = this.seccion();
-    if (this.vistaVentas()) return 'comprobantes-retiro';
+    if (this.vistaVentas()) return 'tramites';
     if (this.enMop && seccion === 'abonos') return 'rendiciones';
     if (this.enMop && seccion === 'viajes') return 'panel';
     return seccion;
@@ -687,7 +704,7 @@ export class FlujoComponent {
   identidadVerificada = false;
 
   constructor() {
-    if (this.enPortal || this.puede(['mop','tesoreria','operador_chancadora'])) {
+    if (this.enPortal || this.puede(['mop','tesoreria','atencion_municipal','operador_chancadora'])) {
       this.consultarConfiguracionPago();
     }
     this.filtrarClientes.pipe(debounceTime(250), takeUntilDestroyed()).subscribe(() => {
@@ -710,7 +727,12 @@ export class FlujoComponent {
       const accesoOcultoAdministracion = this.modulo?.rol === 'administrador' && pedida !== null && seccionesOcultasAdministracion.has(pedida);
       const claveActualizada = this.enPortal && pedida && seccionesAnterioresCompras.has(pedida)
         ? 'mis-compras' : pedida === 'movimientos' ? 'inventario' : pedida;
-      const clave = accesoAnteriorAtencion ? 'seguimiento' : accesoAnteriorTesoreria ? 'pagos'
+      const configuracionCargada = !!this.configuracionPago() || this.errorConfiguracionPago();
+      const compraCerrada = !this.compraDirectaHabilitada() && (this.enPortal && pedida === 'comprar'
+        || this.enMop && pedida === 'venta-presencial' && !this.folioDevuelto());
+      if (compraCerrada && !configuracionCargada) return;
+      const clave = compraCerrada ? (this.enPortal ? 'mis-compras' : 'tramites')
+        : accesoAnteriorAtencion || accesoAnteriorTesoreria ? 'tramites'
         : accesoAnteriorMop ? 'comprobantes-retiro' : accesoAnteriorChancadora ? 'inventario'
         : accesoOcultoAdministracion ? this.modulo?.seccionInicial : claveActualizada;
       const destino = permitidas.find((s) => s.clave === clave) ?? permitidas[0];

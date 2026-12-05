@@ -103,13 +103,14 @@ const estadoVentaPresencialSQL = `CASE WHEN o.estado IN ('anulada','vencida') TH
     ELSE COALESCE(pa.estado,'pendiente') END`
 
 func origenConsultaVentasMOP(directas bool) (desde, estado, simulado, donde string) {
+	const soloVentasAnteriores = " AND NOT EXISTS(SELECT 1 FROM cuentas_recaudadoras caja WHERE caja.id=o.cuenta_recaudadora_id AND caja.codigo='" + cuentaCajaTramites + "')"
 	if !directas {
-		return desdeRetiroQR, estadoRetiroQR, "q.simulado", " WHERE (?=0 OR q.simulado=1)"
+		return desdeRetiroQR, estadoRetiroQR, "q.simulado", " WHERE (?=0 OR q.simulado=1)" + soloVentasAnteriores
 	}
 	desde = desdeVentasMOP + enlaceCompraDirectaVentasMOP
 	estado = "CASE WHEN q.token IS NOT NULL THEN " + estadoRetiroQR + " ELSE " + estadoVentaPresencialSQL + " END"
 	simulado = "COALESCE(q.simulado,pa.canal='simulado',0)"
-	donde = " WHERE (q.token IS NOT NULL OR d.orden_id IS NOT NULL) AND (?=0 OR " + simulado + "=1)"
+	donde = " WHERE (q.token IS NOT NULL OR d.orden_id IS NOT NULL) AND (?=0 OR " + simulado + "=1)" + soloVentasAnteriores
 	return
 }
 

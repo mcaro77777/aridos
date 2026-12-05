@@ -115,9 +115,10 @@ func (s *Servidor) estadoRegistroPublico(w http.ResponseWriter, _ *http.Request)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	escribirJSON(w, http.StatusOK, struct {
-		Habilitado bool   `json:"habilitado"`
-		Modo       string `json:"modo,omitempty"`
-	}{Habilitado: habilitado, Modo: modo})
+		CompraDirectaHabilitada bool   `json:"compraDirectaHabilitada"`
+		Habilitado              bool   `json:"habilitado"`
+		Modo                    string `json:"modo,omitempty"`
+	}{CompraDirectaHabilitada: s.compraDirecta, Habilitado: habilitado, Modo: modo})
 }
 
 func (s *Servidor) solicitarRegistroPublico(w http.ResponseWriter, r *http.Request) {

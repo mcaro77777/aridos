@@ -22,17 +22,23 @@ type resultadoPagoSimulado struct {
 }
 
 type estadoPagoPortal struct {
-	PagoSimulado   bool   `json:"pagoSimulado"`
-	PagoHabilitado bool   `json:"pagoHabilitado"`
-	ModoPruebas    bool   `json:"modoPruebas"`
-	Motivo         string `json:"motivo,omitempty"`
+	CompraDirectaHabilitada bool   `json:"compraDirectaHabilitada"`
+	PagoSimulado            bool   `json:"pagoSimulado"`
+	PagoHabilitado          bool   `json:"pagoHabilitado"`
+	ModoPruebas             bool   `json:"modoPruebas"`
+	Motivo                  string `json:"motivo,omitempty"`
 }
 
+const mensajeCompraPresencial = "Inicia tu trámite en el MOP y paga el giro en Tesorería municipal."
+
 func (s *Servidor) usaPagoSimulado() bool {
-	return s.modoPruebas || s.pagoSimulado
+	return s.compraDirecta && (s.modoPruebas || s.pagoSimulado)
 }
 
 func (s *Servidor) autorizarPagoSimulado(ctx context.Context, db consultaCompraDirecta, p perfil) error {
+	if !s.compraDirecta {
+		return conflicto(mensajeCompraPresencial)
+	}
 	if s.modoPruebas {
 		return nil
 	}
@@ -51,6 +57,9 @@ func (s *Servidor) autorizarPagoSimulado(ctx context.Context, db consultaCompraD
 }
 
 func (s *Servidor) habilitacionCompraDirecta(ctx context.Context, p perfil) error {
+	if !s.compraDirecta {
+		return conflicto(mensajeCompraPresencial)
+	}
 	if s.modoPruebas {
 		return nil
 	}
@@ -67,7 +76,12 @@ func (s *Servidor) habilitacionCompraDirecta(ctx context.Context, p perfil) erro
 }
 
 func (s *Servidor) configuracionPago(w http.ResponseWriter, r *http.Request) {
-	estado := estadoPagoPortal{PagoSimulado: s.usaPagoSimulado(), ModoPruebas: s.modoPruebas}
+	estado := estadoPagoPortal{CompraDirectaHabilitada: s.compraDirecta, PagoSimulado: s.usaPagoSimulado(), ModoPruebas: s.modoPruebas}
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.compraDirecta {
+		escribirJSON(w, http.StatusOK, estado)
+		return
+	}
 	err := s.habilitacionCompraDirecta(r.Context(), perfilActual(r))
 	estado.PagoHabilitado = err == nil
 	if s.pagoSimulado && !s.modoPruebas && err != nil {
@@ -82,12 +96,11 @@ func (s *Servidor) configuracionPago(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	escribirJSON(w, http.StatusOK, estado)
 }
 
 func (s *Servidor) simularPago(w http.ResponseWriter, r *http.Request) {
-	if !s.modoPruebas {
+	if !s.compraDirecta || !s.modoPruebas {
 		escribirError(w, http.StatusNotFound, "accion_inexistente", "Acción no disponible", nil)
 		return
 	}
@@ -125,6 +138,9 @@ func (s *Servidor) confirmarPagoSimulado(ctx context.Context, tx *sql.Tx, p perf
 	o, err := leerOrden(ctx, tx, e.ID)
 	if err != nil {
 		return resultado, err
+	}
+	if o.cuentaMunicipal {
+		return resultado, conflicto("El pago de este trámite se registra en Tesorería municipal")
 	}
 	if err := s.autorizarPagoSimulado(ctx, tx, p); err != nil {
 		return resultado, err

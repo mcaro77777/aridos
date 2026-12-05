@@ -35,6 +35,7 @@ type Opciones struct {
 	ClaveAdministrador   string
 	CookieSegura         bool
 	ModoPruebas          bool
+	CompraDirecta        bool
 	PagoSimulado         bool
 	OrigenPermitido      string
 	DirectorioCliente    string
@@ -49,6 +50,7 @@ type Servidor struct {
 	claveAdministrador   string
 	cookieSegura         bool
 	modoPruebas          bool
+	compraDirecta        bool
 	pagoSimulado         bool
 	origenPermitido      string
 	directorioCliente    string
@@ -70,6 +72,7 @@ func Nuevo(op Opciones) (*Servidor, error) {
 		claveAdministrador:   op.ClaveAdministrador,
 		cookieSegura:         op.CookieSegura,
 		modoPruebas:          op.ModoPruebas,
+		compraDirecta:        op.CompraDirecta,
 		pagoSimulado:         op.PagoSimulado,
 		origenPermitido:      strings.TrimRight(op.OrigenPermitido, "/"),
 		directorioCliente:    op.DirectorioCliente,
@@ -107,6 +110,7 @@ func (s *Servidor) rutas() http.Handler {
 	mux.Handle("GET /api/flujo/comprobantes/{id}", s.autenticar(http.HandlerFunc(s.comprobantesPago)))
 	mux.Handle("GET /api/flujo/archivo/{id}", s.autenticar(http.HandlerFunc(s.descargarComprobante)))
 	s.registrarRutasPortal(mux)
+	s.registrarRutasTramitesMunicipales(mux)
 	s.registrarRutasVentaPresencial(mux)
 	s.registrarRutasRetiroQR(mux)
 	s.registrarRutasPrecios(mux)

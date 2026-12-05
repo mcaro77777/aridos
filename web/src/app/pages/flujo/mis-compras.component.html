@@ -1,3 +1,6 @@
+<app-mis-tramites />
+
+@if (compras().length) { <h2 class="titulo-historial">Compras anteriores</h2> }
 @if (error()) {
   <div class="alerta alerta--error" role="alert">
     {{ error() }} <button type="button" class="boton boton--secundario" (click)="cargar()">Reintentar</button>
@@ -55,7 +58,7 @@
   @if (siguiente()) {
     <button class="boton boton--secundario cargar-anteriores" type="button" (click)="cargarAnteriores()" [disabled]="cargando()">Ver compras anteriores</button>
   }
-} @else if (!error()) {
+} @else if (!error() && compraDirectaHabilitada()) {
   <section class="tarjeta sin-compras">
     <app-estado-vacio titulo="Todavía no tienes compras" detalle="Aquí verás tus pagos y lo que te queda por retirar." icono="solicitudes" />
     <a class="boton" routerLink="/portal/cuenta" [queryParams]="{ seccion: 'comprar' }">Comprar áridos</a>

@@ -268,6 +268,13 @@ func (s *Servidor) leerReciboCorreoCompra(ctx context.Context, ordenID int64, si
 	}
 	vigente = estado != "revocado" && estado != "pago_no_vigente"
 	if vigente {
+		recibo.caja, err = leerPagoCajaTramite(ctx, tx, token)
+		if err != nil {
+			return recibo, "", "", false, err
+		}
+		if recibo.caja != nil {
+			propietario, recibo.presencial = recibo.caja.correo, true
+		}
 		recibo.materiales, err = materialesDeRetiroQR(ctx, tx, cotizacion, sql.NullInt64{})
 		if err != nil {
 			return recibo, "", "", false, err
@@ -406,16 +413,26 @@ func escribirBase64Correo(w io.Writer, datos []byte) error {
 
 func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, string) {
 	var texto, pagina strings.Builder
-	const titulo = "Comprobante de pago"
-	const siguiente = "Ve al MOP con tu cédula. Muestra el QR de este correo o del comprobante adjunto en PDF. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."
+	titulo := r.titulo()
+	siguiente := "Ve al MOP con tu cédula. Muestra el QR de este correo o del comprobante adjunto en PDF. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."
 	textoEnlace := "Abrir ficha de la compra"
 	if r.presencial {
 		textoEnlace = "Abrir ficha de la compra para el personal del MOP"
 	}
 	fecha := fechaPagoRapaNui(r.pagadoEn)
+	if r.caja != nil {
+		fecha = "Pago en Caja el " + r.caja.fecha
+		textoEnlace = "Abrir ficha del trámite"
+	}
 	fmt.Fprintf(&texto, "%s\r\n%s\r\nFolio %s · %s\r\n\r\n", titulo, r.estadoPago(), r.folio, fecha)
 	fmt.Fprintf(&pagina, `<html lang="es"><body style="font-family:Arial,sans-serif;color:#17171a"><h2>%s</h2><p><strong>%s</strong><br>Folio %s · %s</p>`,
 		titulo, r.estadoPago(), html.EscapeString(r.folio), fecha)
+	if r.caja != nil {
+		linea := "Giro municipal " + r.caja.giro + " · Comprobante de Caja " + r.caja.comprobante
+		fmt.Fprintln(&texto, linea)
+		fmt.Fprintf(&pagina, "<p>%s</p>", html.EscapeString(linea))
+		siguiente = "Presenta tu cédula y el comprobante de Caja en el MOP para obtener el comprobante de retiro. Si ya lo recibiste, llévalo a la planta indicada."
+	}
 	if len(r.materiales) != 0 {
 		pagina.WriteString(`<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;text-align:left"><thead style="background:#eeecff"><tr><th scope="col">Material</th><th scope="col">Cantidad</th><th scope="col">Precio por m³</th><th scope="col">Subtotal</th></tr></thead><tbody>`)
 	}

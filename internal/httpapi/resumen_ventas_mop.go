@@ -47,6 +47,7 @@ func condicionEtapaResumenMOP(etapa, estado, retiro string) string {
 }
 
 type resumenVentasMOP struct {
+	EtapasMunicipales    map[string]int64           `json:"etapasMunicipales,omitempty"`
 	Iniciadas            int64                      `json:"iniciadas"`
 	PendientesValidacion int64                      `json:"pendientesValidacion"`
 	PendientesPago       int64                      `json:"pendientesPago"`
@@ -77,20 +78,36 @@ func (s *Servidor) resumenVentasMOP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	datos, err := s.consultarResumenVentasMOP(ctx, tx, true)
-	if tablaMySQLNoExiste(err) {
-		datos, err = s.consultarResumenVentasMOP(ctx, tx, false)
-	}
-	if tablaMySQLNoExiste(err) {
-		datos, err = resumenVentasMOP{Materiales: []materialResumenVentasMOP{}}, nil
+	var datos resumenVentasMOP
+	municipal := r.URL.Query().Get("circuito") == "municipal"
+	if municipal {
+		datos, err = consultarResumenMunicipal(ctx, tx, perfilActual(r))
+	} else {
+		datos, err = s.consultarResumenVentasMOP(ctx, tx, true)
+		if tablaMySQLNoExiste(err) {
+			datos, err = s.consultarResumenVentasMOP(ctx, tx, false)
+		}
+		if tablaMySQLNoExiste(err) {
+			datos, err = resumenVentasMOP{Materiales: []materialResumenVentasMOP{}}, nil
+		}
 	}
 	if err != nil {
-		s.errorFlujo(w, err)
+		if municipal {
+			s.errorTramite(w, err)
+		} else {
+			s.errorFlujo(w, err)
+		}
 		return
 	}
-	err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(i.fisico_m3),0),COALESCE(SUM(i.reservado_m3),0),
+	stockSQL := `SELECT COALESCE(SUM(i.fisico_m3),0),COALESCE(SUM(i.reservado_m3),0),
 		COALESCE(SUM(i.fisico_m3-i.reservado_m3),0) FROM inventario_aridos i
-		JOIN plantas p ON p.id=i.planta_id WHERE p.activa=1`).
+		JOIN plantas p ON p.id=i.planta_id WHERE p.activa=1`
+	var stockArgs []any
+	if municipal && !perfilActual(r).permite() {
+		stockSQL += ` AND EXISTS(SELECT 1 FROM usuarios_plantas up WHERE up.planta_id=p.id AND up.usuario_id=?)`
+		stockArgs = append(stockArgs, perfilActual(r).ID)
+	}
+	err = tx.QueryRowContext(ctx, stockSQL, stockArgs...).
 		Scan(&datos.Stock.FisicoM3, &datos.Stock.ReservadoM3, &datos.Stock.DisponibleM3)
 	if err != nil && !tablaMySQLNoExiste(err) {
 		s.errorFlujo(w, err)
@@ -161,6 +178,61 @@ func (s *Servidor) consultarResumenVentasMOP(ctx context.Context, tx *sql.Tx, di
 	datos.Iniciadas = datos.PendientesPago + datos.PendientesValidacion
 	datos.AvanceGeneral = volumenResumenVentasMOP(totalComprado, totalEntregado)
 	return datos, nil
+}
+
+func consultarResumenMunicipal(ctx context.Context, tx *sql.Tx, p perfil) (resumenVentasMOP, error) {
+	datos := resumenVentasMOP{Materiales: []materialResumenVentasMOP{}, EtapasMunicipales: map[string]int64{}}
+	alcance, args, err := alcanceTramitesMunicipales(p, "")
+	if err != nil {
+		return datos, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+estadoTramiteMunicipalSQL+` AS etapa, COUNT(*), COALESCE(SUM(pg.monto_clp),0)`+
+		desdeTramiteMunicipalSQL+` WHERE `+alcance+` GROUP BY etapa`, args...)
+	if err != nil {
+		return datos, err
+	}
+	for rows.Next() {
+		var etapa string
+		var cantidad, monto int64
+		if err := rows.Scan(&etapa, &cantidad, &monto); err != nil {
+			rows.Close()
+			return datos, err
+		}
+		datos.EtapasMunicipales[etapa] = cantidad
+		datos.Cobros.RealClp += monto
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return datos, err
+	}
+
+	rows, err = tx.QueryContext(ctx, `SELECT m.id,m.nombre,CAST(SUM(cm.cantidad_m3)*1000 AS UNSIGNED),
+		CAST(COALESCE(SUM(a.entregado_m3),0)*1000 AS UNSIGNED)
+		`+desdeTramiteMunicipalSQL+`
+		JOIN cotizaciones_aridos_materiales cm ON cm.cotizacion_id=c.id
+		JOIN materiales m ON m.id=cm.material_id
+		LEFT JOIN reservas_aridos a ON a.retiro_id=re.id AND a.planta_id=t.planta_id AND a.material_id=cm.material_id
+		WHERE t.pago_id IS NOT NULL AND t.anulado_en IS NULL AND `+alcance+`
+		GROUP BY m.id,m.nombre ORDER BY m.nombre,m.id`, args...)
+	if err != nil {
+		return datos, err
+	}
+	defer rows.Close()
+	var totalComprado, totalEntregado int64
+	for rows.Next() {
+		var m materialResumenVentasMOP
+		var comprado, entregado int64
+		if err := rows.Scan(&m.MaterialID, &m.Material, &comprado, &entregado); err != nil {
+			return datos, err
+		}
+		m.avanceResumenVentasMOP = volumenResumenVentasMOP(comprado, entregado)
+		m.PendienteM3 = float64(comprado-entregado) / 1000
+		datos.Materiales = append(datos.Materiales, m)
+		totalComprado += comprado
+		totalEntregado += entregado
+	}
+	datos.AvanceGeneral = volumenResumenVentasMOP(totalComprado, totalEntregado)
+	return datos, rows.Err()
 }
 
 func volumenResumenVentasMOP(comprado, entregado int64) avanceResumenVentasMOP {

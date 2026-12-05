@@ -14,7 +14,7 @@ const enlaceComprobanteDigitalSQL = ` FROM control_retiros_aridos q
 	LEFT JOIN retiros_aridos r ON r.id=q.retiro_id
 	WHERE q.orden_id=pa.orden_id AND (?=0 OR q.simulado=1)
 	AND pa.estado='confirmado' AND pa.monto_clp=o.monto_clp
-	AND ((pa.canal IN ('flow','banco') AND q.simulado=0) OR (pa.canal='simulado' AND q.simulado=1))
+	AND ((pa.canal IN ('flow','banco','caja_municipal') AND q.simulado=0) OR (pa.canal='simulado' AND q.simulado=1))
 	AND b.saldo_clp=0 AND o.estado NOT IN ('anulada','vencida') AND COALESCE(r.estado,'')<>'revocado'`
 
 func aplicarFiltrosPagosTesoreria(w http.ResponseWriter, filtros url.Values, agregar func(string, ...any)) bool {

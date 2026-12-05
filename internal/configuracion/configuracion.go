@@ -25,6 +25,7 @@ type Configuracion struct {
 	DuracionSesion       time.Duration
 	Produccion           bool
 	ModoPruebas          bool
+	CompraDirecta        bool
 	PagoSimulado         bool
 	OrigenPermitido      string
 	TiempoLectura        time.Duration
@@ -119,6 +120,13 @@ func Cargar() (Configuracion, error) {
 }
 
 func (c *Configuracion) configurarModoPruebas() error {
+	switch strings.TrimSpace(os.Getenv("ARIDOS_COMPRA_DIRECTA")) {
+	case "", "0":
+	case "1":
+		c.CompraDirecta = true
+	default:
+		return errors.New("ARIDOS_COMPRA_DIRECTA debe ser 0 o 1")
+	}
 	switch strings.TrimSpace(os.Getenv("ARIDOS_MODO_PRUEBAS")) {
 	case "", "0":
 	case "1":

@@ -98,11 +98,17 @@ func (s *Servidor) tarjetaPresencialDisponible(ctx context.Context, medioFlow st
 func (s *Servidor) configuracionVentaPresencial(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	respuesta := struct {
-		TarjetaHabilitada bool                    `json:"tarjetaHabilitada"`
-		TarjetaSimulada   bool                    `json:"tarjetaSimulada"`
-		TarjetasMotivo    string                  `json:"tarjetasMotivo,omitempty"`
-		Cuentas           []cuentaVentaPresencial `json:"cuentas"`
-	}{TarjetaSimulada: s.usaPagoSimulado(), Cuentas: []cuentaVentaPresencial{}}
+		CompraDirectaHabilitada bool                    `json:"compraDirectaHabilitada"`
+		TarjetaHabilitada       bool                    `json:"tarjetaHabilitada"`
+		TarjetaSimulada         bool                    `json:"tarjetaSimulada"`
+		TarjetasMotivo          string                  `json:"tarjetasMotivo,omitempty"`
+		Cuentas                 []cuentaVentaPresencial `json:"cuentas"`
+	}{CompraDirectaHabilitada: s.compraDirecta, TarjetaSimulada: s.usaPagoSimulado(), Cuentas: []cuentaVentaPresencial{}}
+	w.Header().Set("Cache-Control", "no-store")
+	if !s.compraDirecta {
+		escribirJSON(w, http.StatusOK, respuesta)
+		return
+	}
 	if !s.esquemaVentaPresencialListo(ctx) {
 		respuesta.TarjetasMotivo = "Administración debe aplicar la actualización de venta presencial."
 	} else {
@@ -116,7 +122,6 @@ func (s *Servidor) configuracionVentaPresencial(w http.ResponseWriter, r *http.R
 			respuesta.Cuentas = cuentas
 		}
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	escribirJSON(w, http.StatusOK, respuesta)
 }
 
@@ -171,6 +176,10 @@ func normalizarVentaPresencial(e *entradaVentaPresencial) error {
 }
 
 func (s *Servidor) crearVentaPresencial(w http.ResponseWriter, r *http.Request) {
+	if !s.compraDirecta {
+		s.errorFlujo(w, conflicto(mensajeCompraPresencial))
+		return
+	}
 	p := perfilActual(r)
 	ctx := r.Context()
 	var entrada entradaVentaPresencial
@@ -367,6 +376,9 @@ func (s *Servidor) consultarVentaPresencial(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	resultado, err := leerVentaPresencial(r.Context(), s.db, "o.folio", folio, s.modoPruebas)
+	if !s.compraDirecta {
+		resultado.URLPago = ""
+	}
 	if tablaMySQLNoExiste(err) {
 		err = sql.ErrNoRows
 	}

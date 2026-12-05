@@ -8,6 +8,7 @@ import { mensajeError } from '../../core/errores';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { ComprobanteCompraComponent } from './comprobante-compra.component';
 import { pagoFlowValido } from './compra-directa.component';
+import { MisTramitesComponent } from './mis-tramites.component';
 
 type EstadoCompra = 'pendiente' | 'en_revision' | 'rechazado' | 'pendiente_validacion' | 'autorizado' | 'parcial' | 'cerrado' | 'revocado' | 'pago_no_vigente' | 'anterior' | 'anulada';
 
@@ -41,7 +42,7 @@ const estados: Record<EstadoCompra, { nombre: string; indicacion: string }> = {
 
 @Component({
   selector: 'app-mis-compras',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, RouterLink, EstadoVacioComponent, ComprobanteCompraComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, RouterLink, EstadoVacioComponent, ComprobanteCompraComponent, MisTramitesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mis-compras.component.html',
   styleUrl: './mis-compras.component.scss',
@@ -54,6 +55,7 @@ export class MisComprasComponent {
   private pagina = 1;
   private folioAbierto = '';
   readonly folio = input<string>('');
+  readonly compraDirectaHabilitada = input(false);
   readonly compras = signal<CompraCliente[]>([]);
   readonly compraAbierta = signal<string | null>(null);
   readonly cargando = signal(false);

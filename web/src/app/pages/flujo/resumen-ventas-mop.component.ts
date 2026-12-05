@@ -9,23 +9,21 @@ import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 
 type AvanceRetiro = { compradoM3: number; entregadoM3: number; porcentaje: number };
-type Etapa = 'pendientesPago' | 'pendientesValidacion' | 'autorizadas' | 'retiradas';
+type Etapa = 'pendiente_giro' | 'pendiente_pago' | 'pendiente_visacion' | 'autorizado' | 'parcial' | 'entregado';
 const etapas: { clave: Etapa; nombre: string; icono: string }[] = [
-  { clave: 'pendientesPago', nombre: 'Por confirmar pago', icono: 'tarjeta' },
-  { clave: 'pendientesValidacion', nombre: 'Por validar en MOP', icono: 'solicitudes' },
-  { clave: 'autorizadas', nombre: 'Listas para retiro', icono: 'camion' },
-  { clave: 'retiradas', nombre: 'Retiradas por completo', icono: 'cheque' },
+  { clave: 'pendiente_giro', nombre: 'Por girar en la Municipalidad', icono: 'solicitudes' },
+  { clave: 'pendiente_pago', nombre: 'Por pagar en Tesorería', icono: 'tesoreria' },
+  { clave: 'pendiente_visacion', nombre: 'Por visar en el MOP', icono: 'solicitudes' },
+  { clave: 'autorizado', nombre: 'Listos para retirar', icono: 'camion' },
+  { clave: 'parcial', nombre: 'Retiro parcial', icono: 'camion' },
+  { clave: 'entregado', nombre: 'Entregados', icono: 'cheque' },
 ];
 
 type ResumenVentasMop = {
-  iniciadas: number;
-  pendientesValidacion: number;
-  pendientesPago: number;
-  autorizadas: number;
-  retiradas: number;
+  etapasMunicipales?: Partial<Record<Etapa | 'anulado', number>>;
   avanceGeneral: AvanceRetiro;
   materiales: (AvanceRetiro & { materialId: number; material: string; pendienteM3: number })[];
-  cobros: { realClp: number; simuladoClp: number };
+  cobros: { realClp: number };
   stock: { fisicoM3: number; disponibleM3: number; reservadoM3: number };
 };
 
@@ -43,10 +41,6 @@ export class ResumenVentasMopComponent implements OnInit {
   readonly cargando = signal(false);
   readonly error = signal('');
   readonly etapas = etapas;
-  readonly totalVentas = computed(() => {
-    const datos = this.resumen();
-    return datos ? datos.iniciadas + datos.autorizadas + datos.retiradas : 0;
-  });
   readonly materiales = computed(() => [...(this.resumen()?.materiales ?? [])]
     .sort((a, b) => b.pendienteM3 - a.pendienteM3 || a.material.localeCompare(b.material, 'es-CL')));
 
@@ -56,12 +50,12 @@ export class ResumenVentasMopComponent implements OnInit {
     if (this.cargando()) return;
     this.error.set('');
     this.cargando.set(true);
-    this.http.get<ResumenVentasMop>('/api/mop/resumen').pipe(
+    this.http.get<ResumenVentasMop>('/api/mop/resumen?circuito=municipal').pipe(
       takeUntilDestroyed(this.destruccion),
       finalize(() => this.cargando.set(false)),
     ).subscribe({
       next: (resumen) => this.resumen.set(resumen),
-      error: (error) => this.error.set(mensajeError(error, 'No pudimos cargar el resumen de ventas.')),
+      error: (error) => this.error.set(mensajeError(error, 'No pudimos cargar el resumen de trámites.')),
     });
   }
 

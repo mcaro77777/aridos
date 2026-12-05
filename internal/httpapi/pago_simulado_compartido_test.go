@@ -27,7 +27,7 @@ func TestPagoSimuladoCompartidoMySQL(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := t.Context()
-	s := &Servidor{db: db, logger: slog.Default(), pagoSimulado: true}
+	s := &Servidor{db: db, compraDirecta: true, logger: slog.Default(), pagoSimulado: true}
 	if !s.esquemaCompraDirectaListo(ctx, true) {
 		t.Fatal("falta la migración de pago simulado compartido")
 	}
@@ -111,7 +111,7 @@ func TestPagoSimuladoCompartidoMySQL(t *testing.T) {
 	crear(`INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,admite_flow,activa)
 		VALUES(?,'Cuenta QA','Banco QA','Corriente','123',1,1)`, codigoCuentaReal)
 	t.Setenv("ARIDOS_CUENTA_FLOW", codigoCuentaReal)
-	real := &Servidor{db: db, logger: slog.Default()}
+	real := &Servidor{db: db, compraDirecta: true, logger: slog.Default()}
 	t.Setenv("FLOW_API_KEY", "")
 	t.Setenv("FLOW_SECRET_KEY", "")
 	if estado := configuracion(real); estado.PagoSimulado || estado.PagoHabilitado {

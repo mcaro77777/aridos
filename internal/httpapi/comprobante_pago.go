@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -20,6 +23,30 @@ type reciboPagoCompra struct {
 	simulado   bool
 	presencial bool
 	materiales []materialRetiroQR
+	caja       *pagoCajaTramite
+}
+
+type pagoCajaTramite struct {
+	giro, comprobante, fecha, correo string
+}
+
+func leerPagoCajaTramite(ctx context.Context, db consultaCompraDirecta, token string) (*pagoCajaTramite, error) {
+	var caja pagoCajaTramite
+	err := db.QueryRowContext(ctx, `SELECT t.giro,pg.referencia_caja,DATE_FORMAT(pg.pagado_en,'%d/%m/%Y'),COALESCE(t.correo,'')
+		FROM tramites_municipales_aridos t JOIN pagos_aridos pg ON pg.id=t.pago_id
+		JOIN control_retiros_aridos q ON q.orden_id=t.orden_id
+		WHERE q.token=? AND pg.estado='confirmado'`, token).Scan(&caja.giro, &caja.comprobante, &caja.fecha, &caja.correo)
+	if errors.Is(err, sql.ErrNoRows) || tablaMySQLNoExiste(err) {
+		return nil, nil
+	}
+	return &caja, err
+}
+
+func (r reciboPagoCompra) titulo() string {
+	if r.caja != nil {
+		return "Constancia de pago municipal"
+	}
+	return "Comprobante de pago"
 }
 
 func (r reciboPagoCompra) nombreArchivo() string {
@@ -80,7 +107,7 @@ func (s *Servidor) comprobantePagoRetiroQR(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	recibo := reciboPagoCompra{folio: ficha.Folio, montoCLP: ficha.MontoClp, pagadoEn: ficha.PagadoEn,
-		simulado: ficha.Simulado, materiales: ficha.Materiales}
+		simulado: ficha.Simulado, materiales: ficha.Materiales, caja: ficha.caja}
 	documento, err := recibo.pdf(enlace, imagen)
 	if err != nil {
 		s.errorFlujo(w, err)
@@ -101,7 +128,7 @@ func (r reciboPagoCompra) pdf(enlace string, qr []byte) ([]byte, error) {
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(margen, 18, margen)
 	pdf.SetAutoPageBreak(false, 0)
-	pdf.SetTitle("Comprobante de pago "+r.folio, true)
+	pdf.SetTitle(r.titulo()+" "+r.folio, true)
 	pdf.SetAuthor("Control de Áridos", true)
 	pdf.AliasNbPages("")
 	traducir := pdf.UnicodeTranslatorFromDescriptor("")
@@ -122,7 +149,7 @@ func (r reciboPagoCompra) pdf(enlace string, qr []byte) ([]byte, error) {
 	pdf.AddPage()
 	pdf.SetTextColor(23, 23, 26)
 	pdf.SetFont("Helvetica", "B", 23)
-	pdf.CellFormat(ancho, 11, traducir("Comprobante de pago"), "", 1, "L", false, 0, "")
+	pdf.CellFormat(ancho, 11, traducir(r.titulo()), "", 1, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "B", 11)
 	pdf.SetTextColor(23, 113, 79)
 	if r.simulado {
@@ -132,7 +159,11 @@ func (r reciboPagoCompra) pdf(enlace string, qr []byte) ([]byte, error) {
 	pdf.SetTextColor(62, 62, 70)
 	pdf.SetFont("Helvetica", "", 11)
 	pdf.CellFormat(ancho, 7, traducir("Folio "+r.folio), "", 1, "L", false, 0, "")
-	pdf.CellFormat(ancho, 6, traducir(fechaPagoRapaNui(r.pagadoEn)), "", 1, "L", false, 0, "")
+	if r.caja != nil {
+		pdf.MultiCell(ancho, 6, traducir("Giro municipal "+r.caja.giro+" · Comprobante de Caja "+r.caja.comprobante+" · Fecha "+r.caja.fecha), "", "L", false)
+	} else {
+		pdf.CellFormat(ancho, 6, traducir(fechaPagoRapaNui(r.pagadoEn)), "", 1, "L", false, 0, "")
+	}
 	pdf.Ln(7)
 
 	anchos := []float64{69, 27, 38, 40}
@@ -196,7 +227,11 @@ func (r reciboPagoCompra) pdf(enlace string, qr []byte) ([]byte, error) {
 	pdf.CellFormat(ancho-separacionQR, 7, traducir("Presenta este QR en el MOP"), "", 1, "L", false, 0, "")
 	pdf.SetX(margen + separacionQR)
 	pdf.SetFont("Helvetica", "", 11)
-	pdf.MultiCell(ancho-separacionQR, 5.6, traducir("Lleva tu cédula de identidad. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."), "", "L", false)
+	indicacion := "Lleva tu cédula de identidad. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."
+	if r.caja != nil {
+		indicacion = "Lleva tu cédula y el comprobante oficial de Caja. El MOP emitirá el comprobante de retiro que debes presentar en la planta."
+	}
+	pdf.MultiCell(ancho-separacionQR, 5.6, traducir(indicacion), "", "L", false)
 	pdf.SetX(margen + separacionQR)
 	pdf.SetTextColor(64, 54, 208)
 	pdf.SetFont("Helvetica", "BU", 11)

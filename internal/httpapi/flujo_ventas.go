@@ -199,14 +199,15 @@ type ordenFlujo struct {
 	solicitud                  sql.NullInt64
 	estado                     string
 	cuentaSimulada             bool
+	cuentaMunicipal            bool
 }
 
 func leerOrden(ctx context.Context, tx *sql.Tx, id int64) (ordenFlujo, error) {
 	o := ordenFlujo{id: id}
-	err := tx.QueryRowContext(ctx, `SELECT p.solicitante_id,o.cuenta_recaudadora_id,o.monto_clp,o.solicitud_id,o.estado,a.codigo=?
+	err := tx.QueryRowContext(ctx, `SELECT p.solicitante_id,o.cuenta_recaudadora_id,o.monto_clp,o.solicitud_id,o.estado,a.codigo=?,a.codigo=?
 		FROM ordenes_pago_aridos o JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id JOIN pedidos_aridos p ON p.id=c.pedido_id
-		JOIN cuentas_recaudadoras a ON a.id=o.cuenta_recaudadora_id WHERE o.id=? FOR UPDATE OF o`, codigoCuentaCompraPrueba, id).
-		Scan(&o.cliente, &o.cuenta, &o.monto, &o.solicitud, &o.estado, &o.cuentaSimulada)
+		JOIN cuentas_recaudadoras a ON a.id=o.cuenta_recaudadora_id WHERE o.id=? FOR UPDATE OF o`, codigoCuentaCompraPrueba, cuentaCajaTramites, id).
+		Scan(&o.cliente, &o.cuenta, &o.monto, &o.solicitud, &o.estado, &o.cuentaSimulada, &o.cuentaMunicipal)
 	return o, err
 }
 
@@ -223,6 +224,9 @@ func informarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo
 	}
 	if err = accesoCliente(ctx, tx, p, o.cliente, "tesoreria"); err != nil {
 		return nil, err
+	}
+	if o.cuentaMunicipal {
+		return nil, conflicto("Registra el comprobante de Caja desde Trámites municipales")
 	}
 	if o.cuentaSimulada {
 		return nil, conflicto("Esta orden corresponde a un pago de prueba")
@@ -253,6 +257,9 @@ func (s *Servidor) confirmarPagoFlujo(ctx context.Context, tx *sql.Tx, p perfil,
 	o, err := leerOrden(ctx, tx, orden)
 	if err != nil {
 		return nil, err
+	}
+	if o.cuentaMunicipal {
+		return nil, conflicto("Registra el comprobante de Caja desde Trámites municipales")
 	}
 	if o.cuentaSimulada {
 		return nil, conflicto("Esta orden corresponde a un pago de prueba")

@@ -8,7 +8,9 @@
         <app-comprobante-compra class="comprobante-compacto" [token]="qr" />
       }
     </details>
-    <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="emitiendoRetiro()"><app-icono nombre="mas" /> Nueva venta</button>
+    @if (configuracion()?.compraDirectaHabilitada) {
+      <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="emitiendoRetiro()"><app-icono nombre="mas" /> Nueva venta</button>
+    }
   </div>
 } @else if (consultandoFolio(); as folioActual) {
   <section class="tarjeta tarjeta__contenido resultado" aria-labelledby="titulo-venta-resultado">
@@ -39,7 +41,7 @@
             <p>Estamos verificando el inicio del pago. Pulsa Actualizar estado. Si sigue pendiente, consulta con Tesorería antes de registrar otra venta.</p>
           }
         }
-        @case ('rechazado') { <p>El pago fue rechazado. Todo nuevo intento debe iniciarse desde Nueva venta.</p> }
+        @case ('rechazado') { <p>El pago fue rechazado. Consulta el comprobante con Tesorería.</p> }
         @case ('anulado') { <p>Esta venta quedó anulada.</p> }
       }
     } @else {
@@ -49,7 +51,9 @@
     @if (errorConsulta()) { <p class="alerta alerta--error" role="alert">{{ errorConsulta() }}</p> }
     <div class="acciones resultado__acciones">
       <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()"><app-icono nombre="actualizar" /> Actualizar estado</button>
-      <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado() || emitiendoRetiro()"><app-icono nombre="mas" /> Nueva venta</button>
+      @if (configuracion()?.compraDirectaHabilitada) {
+        <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado() || emitiendoRetiro()"><app-icono nombre="mas" /> Nueva venta</button>
+      }
     </div>
   </section>
 } @else {
@@ -70,7 +74,9 @@
       <button class="boton boton--secundario" type="button" (click)="cargar()">Reintentar</button>
     </div>
   } @else if (configuracion(); as config) {
-    @if (!tarifas().length) {
+    @if (!config.compraDirectaHabilitada) {
+      <p class="tarjeta tarjeta__contenido">Inicia la solicitud desde Trámites y registra el pago en Tesorería municipal.</p>
+    } @else if (!tarifas().length) {
       <section class="tarjeta">
         <app-estado-vacio titulo="Aún no hay materiales con precio" detalle="Pide a Administración que defina las tarifas para empezar a vender." icono="catalogos" />
       </section>

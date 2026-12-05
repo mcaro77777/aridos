@@ -104,7 +104,7 @@ func (s *Servidor) comprasDelPortal(ctx context.Context, usuario int64, pagina i
 	if conQR {
 		folioQR = "q.token"
 	}
-	args = append(args, s.modoPruebas, usuario, porPagina+1, (pagina-1)*porPagina)
+	args = append(args, cuentaCajaTramites, s.modoPruebas, usuario, porPagina+1, (pagina-1)*porPagina)
 	consulta := `SELECT orden_id,folio,total,estado,fecha,token,simulado,comprobante,planta,pendiente,puede_pagar
 		FROM (
 			SELECT o.id AS orden_id,o.folio,o.monto_clp AS total,
@@ -119,9 +119,10 @@ func (s *Servidor) comprasDelPortal(ctx context.Context, usuario int64, pagina i
 			LEFT JOIN retiros_aridos r ON r.orden_id=o.id
 			LEFT JOIN pagos_aridos pa ON pa.id=(SELECT p0.id FROM pagos_aridos p0 WHERE p0.orden_id=o.id ORDER BY p0.id DESC LIMIT 1)` + qrJoin + `
 			WHERE EXISTS(SELECT 1 FROM usuarios_solicitantes u WHERE u.usuario_id=? AND u.solicitante_id=pe.solicitante_id)` + qrAlcance + `
+			AND NOT EXISTS(SELECT 1 FROM cuentas_recaudadoras cuenta WHERE cuenta.id=o.cuenta_recaudadora_id AND cuenta.codigo=?)
 			UNION ALL
 			SELECT NULL,h.codigo_referencia,h.valor_total_comprado_clp,
-				CASE WHEN h.estado_cumplimiento='anulada' THEN 'anulada' ELSE 'anterior' END,h.fecha_compra,
+				CASE WHEN h.estado_registro='anulada' THEN 'anulada' ELSE 'anterior' END,h.fecha_compra,
 				NULL,?,NULL,NULL,GREATEST(h.cantidad_total_pendiente,0),0,h.solicitud_id
 			FROM vista_resumen_solicitudes h
 			WHERE EXISTS(SELECT 1 FROM usuarios_solicitantes u WHERE u.usuario_id=? AND u.solicitante_id=h.solicitante_id)

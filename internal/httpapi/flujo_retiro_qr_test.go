@@ -83,8 +83,8 @@ func TestEmisionYEntregaQRMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	s := &Servidor{db: db, modoPruebas: true}
-	compartido := &Servidor{db: db, pagoSimulado: true}
+	s := &Servidor{db: db, compraDirecta: true, modoPruebas: true}
+	compartido := &Servidor{db: db, compraDirecta: true, pagoSimulado: true}
 	operativo := &Servidor{db: db}
 	ctx := context.Background()
 	semilla := func(q string, args ...any) int64 {

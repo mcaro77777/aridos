@@ -42,8 +42,8 @@ export const gestionAnterior: RedirectFunction = ({ queryParams }) => {
     const destino = disponibles.find((modulo) => modulo.ruta === rutaAnterior)
       ?? disponibles.find((modulo) => modulo.seccionInicial === clave) ?? disponibles[0];
     if (!destino) return router.createUrlTree(['/acceso']);
-    const seccionDestino = destino.rol === 'atencion_municipal' && accesoAnteriorAtencion ? 'seguimiento'
-      : destino.rol === 'tesoreria' && seccionesAnterioresTesoreria.has(clave) ? 'pagos'
+    const seccionDestino = destino.rol === 'atencion_municipal' && accesoAnteriorAtencion ? 'tramites'
+      : destino.rol === 'tesoreria' && seccionesAnterioresTesoreria.has(clave) ? 'tramites'
       : destino.rol === 'mop' && seccionesAnterioresMop.has(clave) ? 'comprobantes-retiro' : clave;
     return router.createUrlTree(['/' + destino.ruta], { queryParams: { seccion: seccionDestino } });
   }));

@@ -9,9 +9,9 @@
   } @else if (resumen(); as datos) {
     <section class="tarjeta panel-etapas" aria-labelledby="titulo-etapas">
       <header class="cabecera">
-        <h2 id="titulo-etapas">Ventas por etapa</h2>
-        <a class="enlace" routerLink="/mop" [queryParams]="{ seccion: 'comprobantes-retiro', etapa: 'todas' }">
-          Ver {{ totalVentas() | number:'1.0-0' }} {{ totalVentas() === 1 ? 'venta' : 'ventas' }}
+        <h2 id="titulo-etapas">Trámites presenciales por etapa</h2>
+        <a class="enlace" routerLink="/mop" [queryParams]="{ seccion: 'tramites' }">
+          Ver trámites
           <app-icono class="flecha" nombre="volver" />
         </a>
       </header>
@@ -19,9 +19,9 @@
         @for (etapa of etapas; track etapa.clave) {
           <li>
             <a class="etapa" [attr.data-etapa]="etapa.clave" routerLink="/mop"
-              [queryParams]="{ seccion: 'comprobantes-retiro', etapa: etapa.clave }">
+              [queryParams]="{ seccion: 'tramites', estado: etapa.clave }">
               <span class="simbolo"><app-icono [nombre]="etapa.icono" /></span>
-              <span class="etapa__texto"><strong>{{ datos[etapa.clave] | number:'1.0-0' }}</strong>{{ etapa.nombre }}</span>
+              <span class="etapa__texto"><strong>{{ (datos.etapasMunicipales?.[etapa.clave] ?? 0) | number:'1.0-0' }}</strong>{{ etapa.nombre }}</span>
               <app-icono class="flecha" nombre="volver" />
             </a>
           </li>
@@ -42,8 +42,8 @@
             <div><dt><i class="muestra pendiente"></i>Por entregar</dt><dd>{{ (avance.compradoM3 - avance.entregadoM3) | number:'1.0-3' }} m³</dd></div>
           </dl>
         </div>
-        <a class="enlace pie" routerLink="/mop" [queryParams]="{ seccion: 'comprobantes-retiro', etapa: 'pagadas' }">
-          Ver ventas pagadas <app-icono class="flecha" nombre="volver" />
+        <a class="enlace pie" routerLink="/mop" [queryParams]="{ seccion: 'tramites', pagados: 1 }">
+          Ver trámites pagados <app-icono class="flecha" nombre="volver" />
         </a>
       </section>
 
@@ -65,17 +65,11 @@
       </section>
 
       <section class="tarjeta indicador cobros" aria-labelledby="titulo-cobros">
-        <h2 id="titulo-cobros">Ventas pagadas <small>CLP</small></h2>
-        <a class="importe" routerLink="/mop" [queryParams]="{ seccion: 'comprobantes-retiro', etapa: 'pagadas', simulado: 0 }">
-          <span>Con pago real <strong>${{ datos.cobros.realClp | number:'1.0-0' }}</strong></span>
+        <h2 id="titulo-cobros">Recaudación municipal <small>CLP</small></h2>
+        <a class="importe" routerLink="/mop" [queryParams]="{ seccion: 'tramites', pagados: 1 }">
+          <span>Pagos acreditados por Tesorería <strong>${{ datos.cobros.realClp | number:'1.0-0' }}</strong></span>
           <app-icono class="flecha" nombre="volver" />
         </a>
-        @if (datos.cobros.simuladoClp > 0) {
-          <a class="importe importe--prueba" routerLink="/mop" [queryParams]="{ seccion: 'comprobantes-retiro', etapa: 'pagadas', simulado: 1 }">
-            <span>Con pago simulado <strong>${{ datos.cobros.simuladoClp | number:'1.0-0' }}</strong></span>
-            <app-icono class="flecha" nombre="volver" />
-          </a>
-        }
       </section>
     </div>
 
@@ -86,7 +80,7 @@
           @for (material of materiales(); track material.materialId) {
             <li>
               <a class="material" routerLink="/mop"
-                [queryParams]="{ seccion: 'comprobantes-retiro', etapa: 'pagadas', materialId: material.materialId, material: material.material }">
+                [queryParams]="{ seccion: 'tramites', pagados: 1, materialId: material.materialId, material: material.material }">
                 <div class="material__nombre"><strong>{{ material.material }}</strong>
                   <small>{{ material.compradoM3 | number:'1.0-3' }} m³ comprados</small>
                 </div>
@@ -98,13 +92,13 @@
                   <div><dt>Entregado</dt><dd>{{ material.entregadoM3 | number:'1.0-3' }} m³</dd></div>
                   <div><dt>Por entregar</dt><dd>{{ material.pendienteM3 | number:'1.0-3' }} m³</dd></div>
                 </dl>
-                <span class="enlace material__ver">Ver ventas <app-icono class="flecha" nombre="volver" /></span>
+                <span class="enlace material__ver">Ver trámites <app-icono class="flecha" nombre="volver" /></span>
               </a>
             </li>
           }
         </ul>
       } @else {
-        <app-estado-vacio titulo="Aún no hay compras pagadas" detalle="Cuando se confirme un pago, aquí verás cuánto se ha entregado de cada material." icono="camion" />
+        <app-estado-vacio titulo="Aún no hay pagos municipales registrados" detalle="Cuando Tesorería acredite un pago, aquí verás el avance de la entrega." icono="camion" />
       }
     </section>
   }

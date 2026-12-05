@@ -7,20 +7,20 @@ export interface ModuloPersonal {
 }
 
 export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes', 'tramites-anteriores']);
-export const seccionesTesoreria = new Set(['pagos', 'abonos', 'rendiciones', 'inventario']);
+export const seccionesTesoreria = new Set(['tramites', 'pagos', 'abonos', 'rendiciones', 'inventario']);
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
-export const seccionesMop = ['inventario', 'comprobantes-retiro', 'resumen-ventas'];
+export const seccionesMop = ['inventario', 'tramites', 'resumen-ventas'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
   {
-    ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'seguimiento',
-    descripcion: 'Ayuda a los vecinos a comprar y a saber cuándo pueden retirar sus áridos.',
+    ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'tramites',
+    descripcion: 'Registra el giro municipal de las solicitudes autorizadas por el MOP.',
   },
   {
-    ruta: 'tesoreria', rol: 'tesoreria', nombre: 'Tesorería', seccionInicial: 'pagos',
-    descripcion: 'Consulta los pagos de las compras y prepara las conciliaciones y rendiciones.',
+    ruta: 'tesoreria', rol: 'tesoreria', nombre: 'Tesorería', seccionInicial: 'tramites',
+    descripcion: 'Acredita los pagos de Caja municipal y consulta sus comprobantes.',
   },
   {
     ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'inventario',
@@ -28,7 +28,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
   },
   {
     ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'inventario',
-    descripcion: 'Registra ventas presenciales, autoriza retiros y consulta las entregas.',
+    descripcion: 'Autoriza la disponibilidad de material y habilita los retiros pagados.',
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',

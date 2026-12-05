@@ -92,7 +92,7 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	crear("INSERT INTO inventario_aridos(planta_id,material_id,fisico_m3) VALUES(?,?,10)", planta, material)
 	cuenta := crear(`INSERT INTO cuentas_recaudadoras(codigo,titular,banco,tipo_cuenta,numero_cuenta,activa,admite_flow)
 		VALUES(?,'Pruebas','Ficticio','corriente','0',1,1)`, semilla)
-	s := &Servidor{db: db, pagoSimulado: true, origenPermitido: "https://aridos.example.test"}
+	s := &Servidor{db: db, compraDirecta: true, pagoSimulado: true, origenPermitido: "https://aridos.example.test"}
 	e := entradaVentaPresencial{
 		entradaCompraDirecta: entradaCompraDirecta{RUT: "13.701.161-1", Operacion: "a69c2401-bc77-4882-b07d-c96e977bb1a6", Total: 400, Lineas: []lineaCompraDirecta{{Material: material, Cantidad: 2}}},
 		Nombre:               "Vecina", Apellido: "De ensayo", Celular: "56999999999", Correo: correoVecina,

@@ -64,53 +64,38 @@ python scripts/generar_importacion_excel.py
 
 ## 2. Configuración
 
-### Operación por perfiles
+### Trámite presencial en Rapa Nui
 
-Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base antes de arrancar la versión que incluye el flujo comercial.
+Para actualizar una instalación que ya usa el flujo QR, la venta presencial y la fecha de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración de trámites municipales](documentacion/migracion_tramites_municipales_aridos.sql) como script completo antes de desplegar esta versión. Para una instalación limpia, aplica primero el esquema base y las migraciones en el orden indicado en [el preparador de la base de ensayo](documentacion/preparar_base_pruebas.ps1). El preparador genera un script para la base de pruebas.
 
-| Área | Acceso directo | Pantalla inicial |
+En Easypanel configura el canal presencial:
+
+```dotenv
+ARIDOS_COMPRA_DIRECTA=0
+ARIDOS_PAGO_SIMULADO=0
+ARIDOS_MODO_PRUEBAS=0
+```
+
+La compra directa está desactivada por defecto. Con esa configuración el portal permite consultar el avance de los trámites vinculados a la ficha del cliente. Los comprobantes y retiros anteriores conservan su historial.
+
+| Oficina | Dónde entra | Qué hace |
 |---|---|---|
-| Clientes | `/portal` | Registro e inicio de sesión del portal |
-| Atención municipal | `/atencion` | Compras y su siguiente paso |
-| Tesorería | `/tesoreria` | Buscar y revisar pagos |
-| Chancadora | `/chancadora` | Stock físico, disponible y reservado por material |
-| MOP | `/mop` | Stock por planta, con acceso a Ventas y Resumen |
-| Administración | `/administracion` | Usuarios y roles |
+| MOP | `/mop` → Trámites → Nueva solicitud | Registra al titular, selecciona planta y materiales, revisa los m³ solicitados y aprueba los disponibles. Entrega la autorización impresa con el folio del trámite. |
+| Atención municipal | `/atencion` → Giros municipales | Abre la autorización y registra el número del giro emitido por el sistema municipal. El monto corresponde a los m³ aprobados y a la tarifa guardada al autorizar. |
+| Tesorería municipal | `/tesoreria` → Pagos municipales | Busca el giro, coteja el monto y registra el folio y la fecha del comprobante oficial de Caja. Si el titular informó un correo, recibe una constancia con las copias configuradas en Administración. |
+| MOP | `/mop` → Trámites | Después de acreditado el pago, coteja la identidad, confirma la fecha y emite el comprobante de retiro en la planta autorizada. |
+| Chancadora | `/chancadora` → Entregas | Revisa los documentos, elige entrega total o parcial y registra fecha efectiva, chofer, patente y volumen cargado. |
+| Administración | `/administracion` | Administra usuarios y perfiles, plantas, tarifas y correos de copia. Asigna las plantas correspondientes a los usuarios MOP y de Chancadora. |
 
-El personal también puede entrar por `/acceso`. Una cuenta con un perfil de personal va a su módulo. Con varios perfiles, puede elegir desde esa entrada. Administración puede acceder a los módulos del personal.
+El mismo folio permite seguir los documentos y el saldo hasta la última carga. Al aprobar la disponibilidad se reservan los m³. Una anulación del MOP con motivo libera la reserva de un trámite impago. La visación posterior al pago conserva esa reserva. Cada carga descuenta del stock físico únicamente el volumen entregado.
 
-1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. Puede operar en todos los módulos del personal. **Historial de cambios** permite consultar la cuenta que hizo cada modificación y cuándo la registró.
-2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Atención municipal → Clientes**, busca, crea o edita la ficha para ayudar al vecino a acceder al portal.
-3. El MOP registra el stock inicial y sus movimientos en las plantas que Administración asigna a su cuenta. El operador consulta las existencias en **Chancadora → Stock**. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El operador registra la carga total o parcial en **Chancadora → Entregas**.
-4. El MOP puede consultar el estado de las ventas y el avance de las entregas. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
+**Resumen** muestra trámites por etapa, pagos acreditados por Caja y m³ entregados por material. Cada indicador abre su detalle. Para consultar documentos anteriores se conserva el acceso al historial.
 
-Si una cuenta tiene **Cliente** y perfiles de personal, usa el mismo correo y contraseña en `/portal` y en sus módulos de trabajo. En **Mi portal** ve solo los registros vinculados a su ficha de cliente.
+El personal también puede ingresar por `/acceso`. El vecino puede tramitar presencialmente sin tener cuenta en el portal. Un administrador puede vincular la ficha desde **Atención municipal → Clientes** para que el vecino consulte sus antecedentes.
 
-Los archivos adjuntos se habilitan con `ARIDOS_DOCUMENTOS_DIR`. En Easypanel, monta almacenamiento persistente de escritura para el usuario del contenedor, por ejemplo en `/app/documentos-privados`, y usa esa ruta en la variable. Mantén ese directorio fuera de `ClientApp`. Los comprobantes se adjuntan desde el detalle de un pago bancario en revisión.
+### Venta directa en el MOP (canal opcional)
 
-### Atención en ventanilla
-
-El vecino elige los materiales, indica cuánto necesita y paga directamente en el portal. En **Atención municipal → Compras**, busca el folio del comprobante, el nombre, el correo o el RUT completo. La pantalla indica si falta confirmar el pago, si el vecino debe ir al MOP o si puede retirar en la planta. El detalle muestra los materiales y cuánto queda por retirar.
-
-### Tesorería
-
-En **Pagos**, busca por folio, cliente o referencia. Puedes filtrar por fecha y ver los pagos por revisar, los confirmados o los simulados. El detalle permite descargar el comprobante digital cuando está disponible. Para un pago bancario en revisión, compara el comprobante con la cartola y elige **Confirmar abono bancario** o **Rechazar comprobante** en el mismo detalle.
-
-En **Conciliación**, registra depósitos y comisiones de pagos confirmados de Flow. En **Rendiciones**, emite el cierre de los abonos conciliados. En **Disponibilidad**, consulta el saldo de materiales por planta.
-
-### MOP
-
-En **Ventas**, filtra por RUT, nombre, apellido, correo, celular o folio. También puedes pegar el enlace del QR. Abre la compra, coteja la cédula y confirma la planta y la fecha acordada de retiro. Imprime el comprobante y aplica el timbre seco en relieve antes de entregar el papel.
-
-En la misma grilla, **Avance** muestra el porcentaje del volumen entregado y **Estado de entrega** indica si está pendiente, parcial o completo. El operador de la planta abre **Chancadora → Entregas**, busca el retiro autorizado y pulsa **Entregar**. Puede registrar todo el saldo o indicar los m³ cargados por material. La fecha de carga corresponde a la entrega efectiva.
-
-Para habilitar las nuevas fechas de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [`migracion_fecha_retiro_aridos.sql`](documentacion/migracion_fecha_retiro_aridos.sql) después del esquema de compra directa y antes de desplegar la aplicación. Los comprobantes anteriores a este cambio muestran la fecha como sin registrar.
-
-En **Stock**, consulta el volumen físico, disponible y reservado. Selecciona una planta asignada para registrar el saldo inicial, sumar producción o ajustar existencias. Usa **Ver historial** para revisar los movimientos y su responsable. Las tarifas se administran en **Administración → Precios**.
-
-En **Resumen**, consulta cuántas ventas están iniciadas, autorizadas para retiro o retiradas. El avance general y por material compara los m³ entregados con los comprados en ventas con pago confirmado.
-
-### Venta presencial en el MOP
+La activación futura de la compra directa requiere `ARIDOS_COMPRA_DIRECTA=1`. Este ajuste abre el canal en MOP y en el portal. El medio de pago se configura por separado. Los respaldos bancarios se adjuntan desde el pago en revisión si `ARIDOS_DOCUMENTOS_DIR` apunta a un volumen persistente de escritura, por ejemplo `/app/documentos-privados`.
 
 1. En DBeaver, selecciona `gestion_aridos` y ejecuta [`migracion_venta_presencial_aridos.sql`](documentacion/migracion_venta_presencial_aridos.sql) y [`migracion_correos_copia_aridos.sql`](documentacion/migracion_correos_copia_aridos.sql) después de la migración de compra directa. Luego implementa esta versión.
 2. En **MOP → Ventas**, pulsa **Venta presencial**. Registra el RUT, nombre, apellido, celular y correo del cliente. El campo de RUT admite guion y puntos, y el celular se ingresa solo con dígitos. Indica los materiales y cantidades. El sistema aplica el precio vigente de cada árido y calcula el total. El cliente puede comprar aunque todavía no tenga cuenta en el portal.
@@ -120,7 +105,7 @@ En **Resumen**, consulta cuántas ventas están iniciadas, autorizadas para reti
 
 ### Registro de clientes
 
-Los clientes empiezan en `/portal`. Tras iniciar sesión, eligen los materiales y pagan en **Comprar áridos**. En **Mis compras** consultan los comprobantes y el avance de cada retiro.
+Los clientes inician sesión en `/portal` para consultar los trámites vinculados a su ficha y los comprobantes anteriores. Si se habilita la compra directa, también pueden elegir materiales y comprar.
 
 1. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. El modo `directo` es el predeterminado y utiliza las tablas del flujo comercial.
 2. En `/portal`, el cliente elige crear una cuenta y escribe su nombre, correo y contraseña. La cuenta y su ficha se guardan al enviar el formulario y puede iniciar sesión de inmediato.
@@ -130,6 +115,7 @@ Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_RE
 
 ### Puesta en marcha de la compra directa con Flow
 
+- Habilita `ARIDOS_COMPRA_DIRECTA=1` únicamente cuando se abra este canal. Mantén `ARIDOS_PAGO_SIMULADO=0` para cobrar con tarjeta real.
 - En DBeaver selecciona la base de operación y ejecuta [`migracion_compra_directa_aridos.sql`](documentacion/migracion_compra_directa_aridos.sql) después de la migración del flujo de áridos. Puedes volver a ejecutar el script sobre la misma base.
 - Configura `FLOW_AMBIENTE=produccion`, `FLOW_API_KEY`, `FLOW_SECRET_KEY` y `APP_BASE_URL` con el dominio HTTPS de la aplicación. Para ensayar con la pasarela usa `FLOW_AMBIENTE=sandbox`, un ambiente de desarrollo con HTTPS y credenciales de sandbox.
 - Configura una cuenta recaudadora activa habilitada para Flow. Si hay varias, indica el código de la cuenta del portal en `ARIDOS_CUENTA_FLOW`. Configura el remitente con `ARIDOS_SMTP_*` y las copias institucionales en **Administración → Correos de copia** o en el valor inicial de `ARIDOS_CORREOS_COPIA` separado por comas. El correo de compra real se dirige al comprador y a las copias configuradas.
@@ -146,6 +132,7 @@ La tarjeta de ensayo aprueba la compra en el portal. El comprobante, el QR, la v
 
 ```dotenv
 ARIDOS_MODO_PRUEBAS=0
+ARIDOS_COMPRA_DIRECTA=1
 ARIDOS_PAGO_SIMULADO=1
 GMAIL_USER=remitente@gmail.com
 GMAIL_PASSWORD=CLAVE_DE_APLICACION_GMAIL
@@ -167,6 +154,7 @@ ARIDOS_CORREOS_COPIA=destino1@example.com,destino2@example.com
 APP_ENV=production
 APP_BASE_URL=https://dominio-de-ensayo.example
 ARIDOS_MODO_PRUEBAS=1
+ARIDOS_COMPRA_DIRECTA=1
 DATABASE_DSN=usuario_ensayo:clave@tcp(host_mysql:3306)/gestion_aridos_pruebas?parseTime=true&loc=UTC&charset=utf8mb4
 ARIDOS_REGISTRO_PUBLICO=1
 ARIDOS_REGISTRO_MODO=directo

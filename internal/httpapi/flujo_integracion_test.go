@@ -31,7 +31,7 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := Nuevo(Opciones{DB: db, Sesiones: gestor, UsuarioAdministrador: "admin-qa", ClaveAdministrador: "clave-local-qa"})
+	s, err := Nuevo(Opciones{DB: db, Sesiones: gestor, CompraDirecta: true, UsuarioAdministrador: "admin-qa", ClaveAdministrador: "clave-local-qa"})
 	if err != nil {
 		t.Fatal(err)
 	}

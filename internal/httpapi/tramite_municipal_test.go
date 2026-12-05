@@ -1,0 +1,317 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+)
+
+func TestTramiteMunicipalValidarSolicitud(t *testing.T) {
+	base := solicitudMunicipal{Operacion: "00000000-0000-4000-8000-000000000001", Planta: 1, RUT: "12.345.678-5", Nombre: "Ana", Apellido: "Pérez", Total: 400, Lineas: []lineaSolicitudMunicipal{{Material: 2, Cantidad: 4, Solicitada: 5}}}
+	ok := base
+	if err := normalizarSolicitudMunicipal(&ok); err != nil || ok.RUT != "12345678-5" {
+		t.Fatalf("solicitud sin cuenta ni correo: %v", err)
+	}
+	for _, caso := range []func(*solicitudMunicipal){
+		func(x *solicitudMunicipal) { x.RUT = "12.345.678-1" },
+		func(x *solicitudMunicipal) { x.Celular = "9ABC56789" },
+		func(x *solicitudMunicipal) { x.Correo = "ana@" },
+		func(x *solicitudMunicipal) {
+			x.Lineas = []lineaSolicitudMunicipal{{Material: 1, Cantidad: 6, Solicitada: 5}}
+		},
+		func(x *solicitudMunicipal) { x.Lineas = []lineaSolicitudMunicipal{{Material: 1, Cantidad: 1.2345}} },
+		func(x *solicitudMunicipal) { x.Total = -1 },
+	} {
+		x := base
+		caso(&x)
+		if err := normalizarSolicitudMunicipal(&x); err == nil {
+			t.Errorf("se aceptó una solicitud inválida: %+v", x)
+		}
+	}
+}
+
+func TestTramiteMunicipalMySQL(t *testing.T) {
+	dsn := os.Getenv("ARIDOS_TEST_DSN_MUNICIPAL")
+	if dsn == "" {
+		t.Skip("Requiere MySQL aislado con migracion_tramites_municipales_aridos.sql")
+	}
+	conf, err := mysql.ParseDSN(dsn)
+	if err != nil || conf.DBName != "gestion_aridos_pruebas" {
+		t.Fatal("Usa la base aislada gestion_aridos_pruebas")
+	}
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := &Servidor{db: db}
+	ctx := context.Background()
+	sufijo := strconv.FormatInt(time.Now().UnixNano(), 36)
+	insertar := func(q string, a ...any) int64 {
+		t.Helper()
+		r, e := db.Exec(q, a...)
+		if e != nil {
+			t.Fatal(e)
+		}
+		id, e := r.LastInsertId()
+		if e != nil {
+			t.Fatal(e)
+		}
+		return id
+	}
+	perfilQA := func(rol string) perfil {
+		id := insertar("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", rol+sufijo+"@example.test", rol, "sin-acceso")
+		return perfil{ID: id, Roles: []string{rol}}
+	}
+	mop, atencion, caja, operador := perfilQA("mop"), perfilQA("atencion_municipal"), perfilQA("tesoreria"), perfilQA("operador_chancadora")
+	clienteSinVinculo := perfilQA("cliente")
+	planta := insertar("INSERT INTO plantas(codigo,nombre) VALUES(?,?)", "mun-"+sufijo, "Planta municipal QA")
+	otra := insertar("INSERT INTO plantas(codigo,nombre) VALUES(?,?)", "mun2-"+sufijo, "Segunda planta QA")
+	insertar("INSERT INTO usuarios_plantas VALUES(?,?),(?,?)", mop.ID, planta, operador.ID, planta)
+	material := insertar("INSERT INTO materiales(codigo,nombre,unidad_medida,precio_unitario_actual_clp) VALUES(?,?,'m3',100)", "m-"+sufijo, "Material "+sufijo)
+	insertar("INSERT INTO inventario_aridos(planta_id,material_id,fisico_m3) VALUES(?,?,6)", planta, material)
+	stock := func(fisico, reservado float64) {
+		t.Helper()
+		var f, r float64
+		if e := db.QueryRow("SELECT fisico_m3,reservado_m3 FROM inventario_aridos WHERE planta_id=? AND material_id=?", planta, material).Scan(&f, &r); e != nil || f != fisico || r != reservado {
+			t.Fatalf("stock esperado %.3f/%.3f y recibido %.3f/%.3f: %v", fisico, reservado, f, r, e)
+		}
+	}
+	transaccion := func(fn func(*sql.Tx) error) error {
+		tx, e := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+		if e != nil {
+			return e
+		}
+		defer tx.Rollback()
+		if e = fn(tx); e != nil {
+			return e
+		}
+		return tx.Commit()
+	}
+	crear := func(op int, nombre string) (string, error) {
+		e := solicitudMunicipal{Operacion: fmt.Sprintf("00000000-0000-4000-8000-%012d", op), Planta: planta, RUT: "12.345.678-5", Nombre: nombre, Apellido: "Municipal", Correo: "caja@example.test", Celular: "999999999", Total: 600, Lineas: []lineaSolicitudMunicipal{{Material: material, Cantidad: 6, Solicitada: 8}}}
+		if err := normalizarSolicitudMunicipal(&e); err != nil {
+			return "", err
+		}
+		var folio string
+		err := transaccion(func(tx *sql.Tx) error { f, err := registrarSolicitudMunicipal(ctx, tx, mop, e); folio = f; return err })
+		return folio, err
+	}
+	documento := func(p perfil, folio, accion string, d documentoMunicipal) error {
+		return transaccion(func(tx *sql.Tx) error { return s.registrarDocumentoMunicipal(ctx, tx, p, folio, accion, d) })
+	}
+	detalle := func(folio string) tramiteMunicipal {
+		t.Helper()
+		var filas []tramiteMunicipal
+		err := transaccion(func(tx *sql.Tx) error {
+			var err error
+			filas, err = leerFilasMunicipales(ctx, tx, "o.folio=?", []any{folio}, 0)
+			return err
+		})
+		if err != nil || len(filas) != 1 {
+			t.Fatalf("detalle %s: %v, %v", folio, filas, err)
+		}
+		return filas[0]
+	}
+	hoy, err := fechaMinimaRetiroQR(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pago := documentoMunicipal{Comprobante: "CAJA-" + sufijo, Fecha: hoy, Monto: 600}
+	cancelado, err := crear(1, "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err = documento(mop, cancelado, "anular", documentoMunicipal{Motivo: "Desistimiento del vecino"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stock(6, 0)
+	if detalle(cancelado).Estado != "anulado" {
+		t.Fatal("Falta el estado de anulación")
+	}
+	folio, err := crear(2, "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repetido, e := crear(2, "Ana"); e != nil || repetido != folio {
+		t.Fatalf("reintento de solicitud: %s %v", repetido, e)
+	}
+	if _, e := crear(2, "Otra"); e == nil {
+		t.Fatal("Se aceptó reusar el identificador para otra solicitud")
+	}
+	if _, e := crear(3, "Ana"); e == nil {
+		t.Fatal("Se comprometió dos veces el mismo material")
+	}
+	stock(6, 6)
+	f := detalle(folio)
+	if f.Estado != "pendiente_giro" || f.Token != "" || len(f.Materiales) != 1 || f.Materiales[0].Solicitado != 8 || f.Materiales[0].Cantidad != 6 {
+		t.Fatalf("solicitud: %+v", f)
+	}
+	if err = documento(caja, folio, "pago", pago); err == nil {
+		t.Fatal("Se acreditó un pago sin giro")
+	}
+	giro := documentoMunicipal{Giro: "GIRO-" + sufijo}
+	for i := 0; i < 2; i++ {
+		if err = documento(atencion, folio, "giro", giro); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if detalle(folio).Estado != "pendiente_pago" {
+		t.Fatal("Falta giro")
+	}
+	incorrecto := pago
+	incorrecto.Monto--
+	if err = documento(caja, folio, "pago", incorrecto); err == nil {
+		t.Fatal("Se acreditó un monto distinto")
+	}
+	for i := 0; i < 2; i++ {
+		if err = documento(caja, folio, "pago", pago); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f = detalle(folio)
+	if f.Estado != "pendiente_visacion" || f.Token == "" || f.Comprobante != pago.Comprobante || f.Giro != giro.Giro {
+		t.Fatalf("pago: %+v", f)
+	}
+	if err = documento(mop, folio, "anular", documentoMunicipal{Motivo: "Prueba"}); err == nil {
+		t.Fatal("Se liberó una reserva pagada")
+	}
+	var n int
+	if err = db.QueryRow("SELECT COUNT(*) FROM correos_compra_aridos WHERE orden_id=?", f.orden).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("cola de correo %d %v", n, err)
+	}
+	recibo, tokenCorreo, destinatario, vigente, err := s.leerReciboCorreoCompra(ctx, f.orden, false)
+	if err != nil || recibo.caja == nil || recibo.caja.comprobante != pago.Comprobante || recibo.caja.giro != giro.Giro || !vigente || tokenCorreo != f.Token || destinatario != "caja@example.test" {
+		t.Fatalf("El comprobante debe dirigirse al correo del titular y mostrar los documentos oficiales de Caja: %v %v", recibo, err)
+	}
+	ficha, err := s.cargarFichaRetiroQR(ctx, f.Token, mop)
+	if err != nil || len(ficha.Plantas) != 1 || ficha.Plantas[0].ID != planta || ficha.ComprobanteCaja != pago.Comprobante || ficha.GiroMunicipal != giro.Giro {
+		t.Fatalf("planta ya reservada: %+v %v", ficha, err)
+	}
+	ensayo := &Servidor{db: db, modoPruebas: true}
+	if vista, e := ensayo.cargarFichaRetiroQR(ctx, f.Token, mop); e != nil || !vista.PuedeEmitir || vista.Simulado {
+		t.Fatalf("El flujo de Caja debe poder ensayarse en la base aislada: %+v %v", vista, e)
+	}
+	emitir := entradaRetiroQR{RUT: f.RUT, Planta: otra, FechaRetiro: hoy, IdentidadVerificada: true}
+	if err = s.emitirComprobanteRetiroQR(ctx, mop, f.Token, emitir); !errors.Is(err, errSinPermiso) {
+		t.Fatalf("se permite operar una planta ajena: %v", err)
+	}
+	emitir.Planta = planta
+	for _, servidor := range []*Servidor{ensayo, s} {
+		if err = servidor.emitirComprobanteRetiroQR(ctx, mop, f.Token, emitir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stock(6, 6)
+	f = detalle(folio)
+	if f.Estado != "autorizado" || f.FolioRetiro == "" {
+		t.Fatalf("visación: %+v", f)
+	}
+	chofer := insertar("INSERT INTO choferes(nombre) VALUES(?)", "Chofer "+sufijo)
+	vehiculo := insertar("INSERT INTO vehiculos(patente) VALUES(?)", sufijo[len(sufijo)-7:])
+	viaje := entradaEntregaRetiroQR{RUT: f.RUT, FolioComprobante: f.FolioRetiro, IdentidadVerificada: true, Operacion: "00000000-0000-4000-8000-000000000010", Fecha: hoy, Chofer: chofer, Vehiculo: vehiculo, Lineas: []lineaFlujo{{Material: material, Cantidad: 2}}}
+	for _, servidor := range []*Servidor{ensayo, s} {
+		if err = servidor.registrarEntregaRetiroQR(ctx, operador, f.Token, viaje); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stock(4, 4)
+	if f := detalle(folio); f.Estado != "parcial" || f.Materiales[0].Entregado != 2 {
+		t.Fatalf("entrega parcial: %+v", f)
+	}
+	var resumen resumenVentasMOP
+	err = transaccion(func(tx *sql.Tx) error {
+		var err error
+		resumen, err = consultarResumenMunicipal(ctx, tx, mop)
+		return err
+	})
+	if err != nil || resumen.EtapasMunicipales["parcial"] != 1 || resumen.Cobros.RealClp != 600 || resumen.AvanceGeneral.EntregadoM3 != 2 || len(resumen.Materiales) != 1 || resumen.Materiales[0].PendienteM3 != 4 {
+		t.Fatalf("El resumen debe reflejar la entrega parcial y el cobro de Caja de esta planta: %+v %v", resumen, err)
+	}
+	viaje.Operacion = "00000000-0000-4000-8000-000000000011"
+	viaje.Lineas[0].Cantidad = 4
+	if err = s.registrarEntregaRetiroQR(ctx, operador, f.Token, viaje); err != nil {
+		t.Fatal(err)
+	}
+	stock(0, 0)
+	if f := detalle(folio); f.Estado != "entregado" || f.Materiales[0].Entregado != 6 {
+		t.Fatalf("entrega total: %+v", f)
+	}
+	listar := func(p perfil, params string) []tramiteMunicipal {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/api/tramites-municipales?buscar="+folio+params, nil)
+		r = r.WithContext(context.WithValue(r.Context(), clavePerfil, p))
+		w := httptest.NewRecorder()
+		s.listarTramitesMunicipales(w, r)
+		if w.Code != 200 {
+			t.Fatalf("consulta: %d %s", w.Code, w.Body)
+		}
+		var res struct {
+			Filas []tramiteMunicipal
+			Total int
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || res.Total != len(res.Filas) {
+			t.Fatalf("respuesta: %s", w.Body)
+		}
+		return res.Filas
+	}
+	if l := listar(clienteSinVinculo, "&ambito=cliente"); len(l) != 0 {
+		t.Fatal("trámite visible a un cliente no vinculado")
+	}
+	insertar("INSERT INTO usuarios_solicitantes(usuario_id,solicitante_id,vinculado_por) SELECT ?,pe.solicitante_id,? FROM pedidos_aridos pe JOIN cotizaciones_aridos c ON c.pedido_id=pe.id JOIN ordenes_pago_aridos o ON o.cotizacion_id=c.id WHERE o.id=?", clienteSinVinculo.ID, mop.ID, f.orden)
+	if l := listar(clienteSinVinculo, "&ambito=cliente"); len(l) != 1 || l[0].AutorizadoPor != "" {
+		t.Fatal("seguimiento de titular vinculado incorrecto")
+	}
+	if l := listar(caja, "&pagados=1&estado=entregado&materialId="+strconv.FormatInt(material, 10)); len(l) != 1 || !strings.Contains(l[0].Cliente, "Ana") {
+		t.Fatal("el enlace desde resumen no encuentra el trámite")
+	}
+	if err = transaccion(func(tx *sql.Tx) error {
+		_, err := moverStockFlujo(ctx, tx, mop, entradaFlujo{Planta: planta, Tipo: "produccion", Nota: "Nueva producción QA", Lineas: []lineaFlujo{{Material: material, Cantidad: 6}}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	type intento struct {
+		folio string
+		err   error
+	}
+	salida := make(chan intento, 2)
+	inicio := make(chan struct{})
+	for _, op := range []int{4, 5} {
+		go func() { <-inicio; f, e := crear(op, "Ana"); salida <- intento{f, e} }()
+	}
+	close(inicio)
+	primero, segundo := <-salida, <-salida
+	if (primero.err == nil) == (segundo.err == nil) {
+		t.Fatalf("La reserva concurrente debe permitir una sola autorización: %v %v", primero, segundo)
+	}
+	exitoso := primero.folio
+	if exitoso == "" {
+		exitoso = segundo.folio
+	}
+	stock(6, 6)
+	if e := documento(atencion, exitoso, "giro", giro); e == nil {
+		t.Fatal("El mismo giro se asignó a dos trámites")
+	}
+	if err = documento(atencion, exitoso, "giro", documentoMunicipal{Giro: "OTRO-" + sufijo}); err != nil {
+		t.Fatal(err)
+	}
+	if err = documento(caja, exitoso, "pago", pago); err == nil {
+		t.Fatal("Un comprobante acreditó dos pagos distintos")
+	}
+	if f := detalle(exitoso); f.Estado != "pendiente_pago" || f.Token != "" {
+		t.Fatalf("No se revirtió el intento de pago duplicado: %+v", f)
+	}
+}

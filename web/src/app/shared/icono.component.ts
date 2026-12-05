@@ -21,6 +21,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         @case ('actualizar') { <path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5" /> }
         @case ('imprimir') { <path d="M7 8V3h10v5M7 17H4V9h16v8h-3M7 14h10v7H7zM16 11h1" /> }
         @case ('tarjeta') { <rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h3" /> }
+        @case ('tesoreria') { <path d="m3 8 9-5 9 5H3Zm2 12h14M7 10v7m5-7v7m5-7v7" /> }
         @case ('grafico') { <path d="M4 3v17h17M8 16v-4m5 4V7m5 9v-6" /> }
         @case ('calendario') { <path d="M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Zm2-2v4m10-4v4M3 9h18" /> }
         @default { <circle cx="12" cy="12" r="8" /> }

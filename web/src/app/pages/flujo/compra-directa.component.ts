@@ -14,7 +14,7 @@ import { PagoSimuladoComponent } from './pago-simulado.component';
 
 type Tarifa = { id: number; nombre: string; precio: number | string | null };
 type Compra = { folio: string; token?: string; total: number; simulado: boolean; estado: 'pendiente' | 'confirmado' | 'en_revision' | 'rechazado'; urlPago?: string };
-export type ConfiguracionPago = { pagoSimulado: boolean; pagoHabilitado: boolean; modoPruebas?: boolean; motivo?: string };
+export type ConfiguracionPago = { compraDirectaHabilitada: boolean; pagoSimulado: boolean; pagoHabilitado: boolean; modoPruebas?: boolean; motivo?: string };
 
 const precioMaximo = 1_000_000_000;
 const cantidadMaxima = 999_999_999_999;

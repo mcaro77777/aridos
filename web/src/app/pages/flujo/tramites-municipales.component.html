@@ -1,0 +1,108 @@
+@if (aviso()) { <p role="status" class="alerta alerta--exito solo-pantalla">{{ aviso() }}</p> }
+@if (modo === 'nueva') {
+  <app-autorizacion-disponibilidad (cancelar)="navegar({nueva: null})" (procesando)="procesando.emit($event)" (creado)="creado($event)" />
+} @else if (modo === 'lista') {
+  <section class="tarjeta ficha">
+    <form class="herramientas" role="search" (ngSubmit)="filtrar()">
+      <label class="campo"><span>Buscar trámite</span><input name="buscar" type="search" maxlength="120" placeholder="Folio, RUT o nombre" [(ngModel)]="buscar" /></label>
+      <label class="campo"><span>Etapa</span><select name="estado" [(ngModel)]="filtro" (ngModelChange)="filtrar()">
+        <option value="todos">Todas las etapas</option>@for (e of claves; track e) { <option [value]="e">{{ estados[e] }}</option> }
+      </select></label>
+      <button type="submit" class="boton boton--secundario"><app-icono nombre="buscar" /> Buscar</button>
+      @if (oficina() === 'mop') { <button type="button" class="boton nueva" (click)="navegar({nueva: 1})"><app-icono nombre="mas" /> Nueva solicitud</button> }
+    </form>
+    @if (materialId || pagados) { <p class="filtro-activo">Mostrando {{ pagados ? 'trámites pagados' : 'trámites' }}{{ materialId ? ' del material seleccionado' : '' }}. <button class="boton boton--texto" type="button" (click)="navegar({materialId: null, pagados: null, estado: 'todos', pagina: 1})">Quitar filtro</button></p> }
+    @if (error()) {
+      <p class="alerta alerta--error" role="alert">{{ error() }} <button type="button" class="boton boton--texto" (click)="actualizar()">Reintentar</button></p>
+    } @else if (cargando()) {
+      <p role="status" class="mensaje">Consultando trámites…</p>
+    } @else if (filas().length) {
+      <div class="tabla-scroll"><table>
+        <thead><tr><th>Folio</th><th>Solicitante</th><th>Planta</th><th>Etapa</th><th>Monto</th><th><span class="solo-lector">Acción</span></th></tr></thead>
+        <tbody>@for (t of filas(); track t.folio) {
+          <tr><td><strong>{{ t.folio }}</strong><small>{{ t.creadoEn | date:'dd/MM/yyyy' }}</small></td><td>{{ t.cliente }}<small>{{ t.rut }}</small></td><td>{{ t.planta }}</td>
+            <td><span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span></td>
+            <td>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
+            <td><button type="button" class="boton boton--secundario" (click)="navegar({folio: t.folio})">{{ accionFila(t) }}</button></td></tr>
+        }</tbody>
+      </table></div>
+      @if (total() > 50) {
+        <nav class="banda paginacion" aria-label="Páginas de trámites"><span>{{ total() }} trámites · Página {{ pagina }}</span><div class="acciones">
+          <button class="boton boton--secundario" type="button" [disabled]="pagina === 1" (click)="filtrar(pagina - 1)">Anterior</button>
+          <button class="boton boton--secundario" type="button" [disabled]="pagina * 50 >= total()" (click)="filtrar(pagina + 1)">Siguiente</button>
+        </div></nav>
+      }
+    } @else {
+      <p class="mensaje" role="status">{{ buscar ? 'No encontramos trámites con esos datos.' : filtro === 'pendiente_giro' ? 'No hay autorizaciones pendientes de giro.' : filtro === 'pendiente_pago' ? 'No hay giros pendientes de pago.' : 'No hay trámites para esta selección.' }}
+        @if (filtro !== 'todos' || buscar) { <button class="boton boton--texto" type="button" (click)="navegar({estado: 'todos', buscar: null, pagina: 1, materialId: null, pagados: null})">Ver todos los trámites</button> }
+      </p>
+    }
+  </section>
+  @if (oficina() === 'mop') { <a class="enlace-previo" [routerLink]="[]" [queryParams]="{seccion:'comprobantes-retiro'}">Consultar ventas anteriores</a> }
+} @else {
+  <div class="banda solo-pantalla">
+    <button class="boton boton--secundario" type="button" (click)="navegar({folio: null, nueva: null})" [disabled]="enviando()"><app-icono nombre="volver" /> Volver a trámites</button>
+    @if (seleccion(); as t) { <button class="boton boton--secundario" type="button" (click)="imprimir()"><app-icono nombre="imprimir" /> {{ t.estado === 'anulado' ? 'Imprimir constancia de anulación' : 'Imprimir autorización' }}</button> }
+  </div>
+  @if (cargando()) { <p class="mensaje" role="status">Abriendo el trámite…</p> }
+  @if (error()) { <div class="alerta alerta--error solo-pantalla" role="alert">{{ error() }} <button class="boton boton--texto" type="button" (click)="actualizar()" [disabled]="enviando()">Actualizar ficha</button></div> }
+  @if (seleccion(); as t) {
+    <article class="tarjeta ficha documento">
+      <header class="banda">
+        <div><small class="solo-impresion">Ministerio de Obras Públicas · Rapa Nui</small><h2>{{ t.estado === 'anulado' ? 'Constancia de solicitud anulada' : 'Autorización de disponibilidad' }}</h2><strong>{{ t.folio }}</strong></div>
+        <span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span>
+      </header>
+      <dl class="datos">
+        <div><dt>Solicitante</dt><dd>{{ t.cliente }}</dd></div><div><dt>RUT</dt><dd>{{ t.rut }}</dd></div>
+        <div><dt>Planta</dt><dd>{{ t.planta }}</dd></div><div><dt>Fecha de solicitud</dt><dd>{{ t.creadoEn | date:'dd/MM/yyyy' }}</dd></div>
+        @if (t.autorizadoPor) { <div><dt>Autorizó en el MOP</dt><dd>{{ t.autorizadoPor }}</dd></div> }
+        @if (t.giro) { <div><dt>Giro municipal</dt><dd>{{ t.giro }}</dd></div> }
+        @if (t.comprobante) { <div><dt>Comprobante municipal</dt><dd>{{ t.comprobante }}</dd></div> }
+        @if (t.fechaPago) { <div><dt>Fecha de pago</dt><dd>{{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+        @if (t.giradoPor) { <div><dt>Registró el giro</dt><dd>{{ t.giradoPor }}</dd></div> }
+        @if (t.pagoRegistradoPor) { <div><dt>Acreditó el pago</dt><dd>{{ t.pagoRegistradoPor }}</dd></div> }
+        @if (t.folioRetiro) { <div><dt>Comprobante de retiro</dt><dd>{{ t.folioRetiro }}</dd></div> }
+      </dl>
+      <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Solicitado</th><th>Aprobado</th><th>Precio por m³</th><th>Entregado</th></tr></thead>
+        <tbody>@for (m of t.materiales; track m.materialId) {
+          <tr><td>{{ m.material }}</td><td>{{ m.solicitadoM3 | number:'1.0-3' }} m³</td><td><strong>{{ m.cantidadM3 | number:'1.0-3' }} m³</strong></td>
+            <td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ m.entregadoM3 | number:'1.0-3' }} m³</td></tr>
+        }</tbody>
+      </table></div>
+      <div class="banda pie"><p>{{ indicaciones[t.estado] }}</p><div><small>Total del trámite</small><strong class="total">{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div></div>
+      @if (t.motivoAnulacion) { <p><strong>Motivo de anulación</strong> · {{ t.motivoAnulacion }}</p> }
+    </article>
+    @if (t.estado === 'pendiente_giro' && oficina() === 'atencion') {
+      <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('giro')">
+        <h2>Registrar giro municipal</h2>
+        <div class="herramientas"><label class="campo"><span>Número del giro emitido por la Municipalidad</span><input name="giro" [(ngModel)]="giro" required maxlength="100" /></label>
+          <button type="submit" class="boton" [disabled]="enviando() || !giro.trim()"><app-icono nombre="cheque" /> Registrar giro</button></div>
+      </form>
+    }
+    @if (t.estado === 'pendiente_pago' && oficina() === 'tesoreria') {
+      <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('pago')">
+        <h2>Acreditar pago de Caja</h2>
+        <div class="herramientas">
+          <label class="campo"><span>Número del comprobante municipal</span><input name="recibo" [(ngModel)]="comprobante" required maxlength="100" /></label>
+          <label class="campo"><span>Fecha del pago</span><input type="date" name="fechaPago" [(ngModel)]="fechaPago" required /></label>
+          <label class="campo"><span>Monto del comprobante ($)</span><input type="number" name="monto" [(ngModel)]="pago" required min="1" step="1" /></label>
+          <button type="submit" class="boton" [disabled]="enviando() || !comprobante.trim()"><app-icono nombre="cheque" /> Acreditar pago</button>
+        </div>
+      </form>
+    }
+    @if (oficina() === 'mop' && t.token && (t.estado === 'pendiente_visacion' || t.folioRetiro)) {
+      <a class="boton solo-pantalla" [routerLink]="['/retiro', t.token]"><app-icono [nombre]="t.folioRetiro ? 'imprimir' : 'cheque'" />{{ t.folioRetiro ? 'Ver comprobante de retiro' : 'Verificar identidad y autorizar retiro' }}</a>
+    }
+    @if (oficina() === 'mop' && (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago')) {
+      @if (!mostrandoAnulacion()) { <button type="button" class="boton boton--texto solo-pantalla" (click)="mostrandoAnulacion.set(true)">Anular solicitud</button> }
+      @else {
+        <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('anular')"><h2>Anular solicitud</h2>
+          <p>Los m³ volverán a estar disponibles en la planta. @if (t.giro) { Confirma primero con la Municipalidad que el giro quedó sin efecto. }</p>
+          <div class="herramientas"><label class="campo"><span>Motivo</span><input name="motivo" required maxlength="255" [(ngModel)]="motivo" /></label>
+            <button type="submit" class="boton boton--secundario" [disabled]="enviando() || !motivo.trim()">Confirmar anulación</button>
+            <button type="button" class="boton boton--texto" [disabled]="enviando()" (click)="mostrandoAnulacion.set(false)">Volver</button></div>
+        </form>
+      }
+    }
+  }
+}

@@ -42,6 +42,7 @@ type comprobanteRetiroQR struct {
 }
 
 type fichaRetiroQR struct {
+	caja              *pagoCajaTramite
 	Token             string               `json:"token"`
 	Folio             string               `json:"folio"`
 	Cliente           string               `json:"cliente"`
@@ -50,6 +51,8 @@ type fichaRetiroQR struct {
 	PagadoEn          time.Time            `json:"pagadoEn"`
 	Simulado          bool                 `json:"simulado"`
 	Estado            string               `json:"estado"`
+	GiroMunicipal     string               `json:"giroMunicipal,omitempty"`
+	ComprobanteCaja   string               `json:"comprobanteCaja,omitempty"`
 	PuedeEmitir       bool                 `json:"puedeEmitir"`
 	FechaMinimaRetiro string               `json:"fechaMinimaRetiro,omitempty"`
 	PuedeEntregar     bool                 `json:"puedeEntregar"`
@@ -83,6 +86,8 @@ LEFT JOIN plantas p ON p.id=q.planta_id`
 
 const nombreRetiroPresencialSQL = `COALESCE(CONCAT(vp.nombre,' ',vp.apellido),s.nombre)`
 const enlaceRetiroPresencialSQL = ` LEFT JOIN ventas_presenciales_aridos vp ON vp.orden_id=o.id`
+const nombreTitularMunicipalSQL = `COALESCE(CONCAT(tm.nombre,' ',tm.apellido),CONCAT(vp.nombre,' ',vp.apellido),s.nombre)`
+const enlaceTitularMunicipalSQL = enlaceRetiroPresencialSQL + ` LEFT JOIN tramites_municipales_aridos tm ON tm.orden_id=o.id`
 const fechaRetiroSQL = `DATE_FORMAT(q.fecha_retiro,'%Y-%m-%d')`
 
 const estadoRetiroQR = `CASE
@@ -164,8 +169,14 @@ func registrarRetiroDigital(ctx context.Context, tx *sql.Tx, ordenID int64, rut 
 	return token, err
 }
 
+// En la base de ensayo también se puede recorrer el trámite presencial con su recibo de Caja.
+const modoRetiroQR = `(?=0 OR q.simulado=1 OR EXISTS(SELECT 1 FROM pagos_aridos pcm
+	JOIN cuentas_recaudadoras cc ON cc.id=pcm.cuenta_recaudadora_id
+	WHERE pcm.orden_id=q.orden_id AND pcm.canal='caja_municipal' AND pcm.estado='confirmado'
+	AND cc.codigo='` + cuentaCajaTramites + `'))`
+
 func (s *Servidor) alcanceRetiroQR(p perfil, enChancadora bool) (string, []any, error) {
-	const modo = "(?=0 OR q.simulado=1)"
+	const modo = modoRetiroQR
 	const asignada = `EXISTS(SELECT 1 FROM usuarios_plantas up WHERE up.usuario_id=? AND up.planta_id=q.planta_id)`
 	if enChancadora {
 		if !p.permite("operador_chancadora") || p.ID <= 0 {
@@ -243,7 +254,10 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 		}
 		return err
 	}
-	err = consultar(nombreRetiroPresencialSQL, enlaceRetiroPresencialSQL)
+	err = consultar(nombreTitularMunicipalSQL, enlaceTitularMunicipalSQL)
+	if tablaMySQLNoExiste(err) {
+		err = consultar(nombreRetiroPresencialSQL, enlaceRetiroPresencialSQL)
+	}
 	if tablaMySQLNoExiste(err) {
 		err = consultar("s.nombre", "")
 	}
@@ -252,6 +266,13 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 	}
 	if err != nil {
 		return ficha, err
+	}
+	if caja, err := leerPagoCajaTramite(ctx, tx, token); err != nil {
+		return ficha, err
+	} else if caja != nil {
+		ficha.caja = caja
+		ficha.GiroMunicipal = caja.giro
+		ficha.ComprobanteCaja = caja.comprobante
 	}
 	if folio.Valid {
 		ficha.Comprobante = &comprobanteRetiroQR{
@@ -276,7 +297,22 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 		if err != nil {
 			return ficha, err
 		}
-		ficha.Plantas, err = plantasParaRetiroQR(ctx, tx, cotizacion)
+		if ficha.GiroMunicipal != "" {
+			// La planta de esta autorización ya tiene reservado el volumen, incluso si el saldo libre es cero.
+			var reservada plantaRetiroQR
+			err = tx.QueryRowContext(ctx, `SELECT pl.id,pl.nombre FROM tramites_municipales_aridos t
+				JOIN ordenes_pago_aridos o ON o.id=t.orden_id JOIN plantas pl ON pl.id=t.planta_id AND pl.activa=1
+				WHERE o.cotizacion_id=? AND (? OR EXISTS(SELECT 1 FROM usuarios_plantas up WHERE up.usuario_id=? AND up.planta_id=pl.id))`,
+				cotizacion, p.permite(), p.ID).Scan(&reservada.ID, &reservada.Nombre)
+			if errors.Is(err, sql.ErrNoRows) {
+				ficha.PuedeEmitir = false
+				err = nil
+			} else if err == nil {
+				ficha.Plantas = []plantaRetiroQR{reservada}
+			}
+		} else {
+			ficha.Plantas, err = plantasParaRetiroQR(ctx, tx, cotizacion)
+		}
 		if err != nil {
 			return ficha, err
 		}
@@ -384,7 +420,10 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 		}
 		return rows, err
 	}
-	rows, err := consultar(nombreRetiroPresencialSQL, enlaceRetiroPresencialSQL)
+	rows, err := consultar(nombreTitularMunicipalSQL, enlaceTitularMunicipalSQL)
+	if tablaMySQLNoExiste(err) {
+		rows, err = consultar(nombreRetiroPresencialSQL, enlaceRetiroPresencialSQL)
+	}
 	if tablaMySQLNoExiste(err) {
 		rows, err = consultar("s.nombre", "")
 	}
@@ -461,8 +500,8 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 	defer tx.Rollback()
 	var ordenID int64
 	var simulado bool
-	if err = tx.QueryRowContext(ctx, `SELECT orden_id,simulado FROM control_retiros_aridos
-		WHERE token=? AND (?=0 OR simulado=1)`, token, s.modoPruebas).Scan(&ordenID, &simulado); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT q.orden_id,q.simulado FROM control_retiros_aridos q
+		WHERE q.token=? AND `+modoRetiroQR, token, s.modoPruebas).Scan(&ordenID, &simulado); err != nil {
 		if tablaMySQLNoExiste(err) {
 			return sql.ErrNoRows
 		}
@@ -471,6 +510,11 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 	orden, err := leerOrden(ctx, tx, ordenID)
 	if err != nil {
 		return err
+	}
+	if orden.cuentaMunicipal {
+		if err = accesoPlanta(ctx, tx, p, datos.Planta); err != nil {
+			return err
+		}
 	}
 	var planta sql.NullInt64
 	var fechaRegistrada sql.NullString
@@ -546,6 +590,13 @@ func comprobarPagoRetiroQR(ctx context.Context, tx *sql.Tx, orden, monto int64, 
 			WHERE p.orden_id=? AND p.canal='banco' AND p.medio='transferencia'
 				AND p.estado='confirmado' AND p.monto_clp=?)`, medioTransferenciaVenta, orden, monto).Scan(&confirmado)
 		if err != nil && !tablaMySQLNoExiste(err) {
+			return err
+		}
+	}
+	if !confirmado && !simulado {
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_aridos p JOIN cuentas_recaudadoras a ON a.id=p.cuenta_recaudadora_id
+			WHERE p.orden_id=? AND a.codigo=? AND p.canal='caja_municipal' AND p.estado='confirmado' AND p.monto_clp=?)`, orden, cuentaCajaTramites, monto).Scan(&confirmado)
+		if err != nil {
 			return err
 		}
 	}

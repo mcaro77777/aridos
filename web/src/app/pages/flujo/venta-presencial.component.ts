@@ -21,7 +21,7 @@ type Cliente = { rut: string; nombre: string; apellido: string; celular: string;
 type Medio = 'tarjeta' | 'transferencia';
 type Tarifa = { id: number; nombre: string; precioActual: number | null };
 type Cuenta = { id: number; codigo: string; titular: string; rutTitular: string; banco: string; tipoCuenta: string; numeroCuenta: string };
-type Configuracion = { tarjetaHabilitada: boolean; tarjetaSimulada: boolean; tarjetasMotivo?: string; cuentas: Cuenta[] };
+type Configuracion = { compraDirectaHabilitada: boolean; tarjetaHabilitada: boolean; tarjetaSimulada: boolean; tarjetasMotivo?: string; cuentas: Cuenta[] };
 type Solicitud = Cliente & {
   lineas: { material: number; cantidad: number }[]; total: number; operacion: string;
   medio: Medio; cuenta?: number; referencia?: string; fecha?: string;

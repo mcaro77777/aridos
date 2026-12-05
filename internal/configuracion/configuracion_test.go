@@ -3,6 +3,7 @@ package configuracion
 import "testing"
 
 func TestCargarMinimo(t *testing.T) {
+	t.Setenv("ARIDOS_COMPRA_DIRECTA", "")
 	t.Setenv("ARIDOS_MODO_PRUEBAS", "")
 	t.Setenv("ARIDOS_PAGO_SIMULADO", "")
 	t.Setenv("DATABASE_DSN", "usuario:clave@tcp(mysql:3306)/gestion_aridos")
@@ -13,7 +14,7 @@ func TestCargarMinimo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Puerto != "8080" || c.DirectorioCliente != "ClientApp" || c.DuracionSesion.Hours() != 12 {
+	if c.CompraDirecta || c.Puerto != "8080" || c.DirectorioCliente != "ClientApp" || c.DuracionSesion.Hours() != 12 {
 		t.Fatalf("valores predeterminados inesperados: %+v", c)
 	}
 }

@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe, DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -62,6 +62,7 @@ const estados: Record<EstadoCompra, Orientacion> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AtencionComprasComponent {
+  readonly compraDirectaHabilitada = input(false);
   private readonly http = inject(HttpClient);
   private readonly destruccion = inject(DestroyRef);
   private peticionCompras?: Subscription;
@@ -146,6 +147,10 @@ export class AtencionComprasComponent {
   }
 
   orientacion(estado: EstadoCompra): Orientacion {
+    if (!this.compraDirectaHabilitada()) {
+      if (estado === 'pendiente' || estado === 'rechazado') return { ...estados[estado], paso: 'Consulta con Tesorería el estado de esta compra anterior.' };
+      if (estado === 'anulada') return { ...estados.anulada, paso: 'Para solicitar áridos, acude a la oficina del MOP.' };
+    }
     return estados[estado] ?? { nombre: 'Estado por revisar', tono: 'advertencia', paso: 'Confirma el estado de la compra antes de indicar un retiro.' };
   }
 

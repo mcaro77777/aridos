@@ -93,6 +93,10 @@ func llamarFlow(ctx context.Context, metodo, ruta string, params url.Values) (da
 }
 
 func (s *Servidor) iniciarFlow(w http.ResponseWriter, r *http.Request) {
+	if !s.compraDirecta {
+		s.errorFlujo(w, conflicto(mensajeCompraPresencial))
+		return
+	}
 	if s.usaPagoSimulado() {
 		s.errorFlujo(w, conflicto("La compra en línea usa actualmente la tarjeta de prueba"))
 		return
@@ -184,6 +188,9 @@ func (s *Servidor) crearCheckoutFlow(ctx context.Context, tx *sql.Tx, p perfil, 
 	o, err := leerOrden(ctx, tx, id)
 	if err != nil {
 		return "", err
+	}
+	if o.cuentaMunicipal {
+		return "", conflicto("El pago de este trámite se registra en Tesorería municipal")
 	}
 	if o.cuentaSimulada {
 		return "", conflicto("Esta orden corresponde a un pago de prueba")

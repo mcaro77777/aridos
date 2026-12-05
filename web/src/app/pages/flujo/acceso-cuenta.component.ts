@@ -88,13 +88,13 @@ const longitudClave = { minima: 12, maxima: 256 };
             </div>
           </fieldset>
           @if (perfiles().includes('cliente') && !actual.vinculado_cliente && !actual.perfiles.includes('cliente')) {
-            <p class="ayuda-clave">Se creará una ficha para que esta cuenta pueda comprar en el portal.</p>
+            <p class="ayuda-clave">Se creará una ficha para que esta cuenta pueda consultar sus trámites en el portal.</p>
           }
           @if (permitePlantas()) {
             <fieldset class="seleccion-perfiles" [disabled]="ocupado()">
               <legend>Plantas asignadas</legend>
               @if (plantas().length) {
-                <p>{{ requierePlantas() ? 'Selecciona al menos una planta para el operador.' : 'Selecciona las plantas cuyo stock podrá modificar esta cuenta MOP.' }}</p>
+                <p>{{ requierePlantas() ? 'Selecciona al menos una planta para el operador.' : 'Selecciona las plantas donde esta cuenta MOP podrá gestionar stock y autorizar retiros.' }}</p>
                 <div class="opciones-perfiles">
                   @for (planta of plantas(); track planta.id) {
                     <label class="opcion-perfil" [class.seleccionada]="seleccionPlantas().includes(planta.id)">
@@ -295,7 +295,7 @@ export class AccesoCuentaComponent {
 
   registrarPlanta(): void {
     const planta = this.nuevaPlanta();
-    if (!planta || !this.puedeRegistrarPlanta() || !this.requierePlantas()) return;
+    if (!planta || !this.puedeRegistrarPlanta() || !this.permitePlantas()) return;
     const nombre = planta.nombre.trim();
     this.errorPlanta.set('');
     this.registrandoPlanta.set(true);

@@ -80,6 +80,9 @@ func autorizarRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFl
 	if err != nil {
 		return nil, err
 	}
+	if o.cuentaMunicipal {
+		return nil, conflicto("Este trámite requiere visación del MOP después del pago municipal")
+	}
 	digital, err := hayRetiroDigitalFlujo(ctx, tx, e.ID)
 	if err != nil {
 		return nil, err
@@ -121,6 +124,27 @@ func autorizarOrdenRetiroFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entr
 	}
 	if _, err = tx.ExecContext(ctx, "INSERT INTO solicitudes_materiales(solicitud_id,material_id,cantidad_comprada,precio_unitario_aplicado_clp) SELECT ?,cm.material_id,cm.cantidad_m3,cm.precio_unitario_clp FROM ordenes_pago_aridos o JOIN cotizaciones_aridos_materiales cm ON cm.cotizacion_id=o.cotizacion_id WHERE o.id=?", solicitud, e.ID); err != nil {
 		return 0, err
+	}
+	if o.cuentaMunicipal {
+		// La autorización inicial ya comprometió el material en la planta del trámite.
+		var retiro int64
+		err = tx.QueryRowContext(ctx, `SELECT r.id FROM retiros_aridos r
+			JOIN tramites_municipales_aridos t ON t.orden_id=r.orden_id
+			WHERE r.orden_id=? AND r.estado='pendiente_visacion' AND t.planta_id=? AND t.pago_id IS NOT NULL AND t.anulado_en IS NULL
+			FOR UPDATE OF r`, e.ID, planta).Scan(&retiro)
+		if err == sql.ErrNoRows {
+			return 0, conflicto("Verifica el pago de Caja y la planta reservada en el trámite")
+		}
+		if err != nil {
+			return 0, err
+		}
+		if err = cambioRequerido(tx.ExecContext(ctx, "UPDATE retiros_aridos SET estado='autorizado',autorizado_por=?,autorizado_en=UTC_TIMESTAMP(3) WHERE id=?", p.ID, retiro)); err != nil {
+			return 0, err
+		}
+		if err = cambioRequerido(tx.ExecContext(ctx, "UPDATE ordenes_pago_aridos SET solicitud_id=? WHERE id=?", solicitud, e.ID)); err != nil {
+			return 0, err
+		}
+		return retiro, nil
 	}
 	retiro, err := insertarID(ctx, tx, "INSERT INTO retiros_aridos(orden_id,autorizado_por) VALUES(?,?)", e.ID, p.ID)
 	if err != nil {

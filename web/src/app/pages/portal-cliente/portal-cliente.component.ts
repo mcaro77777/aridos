@@ -30,8 +30,12 @@ import { mensajeError } from '../../core/errores';
 
     <main class="contenedor contenido-portal">
       <section class="presentacion-portal" aria-labelledby="titulo-portal">
-        <h1 id="titulo-portal">Compra áridos<br>en <em>Rapa Nui</em></h1>
-        <p>Elige tus materiales, paga en línea y revisa cuándo puedes retirarlos.</p>
+        <h1 id="titulo-portal">Áridos de <em>Rapa Nui</em></h1>
+        @if (compraDirectaHabilitada()) {
+          <p>Elige tus materiales, paga en línea y revisa cuándo puedes retirarlos.</p>
+        } @else {
+          <p>Inicia tu solicitud en el MOP. En este portal puedes seguir el trámite y consultar cuánto material te queda por retirar.</p>
+        }
       </section>
 
       <section class="tarjeta tarjeta-acceso" aria-labelledby="titulo-acceso-cliente">
@@ -71,14 +75,15 @@ import { mensajeError } from '../../core/errores';
           </div>
         } @else if (registroHabilitado() === false) {
           <p class="opcion-registro texto-suave">
-            Si aún no tienes cuenta, puedes solicitar áridos en la ventanilla de Atención municipal.
+            Puedes iniciar tu solicitud en el MOP aunque aún no tengas cuenta.
           </p>
         }
       </section>
 
       <section class="pasos-compra" aria-labelledby="titulo-compra">
-        <h2 id="titulo-compra">Cómo comprar</h2>
+        <h2 id="titulo-compra">{{ compraDirectaHabilitada() ? 'Cómo comprar' : 'Cómo solicitar áridos' }}</h2>
         <ol>
+          @if (compraDirectaHabilitada()) {
           <li>
             <h3>Elige tus materiales</h3>
             <p>Escribe la cantidad que necesitas. El total se calcula automáticamente.</p>
@@ -91,6 +96,11 @@ import { mensajeError } from '../../core/errores';
             <h3>Retira tus áridos</h3>
             <p>Muestra el QR y tu cédula en el MOP. Lleva el comprobante timbrado y tu cédula a la planta.</p>
           </li>
+          } @else {
+            <li><h3>Solicita el material en el MOP</h3><p>Indica el árido y los metros cúbicos que necesitas. Guarda el folio de autorización.</p></li>
+            <li><h3>Paga en la Municipalidad</h3><p>Presenta tu autorización, solicita el giro y paga en Tesorería. Guarda el comprobante municipal.</p></li>
+            <li><h3>Autoriza el retiro y ve a la planta</h3><p>Presenta el comprobante en el MOP. Cuando tengas la autorización de retiro, lleva tu cédula y el comprobante timbrado a la chancadora.</p></li>
+          }
         </ol>
       </section>
     </main>
@@ -109,6 +119,7 @@ export class PortalClienteComponent {
   readonly mostrarClave = signal(false);
   readonly error = signal('');
   readonly registroHabilitado = signal<boolean | null>(null);
+  readonly compraDirectaHabilitada = signal(false);
   readonly sesionPersonal = computed(() =>
     this.auth.sesion()?.autenticado === true && !this.auth.tienePerfilCliente(),
   );
@@ -125,8 +136,11 @@ export class PortalClienteComponent {
       if (autenticado && this.auth.tienePerfilCliente()) this.abrirCuenta();
     });
 
-    this.http.get<{ habilitado: boolean }>('/api/auth/registro').pipe(takeUntilDestroyed()).subscribe({
-      next: ({ habilitado }) => this.registroHabilitado.set(habilitado === true),
+    this.http.get<{ habilitado: boolean; compraDirectaHabilitada: boolean }>('/api/auth/registro').pipe(takeUntilDestroyed()).subscribe({
+      next: ({ habilitado, compraDirectaHabilitada }) => {
+        this.registroHabilitado.set(habilitado === true);
+        this.compraDirectaHabilitada.set(compraDirectaHabilitada === true);
+      },
       error: () => this.registroHabilitado.set(false),
     });
   }

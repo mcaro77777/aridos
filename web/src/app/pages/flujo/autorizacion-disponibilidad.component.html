@@ -1,0 +1,39 @@
+<form class="tarjeta ficha" #formulario="ngForm" ngNativeValidate (ngSubmit)="guardar()">
+  <header class="banda"><h2>Nueva solicitud</h2><button type="button" class="boton boton--texto" (click)="cancelar.emit()" [disabled]="enviando()">Volver</button></header>
+  <fieldset class="sin-borde" [disabled]="enviando()">
+    <legend>Datos del solicitante</legend>
+    <div class="campos">
+      <label class="campo"><span>RUT</span><input name="rut" [(ngModel)]="cliente.rut" placeholder="13701161-1" required maxlength="16" spellcheck="false" /></label>
+      <label class="campo"><span>Nombre</span><input name="nombre" [(ngModel)]="cliente.nombre" required maxlength="120" /></label>
+      <label class="campo"><span>Apellido</span><input name="apellido" [(ngModel)]="cliente.apellido" required maxlength="120" /></label>
+      <label class="campo"><span>Celular (opcional)</span><input #telefono name="celular" type="tel" inputmode="numeric" pattern="[0-9]{7,15}" maxlength="15" [value]="cliente.celular" (input)="digitarCelular(telefono)" /></label>
+      <label class="campo"><span>Correo (opcional)</span><input type="email" name="correo" [(ngModel)]="cliente.correo" maxlength="254" /></label>
+    </div>
+  </fieldset>
+  <fieldset class="sin-borde" [disabled]="enviando()">
+    <legend>Disponibilidad de material</legend>
+    @if (opciones(); as datos) {
+      @if (datos.plantas.length === 1) {
+        <p>Planta <strong>{{ datos.plantas[0].nombre }}</strong></p>
+      } @else if (datos.plantas.length) {
+        <label class="campo"><span>Planta de retiro</span><select name="planta" required [ngModel]="plantaId()" (ngModelChange)="cambiarPlanta($event)">
+          <option [ngValue]="null">Selecciona la planta</option>
+          @for (p of datos.plantas; track p.id) { <option [ngValue]="p.id">{{ p.nombre }}</option> }
+        </select></label>
+      } @else { <p>Tu cuenta necesita una planta asignada para autorizar material.</p> }
+      @if (filas().length) {
+        <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Disponible</th><th>Precio por m³</th><th>Solicitados (m³)</th><th>Aprobados (m³)</th></tr></thead><tbody>
+          @for (m of filas(); track m.materialId) {
+            <tr><td><strong>{{ m.nombre }}</strong></td><td>{{ m.disponibleM3 | number:'1.0-3' }} m³</td><td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
+              <td><input type="text" inputmode="decimal" [attr.aria-label]="'m³ solicitados de ' + m.nombre" [name]="'sol-' + m.materialId" placeholder="0" [ngModel]="m.valores.solicitada" (ngModelChange)="editarCantidad(m, 'solicitada', $event)" /></td>
+              <td><input type="text" inputmode="decimal" [attr.aria-label]="'m³ aprobados de ' + m.nombre" [name]="'apr-' + m.materialId" placeholder="0" [ngModel]="m.valores.aprobada" (ngModelChange)="editarCantidad(m, 'aprobada', $event)" /></td>
+            </tr>
+          }
+        </tbody></table></div>
+      } @else if (plantaId()) { <p>No hay material disponible con tarifa vigente en esta planta.</p> }
+    } @else if (!error()) { <p role="status">Consultando existencias…</p> }
+  </fieldset>
+  @if (error()) { <div class="alerta alerta--error" role="alert">{{ error() }} @if (!opciones()) { <button class="boton boton--texto" type="button" (click)="cargarOpciones()">Reintentar</button> }</div> }
+  <footer class="banda pie"><div><small>Monto para el giro</small><strong class="total">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+    <button type="submit" class="boton" [disabled]="enviando() || !filas().length"><app-icono nombre="cheque" />{{ enviando() ? 'Registrando…' : 'Autorizar y reservar material' }}</button></footer>
+</form>

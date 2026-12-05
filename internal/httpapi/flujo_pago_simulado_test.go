@@ -3,7 +3,10 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -11,6 +14,30 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 )
+
+func TestCanalPresencialSinCompraDirecta(t *testing.T) {
+	for _, s := range []*Servidor{{}, {pagoSimulado: true}, {modoPruebas: true}} {
+		req := httptest.NewRequest(http.MethodGet, "/api/flujo/configuracion-pago", nil)
+		w := httptest.NewRecorder()
+		s.configuracionPago(w, req)
+		var config estadoPagoPortal
+		if err := json.Unmarshal(w.Body.Bytes(), &config); err != nil || w.Code != http.StatusOK ||
+			config.CompraDirectaHabilitada || config.PagoHabilitado || config.PagoSimulado {
+			t.Fatalf("se expusieron medios de pago con el canal cerrado: %s", w.Body.String())
+		}
+		for _, prueba := range []struct {
+			accion http.HandlerFunc
+			estado int
+		}{{s.comprarDirecto, http.StatusConflict}, {s.crearVentaPresencial, http.StatusConflict},
+			{s.iniciarFlow, http.StatusConflict}, {s.simularPago, http.StatusNotFound}} {
+			w = httptest.NewRecorder()
+			prueba.accion(w, httptest.NewRequest(http.MethodPost, "/", nil))
+			if w.Code != prueba.estado {
+				t.Fatalf("operación con el canal cerrado: HTTP %d, se esperaba %d", w.Code, prueba.estado)
+			}
+		}
+	}
+}
 
 func TestPagoSimuladoMySQL(t *testing.T) {
 	dsn := os.Getenv("ARIDOS_TEST_DSN")
@@ -27,7 +54,7 @@ func TestPagoSimuladoMySQL(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := t.Context()
-	s := &Servidor{db: db, modoPruebas: true, origenPermitido: "https://aridos.example.test"}
+	s := &Servidor{db: db, compraDirecta: true, modoPruebas: true, origenPermitido: "https://aridos.example.test"}
 	folio, err := folioFlujo("QA")
 	if err != nil {
 		t.Fatal(err)

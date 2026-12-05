@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -61,18 +62,24 @@ func TestEstadoRegistroPublicoSinSMTP(t *testing.T) {
 	t.Setenv("ARIDOS_SMTP_HOST", "")
 	s := &Servidor{}
 	for _, caso := range []struct {
-		modo, respuesta string
+		modo, esperado string
+		habilitado     bool
 	}{
-		{"", `{"habilitado":true,"modo":"directo"}`},
-		{"directo", `{"habilitado":true,"modo":"directo"}`},
-		{"correo", `{"habilitado":false,"modo":"correo"}`},
-		{"no-admitido", `{"habilitado":false}`},
+		{"", "directo", true},
+		{"directo", "directo", true},
+		{"correo", "correo", false},
+		{"no-admitido", "", false},
 	} {
 		t.Setenv("ARIDOS_REGISTRO_MODO", caso.modo)
 		w := httptest.NewRecorder()
 		s.estadoRegistroPublico(w, httptest.NewRequest(http.MethodGet, "/api/auth/registro", nil))
-		if recibido := strings.TrimSpace(w.Body.String()); w.Code != http.StatusOK || recibido != caso.respuesta {
-			t.Fatalf("modo %q: estado %d, respuesta %s", caso.modo, w.Code, recibido)
+		var respuesta struct {
+			Habilitado              bool   `json:"habilitado"`
+			Modo                    string `json:"modo"`
+			CompraDirectaHabilitada *bool  `json:"compraDirectaHabilitada"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &respuesta); err != nil || w.Code != http.StatusOK || respuesta.Habilitado != caso.habilitado || respuesta.Modo != caso.esperado || respuesta.CompraDirectaHabilitada == nil || *respuesta.CompraDirectaHabilitada {
+			t.Fatalf("modo %q: estado %d, respuesta %s", caso.modo, w.Code, w.Body.String())
 		}
 	}
 }

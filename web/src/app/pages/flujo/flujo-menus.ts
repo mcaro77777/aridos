@@ -22,11 +22,12 @@ const mop = 'mop';
 export const tiposCliente = ['persona', 'empresa', 'institucion'] as const;
 
 export const secciones: Seccion[] = [
+  { clave: 'tramites', titulo: 'Trámites', ayuda: 'Autoriza el material disponible y revisa cuándo puede retirarse.', roles: [mop, atencion, tesoreria], acciones: [] },
   { clave: 'venta-presencial', titulo: 'Venta presencial', ayuda: 'Registra al cliente, elige los áridos y selecciona el medio de pago.', roles: [mop], acciones: [] },
-  { clave: 'resumen-ventas', titulo: 'Resumen', ayuda: 'Ventas y entregas desde el inicio, junto al stock actual. Elige una etapa o un material para ver sus ventas.', roles: [mop], acciones: [] },
+  { clave: 'resumen-ventas', titulo: 'Resumen', ayuda: 'Sigue las solicitudes desde el giro municipal hasta la entrega en planta.', roles: [mop], acciones: [] },
   { clave: 'panel', titulo: 'Panel ejecutivo', ayuda: 'Compara órdenes, pagos, abonos y despachos con el período inmediatamente anterior.', roles: [mop, tesoreria], acciones: [] },
   { clave: 'comprar', titulo: 'Comprar áridos', ayuda: 'Elige cuánto necesitas de cada material y revisa el total antes de pagar.', roles: [cliente], acciones: [] },
-  { clave: 'mis-compras', titulo: 'Mis compras', ayuda: 'Revisa tu pago, abre el QR y consulta qué hacer para retirar tus áridos.', roles: [cliente], acciones: [] },
+  { clave: 'mis-compras', titulo: 'Mis trámites', ayuda: 'Consulta el estado, los documentos y el material que queda por retirar.', roles: [cliente], acciones: [] },
   { clave: 'seguimiento', titulo: 'Compras', ayuda: 'Busca la compra del vecino y consulta qué debe hacer para retirar sus áridos.', roles: [atencion], acciones: [] },
   { clave: 'pedidos', titulo: 'Solicitudes', ayuda: 'Solicita áridos o revisa los pedidos pendientes de cotizar.', roles: [cliente, atencion], acciones: [
     { clave: 'pedido', titulo: 'Nueva solicitud', roles: [cliente, atencion], lineas: 'pedido', campos: [

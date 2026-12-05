@@ -114,7 +114,7 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	var rutComprador string
 	var simulado bool
 	if err = tx.QueryRowContext(ctx, `SELECT orden_id,retiro_id,planta_id,comprobante_folio,rut,simulado
-		FROM control_retiros_aridos WHERE token=? AND (?=0 OR simulado=1)`, token, s.modoPruebas).
+		FROM control_retiros_aridos q WHERE q.token=? AND `+modoRetiroQR, token, s.modoPruebas).
 		Scan(&orden, &retiro, &planta, &folio, &rutComprador, &simulado); err != nil {
 		if tablaMySQLNoExiste(err) {
 			return sql.ErrNoRows

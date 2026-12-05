@@ -15,6 +15,20 @@ import (
 	"time"
 )
 
+func TestConstanciaMunicipalCorreo(t *testing.T) {
+	recibo := reciboPagoCompra{folio: "MOP-01", montoCLP: 1200, presencial: true,
+		caja: &pagoCajaTramite{giro: "G-11", comprobante: "C&12", fecha: "03/12/2026"}}
+	texto, pagina := cuerpoCorreoCompra(recibo, "https://aridos.example.test/retiro/token", "codigo")
+	for _, dato := range []string{"Constancia de pago municipal", "Pago en Caja el 03/12/2026", "Giro municipal G-11", "$1.200", "comprobante de Caja en el MOP"} {
+		if !strings.Contains(texto, dato) || !strings.Contains(pagina, dato) {
+			t.Errorf("falta %q en la constancia de Caja", dato)
+		}
+	}
+	if !strings.Contains(texto, "C&12") || !strings.Contains(pagina, "C&amp;12") {
+		t.Fatal("el folio de Caja debe aparecer en ambos formatos")
+	}
+}
+
 func TestCorreoDeCompraDePrueba(t *testing.T) {
 	t.Setenv("GMAIL_USER", "remitente@example.test")
 	t.Setenv("GMAIL_PASSWORD", "abcd efgh ijkl mnop")

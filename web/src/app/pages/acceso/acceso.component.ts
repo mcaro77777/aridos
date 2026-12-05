@@ -91,7 +91,7 @@ import { patronRutaRetiro } from '../../core/retiro-qr';
           @if (sesionActiva() && tienePerfilCliente()) {
             <p class="ayuda"><a routerLink="/portal/cuenta">Ir a mi portal</a></p>
           } @else {
-            <p class="ayuda">¿Buscas comprar áridos? <a routerLink="/portal" [queryParams]="retornoRetiro ? { retorno: retornoRetiro } : null">Portal de clientes</a></p>
+            <p class="ayuda">¿Quieres consultar tus áridos? <a routerLink="/portal" [queryParams]="retornoRetiro ? { retorno: retornoRetiro } : null">Portal de clientes</a></p>
           }
         </div>
       </section>

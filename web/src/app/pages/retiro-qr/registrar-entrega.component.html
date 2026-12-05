@@ -1,6 +1,9 @@
 <form class="formulario-dialogo" (ngSubmit)="registrar()" aria-labelledby="titulo-dialogo-entrega-venta">
   <fieldset class="paso">
     <legend>1. Verifica los documentos</legend>
+    @if (compra().comprobanteCaja) {
+      <p>Giro municipal <strong>{{ compra().giroMunicipal }}</strong> · Comprobante de Caja <strong>{{ compra().comprobanteCaja }}</strong></p>
+    }
     <div class="campos">
       <label class="campo">
         <span class="campo__etiqueta">RUT de la compra</span>
@@ -13,7 +16,7 @@
     </div>
     <label class="verificacion">
       <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
-      Cotejé el RUT con la cédula y el folio con el comprobante timbrado.
+      {{ compra().comprobanteCaja ? 'Revisé la cédula, la autorización de retiro y el comprobante de Caja.' : 'Cotejé el RUT con la cédula y el folio con el comprobante timbrado.' }}
     </label>
   </fieldset>
 

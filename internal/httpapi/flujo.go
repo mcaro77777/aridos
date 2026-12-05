@@ -119,6 +119,13 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
+	if !s.compraDirecta {
+		switch nombreAccion {
+		case "pedido", "cotizar", "aceptar", "orden", "informar-pago":
+			s.errorFlujo(w, conflicto(mensajeCompraPresencial))
+			return
+		}
+	}
 	var entrada entradaFlujo
 	if !leerJSON(w, r, &entrada) {
 		return

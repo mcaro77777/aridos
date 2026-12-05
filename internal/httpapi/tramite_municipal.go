@@ -1,0 +1,400 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const cuentaCajaTramites = "CAJA_TRAMITES_ARIDOS"
+
+type lineaSolicitudMunicipal struct {
+	Material   int64   `json:"material"`
+	Cantidad   float64 `json:"cantidad"`
+	Solicitada float64 `json:"solicitada"`
+}
+
+type solicitudMunicipal struct {
+	Operacion string                    `json:"operacion"`
+	Planta    int64                     `json:"plantaId"`
+	RUT       string                    `json:"rut"`
+	Nombre    string                    `json:"nombre"`
+	Apellido  string                    `json:"apellido"`
+	Celular   string                    `json:"celular"`
+	Correo    string                    `json:"correo"`
+	Total     int64                     `json:"total"`
+	Lineas    []lineaSolicitudMunicipal `json:"lineas"`
+}
+
+type documentoMunicipal struct {
+	Giro        string `json:"giro"`
+	Comprobante string `json:"comprobante"`
+	Fecha       string `json:"fecha"`
+	Monto       int64  `json:"monto"`
+	Motivo      string `json:"motivo"`
+}
+
+func (s *Servidor) registrarRutasTramitesMunicipales(mux *http.ServeMux) {
+	registrar := func(ruta string, handler http.HandlerFunc, roles ...string) {
+		mux.Handle(ruta, s.autenticar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p := perfilActual(r)
+			if p.ID <= 0 || !p.permite(roles...) {
+				s.errorFlujo(w, errSinPermiso)
+				return
+			}
+			w.Header().Set("Cache-Control", "private, no-store")
+			handler(w, r)
+		})))
+	}
+	const base = "/api/tramites-municipales"
+	lectores := []string{"mop", "atencion_municipal", "tesoreria", "cliente"}
+	registrar("GET "+base, s.listarTramitesMunicipales, lectores...)
+	registrar("GET "+base+"/{folio}", s.obtenerTramiteMunicipal, lectores...)
+	registrar("GET "+base+"/opciones", s.opcionesTramiteMunicipal, "mop")
+	registrar("POST "+base, s.crearTramiteMunicipal, "mop")
+	for accion, rol := range map[string]string{"giro": "atencion_municipal", "pago": "tesoreria", "anular": "mop"} {
+		registrar("POST "+base+"/{folio}/"+accion, func(w http.ResponseWriter, r *http.Request) {
+			s.actualizarTramiteMunicipal(w, r, accion)
+		}, rol)
+	}
+}
+
+func textoTramiteValido(s string, max int) bool {
+	return validarLargo("Dato", s, 1, max) == nil && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+func normalizarSolicitudMunicipal(e *solicitudMunicipal) error {
+	e.Operacion = strings.ToLower(strings.TrimSpace(e.Operacion))
+	e.Nombre = strings.Join(strings.Fields(e.Nombre), " ")
+	e.Apellido = strings.Join(strings.Fields(e.Apellido), " ")
+	e.Celular = strings.TrimSpace(e.Celular)
+	e.Correo = strings.ToLower(strings.TrimSpace(e.Correo))
+	rut, ok := normalizarRUTRetiro(e.RUT)
+	if !ok || !textoTramiteValido(e.Nombre, 120) || !textoTramiteValido(e.Apellido, 120) {
+		return conflicto("Revisa el RUT, nombre y apellido del titular")
+	}
+	e.RUT = rut
+	if e.Correo != "" && !correoValido(e.Correo) || e.Celular != "" && (len(e.Celular) < 7 || len(e.Celular) > 15 || strings.Trim(e.Celular, "0123456789") != "") {
+		return conflicto("Revisa el correo y escribe el celular solo con números")
+	}
+	if !identificadorCompra.MatchString(e.Operacion) || e.Planta <= 0 || e.Total <= 0 || e.Total > maximoTotalCompraDirecta || len(e.Lineas) == 0 || len(e.Lineas) > 100 {
+		return conflicto("Selecciona una planta y el material que vas a autorizar")
+	}
+	sort.Slice(e.Lineas, func(i, j int) bool { return e.Lineas[i].Material < e.Lineas[j].Material })
+	var previo int64
+	for i := range e.Lineas {
+		l := &e.Lineas[i]
+		if l.Solicitada == 0 {
+			l.Solicitada = l.Cantidad
+		}
+		if l.Material <= previo || !cantidadValida(l.Cantidad) || !cantidadValida(l.Solicitada) || l.Solicitada < l.Cantidad {
+			return conflicto("Los m³ autorizados deben ser positivos y no superar los solicitados")
+		}
+		previo = l.Material
+	}
+	return nil
+}
+
+func (s *Servidor) errorTramite(w http.ResponseWriter, err error) {
+	if tablaMySQLNoExiste(err) {
+		escribirError(w, 503, "actualizacion_pendiente", "Falta aplicar la migración de trámites municipales.", nil)
+		return
+	}
+	s.errorFlujo(w, err)
+}
+
+func (s *Servidor) crearTramiteMunicipal(w http.ResponseWriter, r *http.Request) {
+	var e solicitudMunicipal
+	if !leerJSON(w, r, &e) {
+		return
+	}
+	if err := normalizarSolicitudMunicipal(&e); err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	defer tx.Rollback()
+	folio, err := registrarSolicitudMunicipal(ctx, tx, perfilActual(r), e)
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		s.errorTramite(w, err)
+		return
+	}
+	r.SetPathValue("folio", folio)
+	s.obtenerTramiteMunicipal(w, r)
+}
+
+func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e solicitudMunicipal) (string, error) {
+	if err := accesoPlanta(ctx, tx, p, e.Planta); err != nil {
+		return "", err
+	}
+	cuerpo, err := json.Marshal(e)
+	if err != nil {
+		return "", err
+	}
+	huella := sha256.Sum256(cuerpo)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO tramites_municipales_aridos
+		(creado_por,operacion,huella,planta_id,rut,nombre,apellido,celular,correo,creado_en)
+		VALUES(?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3))
+		ON DUPLICATE KEY UPDATE operacion=tramites_municipales_aridos.operacion`,
+		p.ID, e.Operacion, huella[:], e.Planta, e.RUT, e.Nombre, e.Apellido, e.Celular, e.Correo); err != nil {
+		return "", err
+	}
+	var anterior []byte
+	var folioExistente sql.NullString
+	if err = tx.QueryRowContext(ctx, `SELECT t.huella,o.folio FROM tramites_municipales_aridos t
+		LEFT JOIN ordenes_pago_aridos o ON o.id=t.orden_id WHERE t.creado_por=? AND t.operacion=? FOR UPDATE OF t`,
+		p.ID, e.Operacion).Scan(&anterior, &folioExistente); err != nil {
+		return "", err
+	}
+	if !bytes.Equal(huella[:], anterior) {
+		return "", conflicto("Esta operación ya se utilizó para otro trámite")
+	}
+	if folioExistente.Valid {
+		return folioExistente.String, nil
+	}
+	var plantaActiva bool
+	if err = tx.QueryRowContext(ctx, "SELECT activa FROM plantas WHERE id=? FOR SHARE", e.Planta).Scan(&plantaActiva); err != nil {
+		return "", err
+	}
+	if !plantaActiva {
+		return "", conflicto("Selecciona una planta activa")
+	}
+	compra := entradaCompraDirecta{Total: e.Total}
+	var solicitadas []lineaFlujo
+	for _, l := range e.Lineas {
+		compra.Lineas = append(compra.Lineas, lineaCompraDirecta{Material: l.Material, Cantidad: l.Cantidad})
+		solicitadas = append(solicitadas, lineaFlujo{Material: l.Material, Cantidad: l.Solicitada})
+	}
+	aprobadas, err := valorarCompraDirecta(ctx, tx, compra)
+	if err != nil {
+		return "", err
+	}
+	cliente, err := solicitantePresencialPorRUT(ctx, tx, e.RUT, e.Nombre+" "+e.Apellido)
+	if err != nil {
+		return "", err
+	}
+	pedido, err := registrarPedidoFlujo(ctx, tx, p.ID, "ventanilla", entradaFlujo{Cliente: cliente, Referencia: e.Correo, Lineas: solicitadas, Nota: "Solicitud presencial de áridos"})
+	if err != nil {
+		return "", err
+	}
+	cotizacion, err := idCompraDirecta(cotizarFlujo(ctx, tx, p, entradaFlujo{ID: pedido, Lineas: aprobadas, Hasta: time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)}))
+	if err != nil {
+		return "", err
+	}
+	if err = aceptarCotizacionRegistrada(ctx, tx, p.ID, cotizacion); err != nil {
+		return "", err
+	}
+	folio, err := folioFlujo("MOP")
+	if err != nil {
+		return "", err
+	}
+	var cuenta int64
+	err = tx.QueryRowContext(ctx, `SELECT id FROM cuentas_recaudadoras WHERE codigo=? AND admite_flow=0 AND activa=0`, cuentaCajaTramites).Scan(&cuenta)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", conflicto("Revisa la configuración de la caja municipal en la migración de trámites")
+	}
+	if err != nil {
+		return "", err
+	}
+	orden, err := insertarID(ctx, tx, `INSERT INTO ordenes_pago_aridos(folio,cotizacion_id,cuenta_recaudadora_id,monto_clp,instrucciones_pago,emitida_por,emitida_en)
+		VALUES(?,?,?,?,'Presenta la autorización del MOP para obtener el giro municipal.',?,UTC_TIMESTAMP(3))`, folio, cotizacion, cuenta, e.Total, p.ID)
+	if err != nil {
+		return "", err
+	}
+	retiro, err := insertarID(ctx, tx, `INSERT INTO retiros_aridos(orden_id,autorizado_por,estado) VALUES(?,?,'pendiente_visacion')`, orden, p.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, l := range aprobadas {
+		if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE inventario_aridos SET reservado_m3=reservado_m3+?
+			WHERE planta_id=? AND material_id=? AND fisico_m3-reservado_m3>=?`, m3(l.Cantidad), e.Planta, l.Material, m3(l.Cantidad))); err != nil {
+			return "", err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO reservas_aridos(retiro_id,planta_id,material_id,cantidad_m3) VALUES(?,?,?,?)`, retiro, e.Planta, l.Material, m3(l.Cantidad)); err != nil {
+			return "", err
+		}
+		if err = movimientoFlujo(ctx, tx, p, e.Planta, l.Material, retiro, nil, "reserva", "Autorización MOP "+folio, "", 0, l.Cantidad); err != nil {
+			return "", err
+		}
+	}
+	if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET orden_id=? WHERE creado_por=? AND operacion=? AND orden_id IS NULL`, orden, p.ID, e.Operacion)); err != nil {
+		return "", err
+	}
+	return folio, auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "autorizar_disponibilidad", nil)
+}
+
+func (s *Servidor) actualizarTramiteMunicipal(w http.ResponseWriter, r *http.Request, accion string) {
+	var e documentoMunicipal
+	if !leerJSON(w, r, &e) {
+		return
+	}
+	e.Giro = strings.TrimSpace(e.Giro)
+	e.Comprobante = strings.TrimSpace(e.Comprobante)
+	e.Motivo = strings.TrimSpace(e.Motivo)
+	ctx := r.Context()
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	defer tx.Rollback()
+	err = s.registrarDocumentoMunicipal(ctx, tx, perfilActual(r), r.PathValue("folio"), accion, e)
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		s.errorTramite(w, err)
+		return
+	}
+	s.obtenerTramiteMunicipal(w, r)
+}
+
+func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, p perfil, folio, accion string, e documentoMunicipal) error {
+	var orden, planta, cuenta, total, retiro int64
+	var rut, correo, giro, comprobante, fecha, motivo string
+	var anulado, pagado bool
+	err := tx.QueryRowContext(ctx, `SELECT o.id,t.planta_id,o.cuenta_recaudadora_id,o.monto_clp,re.id,t.rut,t.correo,
+		COALESCE(t.giro,''),t.pago_id IS NOT NULL,COALESCE(pg.referencia_caja,''),COALESCE(DATE_FORMAT(pg.pagado_en,'%Y-%m-%d'),''),
+		t.anulado_en IS NOT NULL,COALESCE(t.motivo_anulacion,'')
+		FROM ordenes_pago_aridos o JOIN tramites_municipales_aridos t ON t.orden_id=o.id
+		JOIN retiros_aridos re ON re.orden_id=o.id LEFT JOIN pagos_aridos pg ON pg.id=t.pago_id
+		WHERE o.folio=? FOR UPDATE OF o,t`, folio).Scan(&orden, &planta, &cuenta, &total, &retiro, &rut, &correo, &giro, &pagado, &comprobante, &fecha, &anulado, &motivo)
+	if err != nil {
+		return err
+	}
+	if accion == "anular" {
+		if err = accesoPlanta(ctx, tx, p, planta); err != nil {
+			return err
+		}
+		if anulado && e.Motivo == motivo {
+			return nil
+		}
+	}
+	if anulado {
+		return conflicto("Este trámite está anulado")
+	}
+	switch accion {
+	case "giro":
+		if !textoTramiteValido(e.Giro, 100) {
+			return conflicto("Escribe el número oficial del giro municipal")
+		}
+		if giro == e.Giro {
+			return nil
+		}
+		if giro != "" {
+			return conflicto("El trámite ya tiene un giro registrado")
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET giro=?,girado_en=UTC_TIMESTAMP(3),girado_por=? WHERE orden_id=?`, e.Giro, p.ID, orden)
+		if duplicadoRegistro(err) {
+			return conflicto("Este giro municipal ya está registrado en otro trámite")
+		}
+	case "pago":
+		if giro == "" {
+			return conflicto("Registra el giro municipal antes de acreditar el pago")
+		}
+		if !textoTramiteValido(e.Comprobante, 100) || !fechaValida(e.Fecha) || e.Monto != total {
+			return conflicto("Revisa el folio del comprobante, la fecha y el monto exacto del giro")
+		}
+		if pagado {
+			if comprobante == e.Comprobante && fecha == e.Fecha {
+				return nil
+			}
+			return conflicto("El pago ya está acreditado. Revisa el comprobante registrado")
+		}
+		hoy, errFecha := fechaMinimaRetiroQR(time.Now())
+		if errFecha != nil {
+			return errFecha
+		}
+		if e.Fecha > hoy {
+			return conflicto("La fecha del pago no puede ser posterior a hoy en Rapa Nui")
+		}
+		var pago int64
+		pago, err = insertarID(ctx, tx, `INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,medio,estado,monto_clp,referencia_caja,pagado_en,confirmado_en,confirmado_por,creado_por)
+			VALUES(?,?,'caja_municipal','caja_municipal','confirmado',?,?,?,UTC_TIMESTAMP(3),?,?)`, orden, cuenta, total, e.Comprobante, e.Fecha, p.ID, p.ID)
+		if duplicadoRegistro(err) {
+			return conflicto("El comprobante de caja ya está registrado en otro trámite")
+		}
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, "UPDATE tramites_municipales_aridos SET pago_id=? WHERE orden_id=?", pago, orden); err != nil {
+			return err
+		}
+		if _, err = registrarRetiroDigital(ctx, tx, orden, rut, false); err != nil {
+			return err
+		}
+		if correo != "" {
+			err = s.encolarCorreoCompra(ctx, tx, orden)
+		}
+	case "anular":
+		if pagado || !textoTramiteValido(e.Motivo, 255) {
+			return conflicto("Solo se puede anular un trámite sin pago e indicando el motivo")
+		}
+		err = anularReservaMunicipal(ctx, tx, p, orden, retiro, planta, e.Motivo)
+	default:
+		return conflicto("Acción municipal desconocida")
+	}
+	if err != nil {
+		return err
+	}
+	return auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", accion, nil)
+}
+
+func anularReservaMunicipal(ctx context.Context, tx *sql.Tx, p perfil, orden, retiro, planta int64, motivo string) error {
+	rows, err := tx.QueryContext(ctx, `SELECT material_id,cantidad_m3 FROM reservas_aridos WHERE retiro_id=? AND planta_id=? AND liberado_m3=0 AND entregado_m3=0 ORDER BY material_id FOR UPDATE`, retiro, planta)
+	if err != nil {
+		return err
+	}
+	var lineas []lineaFlujo
+	for rows.Next() {
+		var l lineaFlujo
+		if err = rows.Scan(&l.Material, &l.Cantidad); err != nil {
+			rows.Close()
+			return err
+		}
+		lineas = append(lineas, l)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	if len(lineas) == 0 {
+		return conflicto("La reserva ya no está disponible para anular")
+	}
+	for _, l := range lineas {
+		if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE inventario_aridos SET reservado_m3=reservado_m3-? WHERE planta_id=? AND material_id=? AND reservado_m3>=?`, m3(l.Cantidad), planta, l.Material, m3(l.Cantidad))); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE reservas_aridos SET liberado_m3=cantidad_m3 WHERE retiro_id=? AND planta_id=? AND material_id=?`, retiro, planta, l.Material); err != nil {
+			return err
+		}
+		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, nil, "liberacion", motivo, "", 0, -l.Cantidad); err != nil {
+			return err
+		}
+	}
+	if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE retiros_aridos SET estado='revocado',motivo_revocacion=? WHERE id=? AND estado='pendiente_visacion'`, motivo, retiro)); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE ordenes_pago_aridos SET estado='anulada' WHERE id=?`, orden); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET anulado_en=UTC_TIMESTAMP(3),anulado_por=?,motivo_anulacion=? WHERE orden_id=?`, p.ID, motivo, orden)
+	return err
+}

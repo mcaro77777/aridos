@@ -1,7 +1,7 @@
 <div class="vista-pantalla">
   @if (!enVenta()) {
     <a class="boton boton--texto enlace-volver" [routerLink]="destinoVolver()" [queryParams]="seccionVolver()">
-      <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a ventas' : destinoVolver() === '/chancadora' ? 'Volver a entregas' : 'Volver a comprobantes' }}
+      <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a mi portal' : seccionVolver().seccion === 'tramites' ? 'Volver al trámite' : destinoVolver() === '/mop' ? 'Volver a ventas' : destinoVolver() === '/chancadora' ? 'Volver a entregas' : 'Volver a comprobantes' }}
     </a>
   }
   @if (cargando()) {
@@ -140,6 +140,9 @@
             </p>
             @if (comprobante.ubicacion) { <p>{{ comprobante.ubicacion }}</p> }
             <p>Comprobante <strong>{{ comprobante.folio }}</strong> · Emitido por {{ comprobante.emitidoPor }} el {{ comprobante.emitidoEn | date:'dd/MM/yyyy HH:mm' }}</p>
+            @if (compra.comprobanteCaja) {
+              <p>Giro municipal <strong>{{ compra.giroMunicipal }}</strong> · Comprobante de Caja <strong>{{ compra.comprobanteCaja }}</strong></p>
+            }
             @if (compra.estado === 'autorizado' && puedeImprimir()) {
               <p>Aplica el timbre seco al papel y entrégalo al cliente para que lo presente en la planta con su cédula.</p>
             } @else if (compra.puedeEntregar && !enVenta()) {
@@ -194,6 +197,9 @@
           <p>Control de Áridos · Rapa Nui</p>
           <h1>Comprobante de retiro</h1>
           <p><strong>{{ comprobante.folio }}</strong> · Compra {{ compra.folio }}</p>
+          @if (compra.comprobanteCaja) {
+            <p>Giro municipal {{ compra.giroMunicipal }} · Comprobante de Caja {{ compra.comprobanteCaja }}</p>
+          }
           <p class="hoja__fecha"><strong>Fecha de retiro</strong> ·
             @if (comprobante.fechaRetiro; as fecha) {
               <time [attr.datetime]="fecha">{{ fecha | date:'dd/MM/yyyy' }}</time>

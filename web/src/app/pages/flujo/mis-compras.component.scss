@@ -1,4 +1,5 @@
 :host { display: grid; gap: .85rem; max-width: 75rem; }
+.titulo-historial { font-size: 1.15rem; margin: .5rem 0 0; }
 .compras { display: grid; gap: .85rem; }
 .controles { display: flex; justify-content: flex-end; }
 .compra { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .9rem; align-items: start; }

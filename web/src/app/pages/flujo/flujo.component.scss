@@ -194,7 +194,7 @@
   .tabla-cuentas .perfiles-asignados { justify-content: flex-end; }
 }
 @media print {
-  :host > :not(.ficha-flujo):not(app-venta-presencial):not(app-ficha-retiro), .ficha-flujo .acciones { display: none; }
+  :host > :not(.ficha-flujo):not(app-venta-presencial):not(app-ficha-retiro):not(app-tramites-municipales), .ficha-flujo .acciones { display: none; }
   .ficha-flujo { box-shadow: none; border: 0; margin: 0; }
   .tabla-contenedor { overflow: visible; }
 }

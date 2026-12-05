@@ -43,7 +43,7 @@ func obtenerCuentaCompraFlow(ctx context.Context, db consultaCompraDirecta) (int
 }
 
 func (s *Servidor) compraDirectaActiva(ctx context.Context) bool {
-	if s.usaPagoSimulado() || !flowConfigurado() {
+	if !s.compraDirecta || s.usaPagoSimulado() || !flowConfigurado() {
 		return false
 	}
 	if _, err := s.origenCheckoutFlow(); err != nil {

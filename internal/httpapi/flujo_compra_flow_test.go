@@ -35,7 +35,7 @@ func TestCompraDirectaFlowMySQL(t *testing.T) {
 	t.Setenv("ARIDOS_SMTP_REMITENTE", "remitente@example.test")
 	t.Setenv("ARIDOS_CORREOS_COPIA", "")
 	ctx := t.Context()
-	s := &Servidor{db: db, origenPermitido: "https://aridos.example.test"}
+	s := &Servidor{db: db, compraDirecta: true, origenPermitido: "https://aridos.example.test"}
 	semilla, err := folioFlujo("QA")
 	if err != nil {
 		t.Fatal(err)

@@ -73,7 +73,11 @@ export class FichaRetiroComponent {
     if (roles.includes('tesoreria')) return '/tesoreria';
     return roles.includes('cliente') ? '/portal/cuenta' : '/acceso';
   });
-  readonly seccionVolver = computed(() => ({ seccion: this.esCliente() ? 'mis-compras' : 'comprobantes-retiro' }));
+  readonly seccionVolver = computed(() => {
+    const ficha = this.ficha();
+    if (this.destinoVolver() === '/mop' && ficha?.giroMunicipal) return { seccion: 'tramites', folio: ficha.folio };
+    return { seccion: this.esCliente() ? 'mis-compras' : 'comprobantes-retiro' };
+  });
 
   constructor() {
     effect(() => {

@@ -1,35 +1,38 @@
 :host { display: block; min-width: 0; }
-h2 { margin-bottom: .35rem; }
-form > p { color: var(--texto-suave); }
-.carga-materiales { min-width: 0; margin-block: .9rem; padding: .75rem 1rem 1rem; border: 1px solid var(--borde); border-radius: var(--radio-control); }
-.carga-materiales legend { padding-inline: .35rem; font-weight: 650; }
-.carga-materiales small { color: var(--texto-suave); }
-.verificacion-entrega { display: flex; align-items: start; gap: .55rem; margin-block: .85rem; }
-.verificacion-entrega input { margin-top: .25rem; }
-.referencia-contingencia { max-width: 32rem; margin-block: .85rem; }
-.acciones { flex-wrap: wrap; }
-
-.opciones-entrega { margin-top: 0; }
-.saldo-entrega { display: flex; flex-wrap: wrap; gap: .35rem .75rem; margin: 0 0 .65rem; padding: 0; list-style: none; color: var(--texto-suave); }
-.saldo-entrega strong { color: var(--texto); }
-.opciones-entrega__fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.formulario-dialogo { display: grid; gap: .85rem; }
+.paso { min-width: 0; margin: 0; padding: 0; border: 0; }
+.paso legend { margin-bottom: .45rem; padding: 0; font-weight: 700; }
+.paso + .paso { border-top: 1px solid var(--borde); }
+.paso + .paso legend { padding-right: .65rem; }
+.opciones-entrega, .campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.campos--viaje { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.campos .campo, .campos select, .campos input { min-width: 0; }
 .opcion-entrega {
   display: flex;
   align-items: center;
-  gap: .5rem;
+  gap: .55rem;
   min-height: 44px;
   padding: .45rem .65rem;
   border: 1px solid var(--borde);
   border-radius: var(--radio-control);
   cursor: pointer;
 }
-.opcion-entrega--activa { border-color: var(--primario-borde); background: var(--primario-suave); color: var(--primario-oscuro); }
-.opcion-entrega input { flex: none; margin: 0; }
-.formulario-dialogo .rejilla-formulario { gap: .6rem; }
-.formulario-dialogo .carga-materiales { margin-block-end: .7rem; }
-.formulario-dialogo .verificacion-entrega { margin-block: .65rem; }
-
-@media (max-width: 520px) {
-  .opciones-entrega__fila { grid-template-columns: minmax(0, 1fr); }
-  .formulario-dialogo .acciones > .boton { flex: 1 1 auto; }
+.opcion-entrega--activa { border-color: var(--primario); background: var(--primario-suave); color: var(--primario-oscuro); }
+.opcion-entrega input, .verificacion input { flex: none; margin: 0; }
+.materiales { margin: .5rem 0 0; padding: 0; list-style: none; }
+.materiales li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .35rem 0; }
+.materiales li + li { border-top: 1px solid var(--borde); }
+.materiales li > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; }
+.materiales small, .indicacion { color: var(--texto-suave); }
+.cantidad { width: 7rem; flex: none; }
+.balance { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; background: var(--primario-suave); padding: .45rem .7rem; border-radius: var(--radio-control); }
+.balance strong { white-space: nowrap; }
+.verificacion { display: flex; align-items: center; gap: .55rem; min-height: 44px; cursor: pointer; }
+.acciones { justify-content: flex-end; flex-wrap: wrap; }
+.acciones .boton { min-height: 44px; }
+.indicacion, .alerta { margin: 0; }
+.indicacion { font-size: .9rem; }
+@media (max-width: 600px) {
+  .opciones-entrega, .campos, .campos--viaje { grid-template-columns: minmax(0, 1fr); }
+  .acciones > .boton { flex: 1 1 auto; }
 }

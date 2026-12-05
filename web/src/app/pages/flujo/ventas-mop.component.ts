@@ -7,8 +7,8 @@ import { Table, TableModule } from 'primeng/table';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
 import { debounceTime, finalize, Subscription, tap } from 'rxjs';
 import { mensajeError } from '../../core/errores';
-import { EstadoRetiroQr, estadosRetiroQr, FichaRetiroQr, patronTokenRetiro, ResumenRetiroQr } from '../../core/retiro-qr';
-import { EntregaVentaDialogoComponent } from '../retiro-qr/entrega-venta-dialogo.component';
+import { EstadoRetiroQr, estadosRetiroQr, ResumenRetiroQr } from '../../core/retiro-qr';
+import { IconoComponent } from '../../shared/icono.component';
 
 type EstadoVenta = EstadoRetiroQr | 'pendiente' | 'en_revision' | 'rechazado' | 'anulado' | 'confirmado';
 type EstadoEntrega = 'sin_entrega' | 'parcial' | 'completa';
@@ -26,7 +26,7 @@ type FilaVenta = Omit<ResumenRetiroQr, 'estado' | 'token'> & {
 type Ventas = { filas: FilaVenta[]; total: number };
 type Columna = keyof typeof filtrosIniciales;
 type ConfigColumna = { clave: Columna; titulo: string; ejemplo?: string };
-type PresentacionEstado = { texto: string; accion: string; tono: string; etiqueta?: string };
+type PresentacionEstado = { texto: string; accion: string; tono: string; etiqueta?: string; icono?: string };
 
 const filtrosIniciales = { folio: '', fecha: '', cliente: '', rut: '', celular: '', correo: '', estado: '', planta: '', avance: '', estadoEntrega: '', monto: '' };
 const estadosEntrega: Record<EstadoEntrega, { texto: string; clase: string }> = {
@@ -35,21 +35,21 @@ const estadosEntrega: Record<EstadoEntrega, { texto: string; clase: string }> = 
   completa: { texto: 'Completa', clase: 'insignia--confirmada' },
 };
 const estados: Record<EstadoVenta, PresentacionEstado> = {
-  pendiente_validacion: { texto: estadosRetiroQr.pendiente_validacion, etiqueta: 'Por validar', accion: 'Revisar y emitir', tono: 'parcial' },
-  autorizado: { texto: estadosRetiroQr.autorizado, etiqueta: 'Listo', accion: 'Ver e imprimir', tono: 'confirmada' },
+  pendiente_validacion: { texto: estadosRetiroQr.pendiente_validacion, etiqueta: 'Por validar', accion: 'Revisar y emitir', icono: 'cheque', tono: 'parcial' },
+  autorizado: { texto: estadosRetiroQr.autorizado, etiqueta: 'Autorizado', accion: 'Ver e imprimir', icono: 'imprimir', tono: 'confirmada' },
   cerrado: { texto: estadosRetiroQr.cerrado, etiqueta: 'Retirado', accion: 'Ver retiro', tono: 'confirmada' },
-  revocado: { texto: estadosRetiroQr.revocado, accion: 'Ver detalle', tono: 'anulada' },
-  pago_no_vigente: { texto: estadosRetiroQr.pago_no_vigente, accion: 'Ver detalle', tono: 'anulada' },
-  pendiente: { texto: 'Pago pendiente', accion: 'Ver pago', tono: 'parcial' },
-  en_revision: { texto: 'Pago en revisión', accion: 'Ver pago', tono: 'parcial' },
-  rechazado: { texto: 'Pago rechazado', accion: 'Ver detalle', tono: 'anulada' },
-  anulado: { texto: 'Venta anulada', accion: 'Ver detalle', tono: 'anulada' },
-  confirmado: { texto: 'Pago confirmado', accion: 'Ver detalle', tono: 'confirmada' },
+  revocado: { texto: estadosRetiroQr.revocado, etiqueta: 'Revocado', accion: 'Ver detalle', tono: 'anulada' },
+  pago_no_vigente: { texto: estadosRetiroQr.pago_no_vigente, etiqueta: 'Sin vigencia', accion: 'Ver detalle', tono: 'anulada' },
+  pendiente: { texto: 'Pago pendiente', etiqueta: 'Por pagar', accion: 'Ver pago', tono: 'parcial' },
+  en_revision: { texto: 'Pago en revisión', etiqueta: 'En revisión', accion: 'Ver pago', tono: 'parcial' },
+  rechazado: { texto: 'Pago rechazado', etiqueta: 'Rechazado', accion: 'Ver detalle', tono: 'anulada' },
+  anulado: { texto: 'Venta anulada', etiqueta: 'Anulada', accion: 'Ver detalle', tono: 'anulada' },
+  confirmado: { texto: 'Pago confirmado', etiqueta: 'Pagado', accion: 'Ver detalle', tono: 'confirmada' },
 };
 
 @Component({
   selector: 'app-ventas-mop',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, ReactiveFormsModule, TableModule, EntregaVentaDialogoComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, IconoComponent, ReactiveFormsModule, TableModule],
   templateUrl: './ventas-mop.component.html',
   styleUrl: './ventas-mop.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -88,21 +88,20 @@ export class VentasMopComponent implements OnInit {
   readonly cantidadColumnas = this.columnas.length + 1;
   readonly opcionesEstado = Object.entries(estados);
   readonly opcionesEstadoEntrega = Object.entries(estadosEntrega);
-  readonly tokenEntrega = signal('');
-  readonly avisoEntrega = signal('');
   readonly filas = signal<(FilaVenta | undefined)[]>([]);
   readonly total = computed(() => this.filas().length);
   readonly orden = signal<Columna>('fecha');
   readonly direccion = signal<'asc' | 'desc'>('desc');
   readonly filtrado = signal(false);
+  readonly todasLasColumnas = signal(false);
   readonly cargando = signal(true);
   readonly error = signal('');
-  readonly altoFila = 48;
+  readonly altoFila = signal(48);
   readonly porBloque = 40;
   readonly altoVista = computed(() => {
     const chromeTabla = this.altoEncabezado() + this.altoBarraHorizontal();
-    const deseado = chromeTabla + Math.max(1, this.total()) * this.altoFila;
-    return `${Math.min(deseado, Math.max(chromeTabla + this.altoFila, this.altoDisponible()))}px`;
+    const deseado = chromeTabla + Math.max(1, this.total()) * this.altoFila();
+    return `${Math.min(deseado, Math.max(chromeTabla + this.altoFila(), this.altoDisponible()))}px`;
   });
   readonly opcionesScroll = computed(() => ({ autoSize: false, step: 0, numToleratedItems: 5, scrollHeight: this.altoVista() }));
   readonly atributosTabla = {
@@ -123,12 +122,15 @@ export class VentasMopComponent implements OnInit {
 
         const ajustarAlto = () => {
           if (!area.clientWidth) return;
+          // PrimeNG necesita el mismo alto de fila que el diseño activo para calcular el desplazamiento.
+          this.altoFila.set(parseFloat(ventana.getComputedStyle(tabla).getPropertyValue('--alto-fila')) || 48);
           const ocupado = contenido.getBoundingClientRect().bottom + ventana.scrollY - area.getBoundingClientRect().height;
           this.altoDisponible.set(Math.floor(tabla.ownerDocument.documentElement.clientHeight - ocupado));
           this.altoEncabezado.set(cabecera.offsetHeight);
           this.altoBarraHorizontal.set(area.offsetHeight - area.clientHeight);
         };
         const observador = new ResizeObserver(ajustarAlto);
+        observador.observe(tabla);
         observador.observe(contenido, { box: 'border-box' });
         observador.observe(cabecera);
         ventana.addEventListener('resize', ajustarAlto);
@@ -199,20 +201,6 @@ export class VentasMopComponent implements OnInit {
 
   presentacionEntrega(estado: EstadoEntrega): { texto: string; clase: string } {
     return estadosEntrega[estado] ?? estadosEntrega.sin_entrega;
-  }
-
-  abrirEntrega(fila: FilaVenta): void {
-    if (fila.estado !== 'autorizado' || !fila.token || !patronTokenRetiro.test(fila.token)) return;
-    this.avisoEntrega.set('');
-    this.tokenEntrega.set(fila.token);
-  }
-
-  entregaRegistrada(ficha: FichaRetiroQr): void {
-    this.tokenEntrega.set('');
-    this.avisoEntrega.set(ficha.estado === 'cerrado'
-      ? `Entrega completada para la compra ${ficha.folio}.`
-      : `Entrega parcial registrada para la compra ${ficha.folio}.`);
-    this.actualizar();
   }
 
   private prepararConsulta(): void {

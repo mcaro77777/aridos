@@ -8,19 +8,19 @@
     </label>
   }
   <div class="acciones acciones-inventario">
-    <button class="boton boton--secundario" type="button" (click)="actualizar()" [disabled]="cargando() || guardando()">Actualizar</button>
+    <button class="boton boton--secundario" type="button" (click)="actualizar()" [disabled]="cargando() || guardando()"><app-icono nombre="actualizar" /> Actualizar</button>
     @if (permiteAjustes() && planta() && !errorSaldos() && !errorCatalogos()) {
       @if (!saldos().length || materialesSinInicio().length) {
         <button class="boton" [class.boton--secundario]="materialesConSaldo().length > 0" type="button" aria-haspopup="dialog"
           (click)="abrirAjuste('inicial', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos() || !materialesSinInicio().length">
-          Registrar saldo inicial
+          <app-icono nombre="catalogos" /> Registrar saldo inicial
         </button>
       }
       @if (materialesConSaldo().length) {
         <button class="boton" type="button" aria-haspopup="dialog" (click)="abrirAjuste('produccion', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()">
           <app-icono nombre="mas" /> Registrar producción
         </button>
-        <button class="boton boton--secundario" type="button" aria-haspopup="dialog" (click)="abrirAjuste('ajuste', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()">Ajustar stock</button>
+        <button class="boton boton--secundario" type="button" aria-haspopup="dialog" (click)="abrirAjuste('ajuste', $event.currentTarget)" [disabled]="guardando() || cargandoSaldos()"><app-icono nombre="editar" /> Ajustar stock</button>
       }
     }
   </div>

@@ -1,4 +1,4 @@
-:host { display: block; min-width: 0; }
+:host { display: block; min-width: 0; container-type: inline-size; }
 .grilla-ventas { overflow: hidden; }
 .cabecera-grilla {
   display: flex;
@@ -12,9 +12,10 @@
 .cabecera-grilla h2 { margin: 0; font-size: 1.05rem; }
 .acciones-grilla { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; color: var(--texto-suave); font-size: .86rem; }
 .acciones-grilla button { box-shadow: none; min-height: 30px; padding: .2rem .45rem; }
+.selector-columnas { display: none; }
 .grilla-ventas .alerta { align-items: center; justify-content: space-between; margin: .45rem .8rem; }
 
-p-table { display: block; min-width: 0; }
+p-table { display: block; min-width: 0; --alto-fila: 48px; }
 :host ::ng-deep .grilla-ventas .p-virtualscroller {
   /* PrimeNG también escribe el alto de la ventana al cambiar los registros. */
   height: var(--alto-grilla) !important;
@@ -40,7 +41,7 @@ p-table { display: block; min-width: 0; }
 .col-avance { width: 6.8%; }
 .col-estadoEntrega { width: 7.8%; }
 .col-monto { width: 6.7%; }
-.col-accion { width: 8.7%; }
+.col-accion { width: max(8.7%, 7.15rem); }
 
 th, td { text-align: left; }
 th {
@@ -103,21 +104,41 @@ th :is(input, select):focus-visible { outline-offset: -1px; }
 .estado-prueba, .comprobante { display: block; margin-top: .08rem; color: var(--texto-suave); font-size: .75rem; }
 .estado-prueba { color: var(--advertencia); }
 .numero { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.accion-venta { min-height: 30px; width: 100%; padding: .18rem .3rem; font-size: .8rem; white-space: nowrap; }
+.accion-venta { min-height: 32px; width: 100%; padding: .18rem .25rem; gap: .25rem; font-size: .8rem; line-height: 1.15; }
+.accion-venta app-icono { flex: none; }
+.accion-pendiente { color: var(--primario-oscuro); background: var(--primario-suave); border-color: var(--primario-borde); }
 .avance-entrega { display: flex; align-items: center; gap: .3rem; font-size: .82rem; font-variant-numeric: tabular-nums; }
 .avance-entrega > span { min-width: 2.2rem; white-space: nowrap; }
 .avance-entrega .barra-progreso { flex: 1; min-width: .65rem; height: .45rem; }
 .avance-entrega .barra-progreso i { display: block; height: 100%; background: var(--exito); }
-.acciones-venta-fila { display: flex; align-items: center; gap: .2rem; }
-.acciones-venta-fila .accion-venta { width: auto; flex: 1; }
-.ver-venta { min-height: 30px; padding: .18rem .2rem; font-size: .8rem; }
 .mensaje-grilla td { padding-inline: .8rem; color: var(--texto-suave); }
 .fila-en-carga span { display: block; width: min(60%, 25rem); height: .6rem; margin-left: .3rem; border-radius: .4rem; background: var(--borde-suave); }
 
-@media (min-width: 901px) {
-  .encabezado-accion, .celda-accion { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 var(--borde-suave); }
-  .celda-accion { background: var(--superficie); }
-  .fila-venta:hover .celda-accion { background: var(--hover); }
+.encabezado-accion, .celda-accion { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 var(--borde-suave); }
+.celda-accion { background: var(--superficie); }
+.fila-venta:hover .celda-accion { background: var(--hover); }
+
+@container (max-width: 52rem) {
+  .selector-columnas { display: inline-flex; }
+  :host ::ng-deep .vista-simple .tabla-ventas-mop { min-width: 0; }
+  :host ::ng-deep .vista-simple .tabla-ventas-mop :is(th, td) { padding-inline: .3rem; }
+  /* Compra, cliente, pago/retiro y acción son las cuatro columnas de atención. */
+  .vista-simple col:not(.col-folio, .col-cliente, .col-estado, .col-accion),
+  .vista-simple :is(th, td):not(:nth-child(1), :nth-child(3), :nth-child(7), :last-child) { display: none; }
+  .vista-simple .col-folio { width: 20%; }
+  .vista-simple .col-cliente { width: 24%; }
+  .vista-simple .col-estado { width: 28%; }
+  .vista-simple .col-accion { width: 28%; }
+  .vista-simple .fila-venta .insignia { padding-inline: .25rem; white-space: normal; overflow-wrap: anywhere; line-height: 1.1; }
+  .vista-simple .encabezado-accion, .vista-simple .celda-accion { position: static; box-shadow: none; }
+  .vista-simple .fila-venta .texto-celda { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .vista-simple .accion-venta { white-space: normal; min-height: 36px; }
+}
+
+@container (max-width: 32rem) {
+  p-table { --alto-fila: 72px; }
+  .vista-simple .estado-prueba { text-transform: capitalize; }
+  .vista-simple .estado-prueba span { display: none; }
 }
 
 @media (max-width: 700px) {

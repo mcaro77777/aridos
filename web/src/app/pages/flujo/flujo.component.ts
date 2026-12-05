@@ -50,8 +50,8 @@ const encabezadosTesoreria: Record<string, { titulo: string; ayuda: string }> = 
 };
 
 const encabezadosMop: Record<string, { titulo: string; ayuda: string }> = {
-  'comprobantes-retiro': { titulo: 'Ventas', ayuda: 'Revisa el pago, emite el comprobante de retiro o registra la entrega.' },
-  'venta-presencial': { titulo: 'Ventas', ayuda: 'Registra al cliente, elige los áridos y selecciona el medio de pago.' },
+  'comprobantes-retiro': { titulo: 'Ventas', ayuda: 'Busca la compra del cliente para autorizar el retiro o consultar su entrega.' },
+  'venta-presencial': { titulo: 'Venta presencial', ayuda: 'Ingresa los datos del cliente, el material y el medio de pago.' },
   panel: { titulo: 'Resumen', ayuda: 'Revisa las compras, la recaudación y las entregas por período.' },
   inventario: { titulo: 'Disponibilidad', ayuda: 'Consulta el stock de áridos y los movimientos de cada planta.' },
   rendiciones: { titulo: 'Rendiciones', ayuda: 'Revisa los cierres enviados por Tesorería y registra tu respuesta.' },
@@ -97,10 +97,10 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   template: `
     @if (actual(); as pantalla) {
       <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal"
-        [class.cabecera-flujo--compacta]="enMop && (vistaVentas() || usaInventario() || pantalla.clave === 'resumen-ventas')">
+        [class.cabecera-flujo--compacta]="enMop || enChancadora">
         <div>
           <h1 #tituloPantalla tabindex="-1">{{ pantalla.titulo }}</h1>
-          <p>{{ pantalla.ayuda }}</p>
+          @if (!retiroEnVentas()) { <p>{{ pantalla.ayuda }}</p> }
         </div>
         @if (vistaVentas()) {
           <div class="acciones acciones-pagina">
@@ -124,15 +124,29 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         }
       </header>
-      <nav class="secciones" [class.secciones--portal]="enPortal" [class.secciones--visibles]="enAtencion || enTesoreria || enMop"
+      <nav class="secciones" [class.secciones--portal]="enPortal" [class.secciones--operacion]="enMop || enChancadora" [class.secciones--visibles]="enAtencion || enTesoreria || enMop || enChancadora"
         [attr.aria-label]="enPortal ? 'Opciones de tu portal' : modulo ? 'Opciones de ' + modulo.nombre : 'Secciones del módulo'">
         <div class="secciones__opciones">
           @for (item of disponibles(); track item.clave) {
             <button type="button" class="seccion" [class.activa]="seccionNavegacion() === item.clave"
-              [attr.aria-current]="seccionNavegacion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">{{ item.titulo }}</button>
+              [attr.aria-current]="seccionNavegacion() === item.clave ? 'page' : null" [disabled]="guardando()" (click)="abrir(item.clave)">
+              @if (enMop || enChancadora) { <app-icono [nombre]="iconosSeccion[item.clave]" /> }
+              {{ item.titulo }}
+            </button>
+          }
+          @if (enChancadora) {
+            <details #menuViajes class="menu-viajes" (focusout)="cerrarMenuViajes($event, menuViajes)" (keydown.escape)="menuViajes.open = false; botonViajes.focus()">
+              <summary #botonViajes class="seccion" [class.activa]="seccion() === 'retiros' || seccion() === 'viajes'">Viajes</summary>
+              <div class="menu-viajes__opciones">
+                <button type="button" class="seccion" [attr.aria-current]="seccion() === 'retiros' ? 'page' : null"
+                  [disabled]="guardando()" (click)="menuViajes.open = false; botonViajes.focus(); abrir('retiros')"><app-icono nombre="calendario" /> Programar viajes</button>
+                <button type="button" class="seccion" [attr.aria-current]="seccion() === 'viajes' ? 'page' : null"
+                  [disabled]="guardando()" (click)="menuViajes.open = false; botonViajes.focus(); abrir('viajes')"><app-icono nombre="buscar" /> Consultar despachos</button>
+              </div>
+            </details>
           }
         </div>
-        @if (!enPortal && !enAtencion && !enTesoreria && !enMop) {
+        @if (!enPortal && !enAtencion && !enTesoreria && !enMop && !enChancadora) {
           <label class="campo secciones__selector">
             <span class="campo__etiqueta">Sección</span>
             <select [ngModel]="seccion()" (ngModelChange)="abrir($event)" [disabled]="guardando()">
@@ -289,7 +303,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         <app-tesoreria-pagos [filas]="datos().filas" [cargando]="cargando()" [guardando]="guardando()" [error]="errorCarga() ? error() : ''" [csv]="enlaceCsv()"
           (filtrar)="filtrarPagosTesoreria($event)" (abrirDetalle)="verDetalle($event.fila, $event.origen)" (actualizar)="cargar()" />
       } @else if (usaInventario()) {
-        <app-inventario-chancadora [compacto]="enMop" [ambitoChancadora]="modulo?.rol === 'operador_chancadora'"
+        <app-inventario-chancadora [compacto]="enMop || enChancadora" [ambitoChancadora]="enChancadora"
           [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
       } @else if (pantalla.clave === 'resumen-ventas') {
         <app-resumen-ventas-mop />
@@ -306,7 +320,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         } @else if (retiroEnVentas(); as token) {
           <app-ficha-retiro [tokenVenta]="token" (emitiendo)="guardando.set($event)" />
         }
-      } @else if (pantalla.clave === 'comprobantes-retiro') {
+      } @else if (enChancadora && pantalla.clave === 'comprobantes-retiro') {
         <app-buscar-retiro />
       } @else if (pantalla.clave === 'correos-copia') {
         <app-correos-copia />
@@ -558,6 +572,7 @@ export class FlujoComponent {
   readonly modulo = (this.ruta.snapshot.data['modulo'] ?? this.ruta.parent?.snapshot.data['modulo']) as ModuloPersonal | undefined;
   readonly enPortal = this.ruta.parent?.snapshot.data['portalCliente'] === true;
   readonly enAtencion = this.modulo?.rol === 'atencion_municipal';
+  readonly enChancadora = this.modulo?.rol === 'operador_chancadora';
   readonly enTesoreria = this.modulo?.rol === 'tesoreria';
   readonly enMop = this.modulo?.rol === 'mop';
   readonly apiFlujo = this.enPortal ? '/api/portal/flujo/' : '/api/flujo/';
@@ -599,9 +614,15 @@ export class FlujoComponent {
     return inicial ? [inicial, ...permitidas.filter((s) => s !== inicial)] : permitidas;
   });
   readonly actual = computed(() => this.disponiblesEnRuta().find((s) => s.clave === this.seccion()));
-  readonly disponibles = computed(() => this.enMop
-    ? seccionesMop.flatMap((clave) => this.disponiblesEnRuta().filter((seccion) => seccion.clave === clave))
-    : this.disponiblesEnRuta());
+  readonly iconosSeccion: Record<string, string> = {
+    'comprobantes-retiro': this.enChancadora ? 'camion' : 'solicitudes', inventario: 'catalogos', 'resumen-ventas': 'grafico',
+  };
+  readonly disponibles = computed(() => {
+    const todas = this.disponiblesEnRuta();
+    if (this.enMop) return todas.filter((s) => seccionesMop.includes(s.clave));
+    if (this.enChancadora) return todas.filter((s) => s.clave === 'comprobantes-retiro' || s.clave === 'inventario');
+    return todas;
+  });
   readonly seccionNavegacion = computed(() => {
     const seccion = this.seccion();
     if (this.vistaVentas()) return 'comprobantes-retiro';
@@ -777,6 +798,10 @@ export class FlujoComponent {
     }
     if (this.guardando() || id === this.seccion()) return;
     void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id }, replaceUrl: true });
+  }
+
+  cerrarMenuViajes(evento: FocusEvent, menu: HTMLDetailsElement): void {
+    if (!(evento.relatedTarget instanceof Node) || !menu.contains(evento.relatedTarget)) menu.open = false;
   }
 
   abrirVentaPresencial(folio?: string): void {

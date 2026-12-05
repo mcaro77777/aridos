@@ -11,6 +11,7 @@ import { finalize, forkJoin } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 import { patronTokenRetiro } from '../../core/retiro-qr';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
+import { IconoComponent } from '../../shared/icono.component';
 import { FichaRetiroComponent } from '../retiro-qr/ficha-retiro.component';
 import { cantidadEnMilesimas, normalizarRut, pagoFlowValido } from './compra-directa.component';
 import { ComprobanteCompraComponent } from './comprobante-compra.component';
@@ -45,7 +46,7 @@ const estadosVenta: Record<Venta['estado'], string> = {
   selector: 'app-venta-presencial',
   imports: [
     ComprobanteCompraComponent, CurrencyPipe, EstadoVacioComponent,
-    FichaRetiroComponent, FormsModule, PagoSimuladoComponent,
+    FichaRetiroComponent, FormsModule, IconoComponent, PagoSimuladoComponent,
   ],
   templateUrl: './venta-presencial.component.html',
   styleUrl: './venta-presencial.component.scss',
@@ -59,6 +60,7 @@ export class VentaPresencialComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly resultadoTitulo = viewChild<ElementRef<HTMLElement>>('resultadoTitulo');
   private readonly alerta = viewChild<ElementRef<HTMLElement>>('alerta');
+  private readonly formulario = viewChild<unknown, ElementRef<HTMLFormElement>>('formulario', { read: ElementRef });
   private readonly cantidades = signal(new Map<number, string>());
   private readonly reintentoPendiente = signal<Solicitud | null>(null);
 
@@ -250,10 +252,12 @@ export class VentaPresencialComponent implements OnInit {
       errores.correo = 'Escribe el correo que recibirá el comprobante.';
     }
     this.erroresCliente.set(errores);
-    if (Object.keys(errores).length) return this.validacion('Revisa los datos del cliente.');
+    if (Object.keys(errores).length) return this.validacion('Revisa los datos del cliente.', '[aria-invalid="true"]');
     const total = this.total();
-    if (!Number.isSafeInteger(total) || total <= 0 || this.filas().some((fila) => fila.milesimas === null)) {
-      return this.validacion('Revisa las cantidades e indica cuánto material compra el cliente.');
+    const cantidadInvalida = this.filas().some((fila) => fila.milesimas === null);
+    if (!Number.isSafeInteger(total) || total <= 0 || cantidadInvalida) {
+      const campo = cantidadInvalida ? '.material [aria-invalid="true"]' : '.material input';
+      return this.validacion('Indica cuántos metros cúbicos llevará el cliente.', campo);
     }
     const medio = this.medio();
     if (!medio || !this.medioDisponible()) return this.validacion('Selecciona un medio de pago disponible.');
@@ -264,15 +268,18 @@ export class VentaPresencialComponent implements OnInit {
     const cuenta = this.cuenta();
     const referencia = this.referencia().trim();
     const fecha = this.fecha();
-    if (!cuenta || !referencia || referencia.length > 100 || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-      return this.validacion('Indica la cuenta, la fecha y la referencia del comprobante de transferencia.');
-    }
+    if (!cuenta) return this.validacion('Selecciona la cuenta que recibió la transferencia.', '[name="cuenta"]');
+    if (!referencia || referencia.length > 100) return this.validacion('Escribe el número de operación de la transferencia.', '[name="referencia"]');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return this.validacion('Indica la fecha del comprobante de transferencia.', '[name="fecha"]');
     return { ...datos, cuenta: cuenta.id, referencia, fecha };
   }
 
-  private validacion(mensaje: string): null {
+  private validacion(mensaje: string, campo?: string): null {
     this.errorVenta.set(mensaje);
-    afterNextRender(() => this.alerta()?.nativeElement.focus(), { injector: this.inyector });
+    afterNextRender(() => {
+      const control = campo && this.formulario()?.nativeElement.querySelector<HTMLElement>(campo);
+      (control || this.alerta()?.nativeElement)?.focus();
+    }, { injector: this.inyector });
     return null;
   }
 

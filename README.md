@@ -73,7 +73,7 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 | Clientes | `/portal` | Registro e inicio de sesión del portal |
 | Atención municipal | `/atencion` | Compras y su siguiente paso |
 | Tesorería | `/tesoreria` | Buscar y revisar pagos |
-| Chancadora | `/chancadora` | Retiros autorizados |
+| Chancadora | `/chancadora` | Entregas pendientes de la planta |
 | MOP | `/mop` | Ventas y comprobantes de retiro |
 | Administración | `/administracion` | Usuarios y roles |
 
@@ -81,7 +81,7 @@ El personal también puede entrar por `/acceso`. Una cuenta con un perfil de per
 
 1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. Puede operar en todos los módulos del personal. **Historial de cambios** permite consultar la cuenta que hizo cada modificación y cuándo la registró.
 2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Atención municipal → Clientes**, busca, crea o edita la ficha para ayudar al vecino a acceder al portal.
-3. El operador ingresa el stock inicial y registra sus movimientos por planta y material. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El MOP registra entregas desde la grilla de Ventas y la chancadora, desde la ficha del retiro.
+3. El operador ingresa el stock inicial y registra sus movimientos por planta y material. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El operador registra la carga total o parcial en **Chancadora → Entregas**.
 4. El MOP puede consultar el estado de las ventas y el avance de las entregas. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
 
 Si una cuenta tiene **Cliente** y perfiles de personal, usa el mismo correo y contraseña en `/portal` y en sus módulos de trabajo. En **Mi portal** ve solo los registros vinculados a su ficha de cliente.
@@ -102,7 +102,7 @@ En **Conciliación**, registra depósitos y comisiones de pagos confirmados de F
 
 En **Ventas**, filtra por RUT, nombre, apellido, correo, celular o folio. También puedes pegar el enlace del QR. Abre la compra, coteja la cédula y confirma la planta y la fecha acordada de retiro. Imprime el comprobante y aplica el timbre seco en relieve antes de entregar el papel.
 
-En la misma grilla, **Avance** muestra el porcentaje del volumen entregado y **Estado de entrega** indica si está pendiente, parcial o completo. Pulsa **Entregar** en un retiro autorizado para registrar todo el saldo pendiente o indicar los m³ cargados de forma parcial. La fecha de carga corresponde a la entrega efectiva.
+En la misma grilla, **Avance** muestra el porcentaje del volumen entregado y **Estado de entrega** indica si está pendiente, parcial o completo. El operador de la planta abre **Chancadora → Entregas**, busca el retiro autorizado y pulsa **Entregar**. Puede registrar todo el saldo o indicar los m³ cargados por material. La fecha de carga corresponde a la entrega efectiva.
 
 Para habilitar las nuevas fechas de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [`migracion_fecha_retiro_aridos.sql`](documentacion/migracion_fecha_retiro_aridos.sql) después del esquema de compra directa y antes de desplegar la aplicación. Los comprobantes anteriores a este cambio muestran la fecha como sin registrar.
 

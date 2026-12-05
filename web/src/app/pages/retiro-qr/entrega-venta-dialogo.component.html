@@ -3,7 +3,12 @@
   <header class="modal__cabecera cabecera-entrega-dialogo">
     <div>
       <h2 id="titulo-dialogo-entrega-venta" tabindex="-1" autofocus>Registrar entrega</h2>
-      @if (ficha(); as retiro) { <p>Compra {{ retiro.folio }} · {{ retiro.comprobante?.planta }}</p> }
+      @if (ficha(); as retiro) {
+        @if (retiro.puedeEntregar) {
+          <p><strong>{{ retiro.cliente }}</strong> · {{ retiro.comprobante?.planta }}</p>
+          <small>Compra {{ retiro.folio }}</small>
+        }
+      }
     </div>
     <button type="button" class="cerrar-modal" aria-label="Cerrar" (click)="solicitarCierre()" [disabled]="procesando()"><app-icono nombre="cerrar" /></button>
   </header>
@@ -13,15 +18,15 @@
     } @else if (error()) {
       <p class="alerta alerta--error" role="alert">{{ error() }}</p>
       @if (token()) {
-        <button type="button" class="boton boton--secundario" (click)="reintentar()">Reintentar</button>
+        <button type="button" class="boton boton--secundario" (click)="reintentar()"><app-icono nombre="actualizar" /> Reintentar</button>
       }
     } @else if (ficha(); as retiro) {
       @if (retiro.puedeEntregar && retiro.comprobante) {
-        <app-registrar-entrega-retiro [compra]="retiro" [enDialogo]="true"
+        <app-registrar-entrega-retiro [compra]="retiro"
           (procesando)="procesando.set($event)" (entregado)="registrado.emit($event)" (cancelar)="solicitarCierre()" />
       } @else {
-        <p class="alerta alerta--info" role="status">El retiro no está autorizado para registrar una entrega o el material ya fue entregado.</p>
-        <button type="button" class="boton boton--secundario" (click)="solicitarCierre()">Volver a ventas</button>
+        <p class="alerta alerta--info" role="status">{{ retiro.estado === 'cerrado' ? 'Esta compra ya se entregó por completo.' : 'Para entregar, la compra debe estar autorizada por el MOP y corresponder a tu planta.' }}</p>
+        <button type="button" class="boton boton--secundario" (click)="solicitarCierre()"><app-icono nombre="volver" /> Volver a entregas</button>
       }
     }
   </div>

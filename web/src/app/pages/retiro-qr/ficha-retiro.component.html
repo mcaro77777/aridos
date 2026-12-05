@@ -1,7 +1,7 @@
 <div class="vista-pantalla">
   @if (!enVenta()) {
     <a class="boton boton--texto enlace-volver" [routerLink]="destinoVolver()" [queryParams]="seccionVolver()">
-      <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a ventas' : 'Volver a comprobantes' }}
+      <app-icono nombre="volver" /> {{ esCliente() ? 'Volver a Mis compras' : destinoVolver() === '/mop' ? 'Volver a ventas' : destinoVolver() === '/chancadora' ? 'Volver a entregas' : 'Volver a comprobantes' }}
     </a>
   }
   @if (cargando()) {
@@ -30,9 +30,9 @@
       <div class="acciones estado-retiro">
         @if (compra.simulado && !enVenta()) { <span class="insignia insignia--parcial">Pago simulado</span> }
         <span class="insignia" [class.insignia--confirmada]="compra.estado === 'autorizado'" [class.insignia--anulada]="compra.estado === 'revocado' || compra.estado === 'pago_no_vigente'">{{ estados[compra.estado] }}</span>
-        <button type="button" class="boton boton--secundario" (click)="cargar()" [disabled]="guardando() || guardandoEntrega()">Actualizar ficha</button>
+        <button type="button" class="boton boton--secundario" (click)="cargar()" [disabled]="guardando()"><app-icono nombre="actualizar" /> Actualizar ficha</button>
         @if (puedeImprimir()) {
-          <button #botonImprimir type="button" class="boton" (click)="imprimir()" [disabled]="!qrCargado()">Imprimir comprobante</button>
+          <button #botonImprimir type="button" class="boton" (click)="imprimir()" [disabled]="!qrCargado()"><app-icono nombre="imprimir" /> Imprimir comprobante</button>
         }
       </div>
     </header>
@@ -80,40 +80,47 @@
     @if (compra.puedeEmitir) {
       <form class="tarjeta tarjeta__contenido validar" aria-labelledby="titulo-validacion" (ngSubmit)="emitir()">
         <h2 id="titulo-validacion">Validar identidad y emitir comprobante</h2>
-        <p>Comprueba el nombre con la cédula y confirma la planta y la fecha acordadas con el cliente.</p>
         @if (!compra.plantas?.length) {
           <div class="alerta alerta--info" role="status">Por ahora ninguna planta tiene el stock necesario para esta compra. Revisa el inventario y actualiza la ficha.</div>
         } @else {
-          <div class="rejilla-formulario campos-validacion">
-            <label class="campo">
-              <span class="campo__etiqueta">RUT leído en la cédula</span>
-              <input name="rut" type="text" maxlength="16" required [ngModel]="rut()" (ngModelChange)="rut.set($event)" [disabled]="guardando()" autocomplete="off">
-            </label>
-            <label class="campo">
-              <span class="campo__etiqueta">Planta de retiro</span>
-              <select name="planta" required [ngModel]="planta()" (ngModelChange)="planta.set($event)" [disabled]="guardando()">
-                <option [ngValue]="null">Selecciona una planta</option>
-                @for (opcion of compra.plantas; track opcion.id) { <option [ngValue]="opcion.id">{{ opcion.nombre }}</option> }
-              </select>
-            </label>
-            <label class="campo">
-              <span class="campo__etiqueta">Fecha de retiro</span>
-              <input name="fechaRetiro" type="date" required [attr.min]="compra.fechaMinimaRetiro" [ngModel]="fechaRetiro()"
-                (ngModelChange)="fechaRetiro.set($event)" [disabled]="guardando()"
-                [attr.aria-invalid]="fechaRetiro() && !fechaRetiroValida() ? 'true' : null"
-                [attr.aria-describedby]="fechaRetiro() && !fechaRetiroValida() ? 'fecha-retiro-error' : null">
-              @if (fechaRetiro() && !fechaRetiroValida()) {
-                <small class="error-campo" id="fecha-retiro-error">Elige hoy o una fecha posterior.</small>
-              }
-            </label>
+          <div class="pasos-validacion">
+            <fieldset>
+              <legend>1. Verifica la cédula</legend>
+              <label class="campo">
+                <span class="campo__etiqueta">RUT leído en la cédula</span>
+                <input name="rut" type="text" maxlength="16" placeholder="Ej. 13701161-1" required [ngModel]="rut()" (ngModelChange)="rut.set($event)" [disabled]="guardando()" autocomplete="off">
+              </label>
+              <label class="confirmar-identidad">
+                <input name="identidadVerificada" type="checkbox" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
+                Verifiqué que la cédula corresponde a {{ compra.cliente }}.
+              </label>
+            </fieldset>
+            <fieldset>
+              <legend>2. Acuerda el retiro con el cliente</legend>
+              <div class="rejilla-formulario campos-validacion">
+                <label class="campo">
+                  <span class="campo__etiqueta">Planta de retiro</span>
+                  <select name="planta" required [ngModel]="planta()" (ngModelChange)="planta.set($event)" [disabled]="guardando()">
+                    <option [ngValue]="null">Selecciona una planta</option>
+                    @for (opcion of compra.plantas; track opcion.id) { <option [ngValue]="opcion.id">{{ opcion.nombre }}</option> }
+                  </select>
+                </label>
+                <label class="campo">
+                  <span class="campo__etiqueta">Fecha de retiro</span>
+                  <input name="fechaRetiro" type="date" required [attr.min]="compra.fechaMinimaRetiro" [ngModel]="fechaRetiro()"
+                    (ngModelChange)="fechaRetiro.set($event)" [disabled]="guardando()"
+                    [attr.aria-invalid]="fechaRetiro() && !fechaRetiroValida() ? 'true' : null"
+                    [attr.aria-describedby]="fechaRetiro() && !fechaRetiroValida() ? 'fecha-retiro-error' : null">
+                  @if (fechaRetiro() && !fechaRetiroValida()) {
+                    <small class="error-campo" id="fecha-retiro-error">Elige hoy o una fecha posterior.</small>
+                  }
+                </label>
+              </div>
+            </fieldset>
           </div>
-          <label class="confirmar-identidad">
-            <input name="identidadVerificada" type="checkbox" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
-            Verifiqué la identidad del cliente con su cédula.
-          </label>
           @if (errorEmision()) { <p class="alerta alerta--error" role="alert">{{ errorEmision() }}</p> }
           <button type="submit" class="boton" [disabled]="guardando() || !rut().trim() || !planta() || !fechaRetiroValida() || !identidadVerificada()">
-            {{ guardando() ? 'Emitiendo…' : 'Emitir comprobante de retiro' }}
+            <app-icono nombre="solicitudes" /> {{ guardando() ? 'Emitiendo…' : 'Emitir comprobante de retiro' }}
           </button>
         }
       </form>
@@ -129,23 +136,18 @@
           </p>
           @if (comprobante.ubicacion) { <p>{{ comprobante.ubicacion }}</p> }
           @if (compra.estado === 'autorizado' && puedeImprimir()) {
-            <p>Indica al cliente en qué planta debe presentar su cédula y el comprobante con timbre seco.</p>
-          } @else if (compra.estado === 'autorizado' && !esCliente()) {
+            <p>Imprime el comprobante, aplica el timbre seco y entrégalo al cliente. Debe presentarlo con su cédula en <strong>{{ comprobante.planta }}</strong>.</p>
+          } @else if (compra.puedeEntregar && !enVenta()) {
             <p>Verifica el comprobante con timbre seco y la cédula antes de entregar.</p>
           }
         </div>
-        <div class="acciones">
-          @if (!enVenta() && compra.puedeEntregar && !registrarEntrega()) {
-            <button type="button" class="boton" (click)="registrarEntrega.set(true)">Registrar entrega</button>
-          }
-        </div>
+        @if (!enVenta() && compra.puedeEntregar) {
+          <a class="boton" routerLink="/chancadora" [queryParams]="{ seccion: 'comprobantes-retiro', retiro: compra.token }"><app-icono nombre="camion" /> Entregar en Chancadora</a>
+        }
         @if (errorQr()) { <p class="alerta alerta--error" role="alert">No pudimos cargar el QR de impresión. Actualiza la ficha para volver a intentarlo.</p> }
       </section>
     } @else if (compra.estado === 'pendiente_validacion' && !esCliente()) {
       <p class="alerta alerta--info" role="status">Presenta el correo con el QR y tu cédula en el MOP para recibir el comprobante timbrado.</p>
-    }
-    @if (!enVenta() && compra.puedeEntregar && registrarEntrega()) {
-      <app-registrar-entrega-retiro [compra]="compra" (entregado)="confirmarEntrega($event)" (procesando)="cambiarRegistroEntrega($event)" (cancelar)="registrarEntrega.set(false)" />
     }
   }
 </div>

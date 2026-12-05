@@ -45,9 +45,9 @@
     @if (errorConsulta()) { <p class="alerta alerta--error" role="alert">{{ errorConsulta() }}</p> }
     <div class="acciones resultado__acciones">
       @if (!token()) {
-        <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()">Actualizar estado</button>
+        <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()"><app-icono nombre="actualizar" /> Actualizar estado</button>
       }
-      <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado() || emitiendoRetiro()">Nueva venta</button>
+      <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado() || emitiendoRetiro()"><app-icono nombre="mas" /> Nueva venta</button>
     </div>
   </section>
   @if (token(); as qr) {
@@ -76,9 +76,9 @@
         <app-estado-vacio titulo="Aún no hay materiales con precio" detalle="Pide a Administración que defina las tarifas para empezar a vender." icono="catalogos" />
       </section>
     } @else {
-      <form class="venta-presencial" (ngSubmit)="preparar()" [attr.aria-busy]="guardando()">
+      <form #formulario class="venta-presencial" (ngSubmit)="preparar()" [attr.aria-busy]="guardando()">
         <section class="tarjeta tarjeta__contenido datos-cliente" aria-labelledby="titulo-venta-cliente">
-          <h2 id="titulo-venta-cliente">Datos del cliente</h2>
+          <h2 id="titulo-venta-cliente"><span class="paso-venta">1</span> Identifica al cliente</h2>
           <div class="datos-cliente__campos">
             <label class="campo">
               <span class="campo__etiqueta">RUT</span>
@@ -91,15 +91,15 @@
               <span class="campo__etiqueta">Nombre</span>
               <input name="nombre" type="text" maxlength="120" required
                 [ngModel]="cliente().nombre" (ngModelChange)="editarCliente('nombre', $event)" [disabled]="bloqueado()"
-                [attr.aria-invalid]="erroresCliente().nombre ? 'true' : null">
-              @if (erroresCliente().nombre; as error) { <small class="error-campo">{{ error }}</small> }
+                [attr.aria-invalid]="erroresCliente().nombre ? 'true' : null" [attr.aria-describedby]="erroresCliente().nombre ? 'venta-nombre-error' : null">
+              @if (erroresCliente().nombre; as error) { <small id="venta-nombre-error" class="error-campo">{{ error }}</small> }
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Apellido</span>
               <input name="apellido" type="text" maxlength="120" required
                 [ngModel]="cliente().apellido" (ngModelChange)="editarCliente('apellido', $event)" [disabled]="bloqueado()"
-                [attr.aria-invalid]="erroresCliente().apellido ? 'true' : null">
-              @if (erroresCliente().apellido; as error) { <small class="error-campo">{{ error }}</small> }
+                [attr.aria-invalid]="erroresCliente().apellido ? 'true' : null" [attr.aria-describedby]="erroresCliente().apellido ? 'venta-apellido-error' : null">
+              @if (erroresCliente().apellido; as error) { <small id="venta-apellido-error" class="error-campo">{{ error }}</small> }
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Celular</span>
@@ -120,7 +120,7 @@
 
         <section class="tarjeta materiales" aria-labelledby="titulo-venta-materiales">
           <header class="tarjeta__cabecera materiales__cabecera">
-            <h2 id="titulo-venta-materiales">Materiales</h2>
+            <h2 id="titulo-venta-materiales"><span class="paso-venta">2</span> Indica las cantidades</h2>
             <span class="campo__etiqueta">Cantidad (m³)</span>
           </header>
           <ul class="lista-materiales">
@@ -137,8 +137,8 @@
                   <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="13"
                     [name]="'cantidad-' + fila.id" [attr.aria-label]="'Cantidad de ' + fila.nombre + ' en metros cúbicos'"
                     [ngModel]="fila.valor" (ngModelChange)="editarCantidad(fila.id, $event)" [disabled]="bloqueado()"
-                    [attr.aria-invalid]="fila.milesimas === null ? 'true' : null">
-                  @if (fila.milesimas === null) { <small class="error-campo">Escribe una cantidad como 2 o 2,5.</small> }
+                    [attr.aria-invalid]="fila.milesimas === null ? 'true' : null" [attr.aria-describedby]="fila.milesimas === null ? 'cantidad-error-' + fila.id : null">
+                  @if (fila.milesimas === null) { <small [id]="'cantidad-error-' + fila.id" class="error-campo">Escribe una cantidad como 2 o 2,5.</small> }
                 </label>
               </li>
             }
@@ -147,7 +147,7 @@
 
         <section class="tarjeta tarjeta__contenido pago-venta" aria-labelledby="titulo-venta-pago">
           <header class="pago-venta__cabecera">
-            <h2 id="titulo-venta-pago">Pago</h2>
+            <h2 id="titulo-venta-pago"><span class="paso-venta">3</span> Registra el pago</h2>
             <div class="pago-venta__total"><span>Total</span> <strong aria-live="polite">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
           </header>
           <fieldset class="medios" [disabled]="bloqueado()">
@@ -205,6 +205,7 @@
           }
 
           <button class="boton accion-pago" type="submit" [disabled]="bloqueado() || !medioDisponible()">
+            <app-icono [nombre]="medio() === 'transferencia' ? 'solicitudes' : 'tarjeta'" />
             @if (guardando()) { Registrando venta… }
             @else if (medio() === 'transferencia') { Enviar a revisión de Tesorería }
             @else if (medio() === 'tarjeta' && config.tarjetaSimulada) { Ir al pago de prueba }

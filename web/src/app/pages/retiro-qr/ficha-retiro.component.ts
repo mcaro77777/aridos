@@ -10,11 +10,10 @@ import { mensajeError } from '../../core/errores';
 import { estadosRetiroQr, FichaRetiroQr, patronTokenRetiro } from '../../core/retiro-qr';
 import { IconoComponent } from '../../shared/icono.component';
 import { ComprobanteCompraComponent } from '../flujo/comprobante-compra.component';
-import { RegistrarEntregaComponent } from './registrar-entrega.component';
 
 @Component({
   selector: 'app-ficha-retiro',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent, RegistrarEntregaComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent],
   templateUrl: './ficha-retiro.component.html',
   styleUrl: './ficha-retiro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,14 +40,12 @@ export class FichaRetiroComponent {
   readonly ficha = signal<FichaRetiroQr | null>(null);
   readonly cargando = signal(false);
   readonly guardando = signal(false);
-  readonly guardandoEntrega = signal(false);
   readonly cerrandoSesion = signal(false);
   readonly errorCarga = signal('');
   readonly errorEmision = signal('');
   readonly aviso = signal('');
   readonly qrCargado = signal(false);
   readonly errorQr = signal(false);
-  readonly registrarEntrega = signal(false);
   readonly planta = signal<number | null>(null);
   readonly fechaRetiro = signal('');
   readonly fechaRetiroValida = computed(() => {
@@ -92,7 +89,6 @@ export class FichaRetiroComponent {
     this.enfocarImpresion = false;
     this.qrCargado.set(false);
     this.errorQr.set(false);
-    this.registrarEntrega.set(false);
     this.rut.set('');
     this.fechaRetiro.set('');
     this.identidadVerificada.set(false);
@@ -111,18 +107,6 @@ export class FichaRetiroComponent {
       },
       error: (err) => this.errorCarga.set(mensajeError(err, 'No pudimos abrir la ficha del retiro.')),
     });
-  }
-
-  confirmarEntrega(ficha: FichaRetiroQr): void {
-    if (ficha.token !== this.token()) return;
-    this.ficha.set(ficha);
-    this.registrarEntrega.set(false);
-    this.aviso.set(ficha.estado === 'cerrado' ? 'Entrega registrada. El retiro quedó completado.' : 'Entrega registrada. La ficha muestra el saldo pendiente.');
-  }
-
-  cambiarRegistroEntrega(procesando: boolean): void {
-    this.guardandoEntrega.set(procesando);
-    this.emitiendo.emit(procesando);
   }
 
   emitir(): void {
@@ -145,7 +129,7 @@ export class FichaRetiroComponent {
         if (token !== this.token()) return;
         this.enfocarImpresion = true;
         this.ficha.set(ficha);
-        this.aviso.set('Comprobante emitido. Imprímelo, aplica el timbre seco en relieve y entrega el papel al cliente.');
+        this.aviso.set('Comprobante emitido. Ya puedes imprimirlo.');
       },
       error: (err) => {
         if (token === this.token()) this.errorEmision.set(mensajeError(err, 'No se pudo emitir el comprobante.'));

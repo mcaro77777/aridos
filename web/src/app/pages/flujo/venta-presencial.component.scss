@@ -25,6 +25,18 @@ p { margin: 0; }
 .materiales { grid-area: materiales; }
 .pago-venta { grid-area: pago; }
 .venta-presencial > section { min-width: 0; }
+.venta-presencial h2 { display: flex; align-items: center; gap: .4rem; line-height: 1.2; }
+.paso-venta {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  color: var(--primario-oscuro);
+  background: var(--primario-suave);
+  font-size: .8rem;
+}
 .datos-cliente, .pago-venta { display: grid; gap: .65rem; padding: .85rem; }
 .datos-cliente__campos { display: grid; grid-template-columns: minmax(0, 1fr); gap: .55rem .6rem; }
 .campo--correo { grid-column: 1 / -1; }

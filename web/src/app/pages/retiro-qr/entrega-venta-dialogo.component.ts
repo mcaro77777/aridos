@@ -34,12 +34,12 @@ export class EntregaVentaDialogoComponent {
       this.error.set('');
       if (!token) return;
       if (!patronTokenRetiro.test(token)) {
-        this.error.set('No pudimos identificar el retiro. Cierra la ventana e inténtalo desde la venta.');
+        this.error.set('No pudimos identificar el retiro. Cierra la ventana y busca el folio en Entregas.');
         return;
       }
 
       this.cargando.set(true);
-      const solicitud = this.http.get<FichaRetiroQr>('/api/flujo/retiro-qr/' + encodeURIComponent(token)).pipe(
+      const solicitud = this.http.get<FichaRetiroQr>('/api/flujo/retiro-qr/' + encodeURIComponent(token), { params: { ambito: 'chancadora' } }).pipe(
         finalize(() => this.cargando.set(false)),
       ).subscribe({
         next: (ficha) => this.ficha.set(ficha),

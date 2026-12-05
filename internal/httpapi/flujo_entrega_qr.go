@@ -25,7 +25,7 @@ type entradaEntregaRetiroQR struct {
 
 func (s *Servidor) entregarRetiroQR(w http.ResponseWriter, r *http.Request) {
 	p := perfilActual(r)
-	if !p.permite("mop", "operador_chancadora") {
+	if !p.permite("operador_chancadora") {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
@@ -50,10 +50,10 @@ func (s *Servidor) entregarRetiroQR(w http.ResponseWriter, r *http.Request) {
 }
 
 func accesoPlantaEntregaQR(ctx context.Context, tx *sql.Tx, p perfil, planta int64) error {
-	if p.ID <= 0 || !p.permite("mop", "operador_chancadora") {
+	if p.ID <= 0 || !p.permite("operador_chancadora") {
 		return errSinPermiso
 	}
-	if !p.permite("mop") {
+	if !p.permite() {
 		return accesoPlanta(ctx, tx, p, planta)
 	}
 	var activa bool
@@ -180,7 +180,7 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	}
 	viaje, err := coordinarViajeAutorizadoFlujo(ctx, tx, p, entradaFlujo{
 		ID: retiro.Int64, Planta: planta.Int64, Fecha: datos.Fecha, Nota: nota,
-	}, true)
+	})
 	if err != nil {
 		return err
 	}

@@ -196,13 +196,19 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	}
 	chofer := crear("INSERT INTO choferes(nombre) VALUES('Chofer de prueba')")
 	vehiculo := crear("INSERT INTO vehiculos(patente) VALUES(?)", semilla[len(semilla)-6:])
-	for _, recurso := range []string{"choferes", "vehiculos"} {
-		peticion := httptest.NewRequestWithContext(context.WithValue(ctx, clavePerfil, funcionario), http.MethodGet, "/api/flujo/"+recurso, nil)
-		peticion.SetPathValue("recurso", recurso)
-		respuesta := httptest.NewRecorder()
-		s.listarFlujo(respuesta, peticion)
-		if respuesta.Code != http.StatusOK {
-			t.Fatalf("catálogo %s para MOP: %d %s", recurso, respuesta.Code, respuesta.Body.String())
+	for _, actor := range []perfil{funcionario, operador} {
+		for _, recurso := range []string{"choferes", "vehiculos"} {
+			peticion := httptest.NewRequestWithContext(context.WithValue(ctx, clavePerfil, actor), http.MethodGet, "/api/flujo/"+recurso, nil)
+			peticion.SetPathValue("recurso", recurso)
+			respuesta := httptest.NewRecorder()
+			s.listarFlujo(respuesta, peticion)
+			esperado := http.StatusOK
+			if actor.ID == funcionario.ID {
+				esperado = http.StatusForbidden
+			}
+			if respuesta.Code != esperado {
+				t.Fatalf("catálogo %s para %v: %d, esperado %d", recurso, actor.Roles, respuesta.Code, esperado)
+			}
 		}
 	}
 	registrarEntrega := func(actor perfil, datos entradaEntregaRetiroQR, codigo int) fichaRetiroQR {
@@ -235,33 +241,83 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	otraPlanta := crear("INSERT INTO plantas(codigo,nombre) VALUES(?,?)", "otra-"+semilla, "Otra planta de prueba")
 	otroOperador := perfil{ID: crear("INSERT INTO usuarios(correo,nombre,clave_hash) VALUES(?,?,?)", "otra-planta-"+correoFunc, "Operador de otra planta", "qa"), Roles: []string{"operador_chancadora"}}
 	crear("INSERT INTO usuarios_plantas(usuario_id,planta_id) VALUES(?,?)", otroOperador.ID, otraPlanta)
+	// Una cuenta de varias áreas puede consultar la venta como MOP, pero solo despachar en su planta.
+	otroOperador.Roles = append(otroOperador.Roles, "mop")
+	verificarCola := func(actor perfil, busqueda string, codigo int, cantidad int, pendiente float64) {
+		t.Helper()
+		peticion := httptest.NewRequestWithContext(context.WithValue(ctx, clavePerfil, actor), http.MethodGet,
+			"/api/flujo/retiro-qr?ambito=chancadora&buscar="+busqueda, nil)
+		respuesta := httptest.NewRecorder()
+		s.listarRetirosQR(respuesta, peticion)
+		if respuesta.Code != codigo {
+			t.Fatalf("listado de entregas para %v: %d, esperado %d: %s", actor.Roles, respuesta.Code, codigo, respuesta.Body.String())
+		}
+		if codigo != http.StatusOK {
+			return
+		}
+		var listado struct{ Filas []filaRetiroQR }
+		if err := json.Unmarshal(respuesta.Body.Bytes(), &listado); err != nil || len(listado.Filas) != cantidad {
+			t.Fatalf("listado de %v, esperadas %d filas: %+v (%v)", actor.Roles, cantidad, listado, err)
+		}
+		if cantidad == 1 {
+			fila := listado.Filas[0]
+			if fila.Token != confirmada.Token || fila.Estado != "autorizado" || fila.PendienteM3 == nil ||
+				*fila.PendienteM3 != pendiente || fila.FechaRetiro == nil || *fila.FechaRetiro != fechaRetiro {
+				t.Fatalf("fila de entrega inesperada: %+v", fila)
+			}
+		}
+	}
+	verificarFichaChancadora := func(actor perfil, estado int) {
+		t.Helper()
+		peticion := httptest.NewRequestWithContext(context.WithValue(ctx, clavePerfil, actor), http.MethodGet,
+			"/api/flujo/retiro-qr/"+confirmada.Token+"?ambito=chancadora", nil)
+		peticion.SetPathValue("token", confirmada.Token)
+		respuesta := httptest.NewRecorder()
+		s.obtenerRetiroQR(respuesta, peticion)
+		if respuesta.Code != estado || (estado != http.StatusOK && strings.Contains(respuesta.Body.String(), confirmada.Token)) {
+			t.Fatalf("ficha de planta para %v: %d, esperado %d: %s", actor.Roles, respuesta.Code, estado, respuesta.Body.String())
+		}
+	}
+	verificarFichaChancadora(funcionario, http.StatusForbidden)
+	verificarFichaChancadora(otroOperador, http.StatusNotFound)
+	verificarFichaChancadora(operador, http.StatusOK)
+	administrador := perfil{ID: funcionario.ID, Roles: []string{"administrador"}}
+	verificarCola(funcionario, confirmada.Token, http.StatusForbidden, 0, 0)
+	verificarCola(otroOperador, confirmada.Token, http.StatusOK, 0, 0)
+	verificarCola(operador, confirmada.Folio, http.StatusOK, 1, 2)
+	verificarCola(administrador, ficha.Comprobante.Folio, http.StatusOK, 1, 2)
 	registrarEntrega(otroOperador, entradaEntrega, http.StatusForbidden)
-	if fichaMOP, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, funcionario); err != nil || !fichaMOP.PuedeEntregar {
-		t.Fatalf("ficha MOP debe habilitar la entrega en la planta del retiro: %+v (%v)", fichaMOP, err)
+	registrarEntrega(funcionario, entradaEntrega, http.StatusForbidden)
+	if fichaMOP, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, funcionario); err != nil || fichaMOP.PuedeEntregar {
+		t.Fatalf("la ficha de MOP debe permitir consultar el retiro sin habilitar la entrega: %+v (%v)", fichaMOP, err)
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE plantas SET activa=0 WHERE id=?", planta); err != nil {
 		t.Fatal(err)
 	}
-	if fichaInactiva, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, funcionario); err != nil || fichaInactiva.PuedeEntregar {
+	verificarCola(administrador, confirmada.Token, http.StatusOK, 0, 0)
+	if fichaInactiva, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, administrador); err != nil || fichaInactiva.PuedeEntregar {
 		t.Fatalf("la ficha de una planta inactiva debe impedir entregar: %+v (%v)", fichaInactiva, err)
 	}
-	registrarEntrega(funcionario, entradaEntrega, http.StatusForbidden)
+	registrarEntrega(administrador, entradaEntrega, http.StatusForbidden)
 	if _, err := db.ExecContext(ctx, "UPDATE plantas SET activa=1 WHERE id=?", planta); err != nil {
 		t.Fatal(err)
 	}
-	parcial := registrarEntrega(funcionario, entradaEntrega, http.StatusOK)
+	parcial := registrarEntrega(operador, entradaEntrega, http.StatusOK)
 	if parcial.Estado != "autorizado" || !parcial.PuedeEntregar || len(parcial.Materiales) != 1 || parcial.Materiales[0].Pendiente != 1 {
-		t.Fatalf("entrega parcial desde MOP: %+v", parcial)
+		t.Fatalf("entrega parcial en chancadora: %+v", parcial)
 	}
+	verificarCola(operador, confirmada.Token, http.StatusOK, 1, 1)
 	entradaEntrega.Operacion = "a69c2401-bc77-4882-b07d-c96e977bb1b9"
-	completa := registrarEntrega(funcionario, entradaEntrega, http.StatusOK)
+	completa := registrarEntrega(operador, entradaEntrega, http.StatusOK)
 	if completa.Estado != "cerrado" || completa.PuedeEntregar || len(completa.Materiales) != 1 || completa.Materiales[0].Pendiente != 0 {
-		t.Fatalf("entrega completa desde MOP: %+v", completa)
+		t.Fatalf("entrega completa en chancadora: %+v", completa)
 	}
+	verificarCola(operador, confirmada.Token, http.StatusOK, 0, 0)
+	verificarFichaChancadora(operador, http.StatusNotFound)
 	var registradas int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM entregas_retiro_qr_aridos qr JOIN auditoria_aridos a ON a.entidad_id=qr.viaje_id
-		WHERE qr.retiro_id=? AND a.entidad='retiro_qr' AND a.accion='entregar' AND a.usuario_id=?`, ficha.Comprobante.RetiroID, funcionario.ID).Scan(&registradas); err != nil || registradas != 2 {
-		t.Fatalf("auditoría de ambas entregas MOP: %d (%v)", registradas, err)
+		WHERE qr.retiro_id=? AND a.entidad='retiro_qr' AND a.accion='entregar' AND a.usuario_id=?`, ficha.Comprobante.RetiroID, operador.ID).Scan(&registradas); err != nil || registradas != 2 {
+		t.Fatalf("auditoría de ambas entregas del operador: %d (%v)", registradas, err)
 	}
 	var fisico, reservado float64
 	if err := db.QueryRowContext(ctx, `SELECT fisico_m3,reservado_m3 FROM inventario_aridos

@@ -6,13 +6,14 @@ import { FormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 import { FichaRetiroQr } from '../../core/retiro-qr';
+import { IconoComponent } from '../../shared/icono.component';
 
 type Catalogo = { filas: { id: number; nombre?: string; patente?: string }[] };
 type ModoEntrega = 'total' | 'parcial';
 
 @Component({
   selector: 'app-registrar-entrega-retiro',
-  imports: [DecimalPipe, FormsModule],
+  imports: [DecimalPipe, FormsModule, IconoComponent],
   templateUrl: './registrar-entrega.component.html',
   styleUrl: './registrar-entrega.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,7 +25,6 @@ export class RegistrarEntregaComponent implements OnInit {
   private readonly operacion = crypto.randomUUID();
 
   readonly compra = input.required<FichaRetiroQr>();
-  readonly enDialogo = input(false);
   readonly entregado = output<FichaRetiroQr>();
   readonly cancelar = output<void>();
   readonly procesando = output<boolean>();
@@ -32,7 +32,6 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly vehiculos = signal<Catalogo['filas']>([]);
   readonly cantidades = signal<Record<number, number | null>>({});
   readonly modo = signal<ModoEntrega | null>(null);
-  readonly modoActivo = computed(() => this.enDialogo() ? this.modo() : 'parcial');
   readonly cargando = signal(false);
   readonly guardando = signal(false);
   readonly errorCatalogos = signal('');
@@ -47,18 +46,29 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly fecha = signal(this.fechaLocal());
   readonly materiales = computed(() => this.compra().materiales.filter((material) => material.pendienteM3 > 0));
   readonly lineas = computed(() => this.materiales().map((material) => ({
-    material: material.materialId, cantidad: this.modoActivo() === 'total' ? material.pendienteM3 : this.cantidades()[material.materialId] ?? 0,
+    material: material.materialId, cantidad: this.modo() === 'total' ? material.pendienteM3 : this.cantidades()[material.materialId] ?? 0,
   })).filter((linea) => linea.cantidad > 0));
   readonly cantidadesValidas = computed(() => this.materiales().every((material) => {
-    if (this.modoActivo() === 'total') return true;
+    if (this.modo() === 'total') return true;
     const cantidad = this.cantidades()[material.materialId] ?? 0;
     return Number.isFinite(cantidad) && cantidad >= 0 && cantidad <= material.pendienteM3
       && Math.abs(cantidad * 1000 - Math.round(cantidad * 1000)) < 0.0000001;
   }));
-  readonly puedeGuardar = computed(() => this.compra().puedeEntregar && !this.cargando() && !this.guardando() && !this.errorCatalogos()
-    && this.folio().trim() && this.rut().trim() && this.identidadVerificada() && this.fecha() && this.chofer() && this.vehiculo()
-    && (!this.contingencia() || this.referenciaContingencia().trim()) && this.modoActivo()
-    && this.cantidadesValidas() && this.lineas().length > 0);
+  readonly volumenCarga = computed(() => this.lineas().reduce((total, linea) => total + linea.cantidad, 0));
+  readonly saldoTrasCarga = computed(() => Math.max(0,
+    this.materiales().reduce((total, material) => total + material.pendienteM3, 0) - this.volumenCarga()));
+  readonly indicacion = computed(() => {
+    if (!this.modo()) return 'Elige cuánto vas a entregar.';
+    if (!this.cantidadesValidas()) return 'Corrige las cantidades de la carga.';
+    if (!this.lineas().length) return 'Escribe la cantidad que cargas de al menos un material.';
+    if (!this.fecha() || !this.chofer() || !this.vehiculo()) return 'Completa la fecha, el chofer y el vehículo.';
+    if (this.contingencia() && !this.referenciaContingencia().trim()) return 'Escribe la referencia del registro en papel.';
+    if (!this.rut().trim() || !this.folio().trim()) return 'Copia el RUT de la cédula y el folio del comprobante.';
+    if (!this.identidadVerificada()) return 'Marca la casilla cuando hayas revisado ambos documentos.';
+    return '';
+  });
+  readonly puedeGuardar = computed(() => this.compra().puedeEntregar && !this.cargando() && !this.guardando()
+    && !this.errorCatalogos() && !this.indicacion());
 
   ngOnInit(): void {
     this.cargarCatalogos();

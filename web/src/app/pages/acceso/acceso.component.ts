@@ -192,7 +192,7 @@ export class AccesoComponent {
         queryParams: {
           seccion,
           folio: modulo.rol === 'mop' && seccion === 'venta-presencial' ? parametros.get('folio') : null,
-          retiro: modulo.rol === 'mop' && seccion === 'comprobantes-retiro' ? parametros.get('retiro') : null,
+          retiro: (modulo.rol === 'operador_chancadora' || modulo.rol === 'mop') && seccion === 'comprobantes-retiro' ? parametros.get('retiro') : null,
         },
       });
     }

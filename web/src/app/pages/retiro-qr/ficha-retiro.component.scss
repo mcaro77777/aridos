@@ -12,7 +12,10 @@
 .vista-pantalla .tabla tbody tr:last-child td { border-bottom: 0; }
 .vista-pantalla .tabla td { white-space: normal; }
 .vista-pantalla .tabla-contenedor { border-radius: 0 0 var(--radio) var(--radio); }
-.confirmar-identidad { display: flex; align-items: start; gap: .55rem; margin: 1rem 0; }
+.pasos-validacion { display: grid; gap: .75rem; margin: .85rem 0; }
+.pasos-validacion fieldset { min-width: 0; margin: 0; border: 1px solid var(--borde); border-radius: var(--radio-control); padding: .55rem .85rem .75rem; }
+.pasos-validacion legend { padding: 0 .3rem; font-weight: 700; }
+.confirmar-identidad { display: flex; align-items: start; gap: .55rem; margin: .65rem 0 0; cursor: pointer; }
 .confirmar-identidad input { margin-top: .25rem; }
 .comprobante-pantalla { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem; }
 .comprobante-pantalla h2 { margin-bottom: .35rem; }
@@ -22,7 +25,7 @@
 .hoja { display: none; }
 
 @media (min-width: 781px) {
-  .campos-validacion { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pasos-validacion, .campos-validacion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 780px) {

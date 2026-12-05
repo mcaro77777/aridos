@@ -1,102 +1,113 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
+import { finalize, Subscription } from 'rxjs';
 import { mensajeError } from '../../core/errores';
-import { estadosRetiroQr, patronRutaRetiro, ResumenRetiroQr } from '../../core/retiro-qr';
+import { FichaRetiroQr, patronRutaRetiro, patronTokenRetiro, ResumenRetiroQr } from '../../core/retiro-qr';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { EntregaVentaDialogoComponent } from './entrega-venta-dialogo.component';
+
+type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendienteM3: number };
 
 @Component({
   selector: 'app-buscar-retiro',
-  imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, EstadoVacioComponent, IconoComponent, EntregaVentaDialogoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <form class="tarjeta tarjeta__contenido buscador" role="search" aria-label="Buscar retiros" (ngSubmit)="buscar()">
-      <div class="campo campo-busqueda">
-        <label class="campo__etiqueta" for="busqueda-retiro">Folio de compra, folio del comprobante o enlace del QR</label>
-        <input #campoBusqueda id="busqueda-retiro" type="search" name="busqueda" [(ngModel)]="busqueda"
-          placeholder="Escribe un folio o pega el enlace" maxlength="500" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="acciones">
-        <button type="submit" class="boton" [disabled]="cargando()"><app-icono nombre="buscar" /> Buscar</button>
-        @if (busquedaAplicada() || busqueda) {
-          <button type="button" class="boton boton--secundario" (click)="limpiar(); campoBusqueda.focus()" [disabled]="cargando()">Limpiar búsqueda</button>
-        }
-      </div>
-    </form>
-    @if (error()) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
-    <section class="tarjeta resultados" [attr.aria-busy]="cargando()" aria-labelledby="titulo-compras-retiro">
+    @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
+    <section class="tarjeta resultados" [attr.aria-busy]="cargando()" aria-labelledby="titulo-entregas-pendientes">
       <header class="tarjeta__cabecera">
-        <h2 id="titulo-compras-retiro">Compras y comprobantes</h2>
+        <h2 id="titulo-entregas-pendientes">Entregas pendientes</h2>
+        <button class="boton boton--texto" type="button" (click)="buscar()" [disabled]="cargando()"><app-icono nombre="actualizar" /> Actualizar</button>
       </header>
+      <form class="buscador" role="search" aria-label="Buscar entregas" (ngSubmit)="buscar()">
+        <div class="campo campo-busqueda">
+          <label class="campo__etiqueta" for="busqueda-retiro">Folio de compra, comprobante o enlace del QR</label>
+          <input #campoBusqueda id="busqueda-retiro" type="search" name="busqueda" [(ngModel)]="busqueda"
+            placeholder="Escribe el folio o pega el enlace" maxlength="500" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="acciones">
+          <button type="submit" class="boton boton--secundario" [disabled]="cargando()"><app-icono nombre="buscar" /> Buscar</button>
+          @if (busquedaAplicada() || busqueda) {
+            <button type="button" class="boton boton--texto" (click)="limpiar(); campoBusqueda.focus()">Limpiar</button>
+          }
+        </div>
+      </form>
+      @if (error()) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (cargando()) {
-        <p class="cargando" role="status">Buscando compras…</p>
+        <p class="cargando" role="status">Buscando entregas…</p>
       } @else if (filas().length) {
         <div class="tabla-contenedor">
           <table class="tabla tabla--adaptable">
-            <thead><tr><th scope="col">Compra</th><th scope="col">Cliente</th><th scope="col">Estado</th><th scope="col">Planta</th><th scope="col" class="numero">Monto</th><th scope="col">Acción</th></tr></thead>
+            <thead><tr><th scope="col">Compra</th><th scope="col">Cliente</th><th scope="col">Planta</th><th scope="col">Fecha de retiro</th><th scope="col" class="numero">Por entregar</th><th scope="col">Acción</th></tr></thead>
             <tbody>
-              @for (fila of filas(); track fila.folio) {
+              @for (fila of filas(); track fila.token) {
                 <tr>
-                  <td data-etiqueta="Compra"><div><strong>{{ fila.folio }}</strong><small>{{ fila.pagadoEn | date:'dd/MM/yyyy' }}</small></div></td>
+                  <td data-etiqueta="Compra"><div><strong>{{ fila.folio }}</strong><small>Comprobante {{ fila.comprobante }}</small></div></td>
                   <td data-etiqueta="Cliente">{{ fila.cliente }}</td>
-                  <td data-etiqueta="Estado"><div class="estados-retiro"><span class="insignia"
-                    [class.insignia--confirmada]="fila.estado === 'autorizado'">{{ estados[fila.estado] }}</span>
-                    @if (fila.simulado) { <span class="estado-prueba">Prueba</span> }
-                  </div></td>
-                  <td data-etiqueta="Planta"><div>{{ fila.planta || 'Por asignar' }}@if (fila.comprobante) { <small>{{ fila.comprobante }}</small> }</div></td>
-                  <td data-etiqueta="Monto" class="numero">{{ fila.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
+                  <td data-etiqueta="Planta">{{ fila.planta }}</td>
+                  <td data-etiqueta="Fecha de retiro">{{ (fila.fechaRetiro | date:'dd/MM/yyyy') || 'Sin registrar' }}</td>
+                  <td data-etiqueta="Por entregar" class="numero"><strong>{{ fila.pendienteM3 | number:'1.0-3' }} m³</strong></td>
                   <td data-etiqueta="Acción">
-                    @if (fila.token) {
-                      <a class="boton boton--texto" [routerLink]="['/retiro', fila.token]"
-                        [attr.aria-label]="'Abrir ficha de la compra ' + fila.folio">Abrir ficha</a>
-                    } @else { <span>—</span> }
+                    <button class="boton" type="button" [attr.aria-label]="'Entregar compra ' + fila.folio" (click)="abrir(fila.token)"><app-icono nombre="camion" /> Entregar</button>
                   </td>
                 </tr>
               }
             </tbody>
           </table>
         </div>
+        @if (filas().length === 50 && !busquedaAplicada()) {
+          <p class="limite">Se muestran las 50 entregas más recientes. Busca por folio para encontrar otra.</p>
+        }
       } @else if (!error()) {
-        <app-estado-vacio [titulo]="busquedaAplicada() ? 'No encontramos ese comprobante' : 'Aún no hay compras para mostrar'"
-          [detalle]="busquedaAplicada() ? 'Verifica el folio del correo o abre el enlace del QR.' : 'Aquí aparecerán las compras correspondientes a tu perfil.'" icono="solicitudes" />
+        <app-estado-vacio [titulo]="busquedaAplicada() ? 'No encontramos una entrega pendiente' : 'No hay entregas pendientes'"
+          [detalle]="busquedaAplicada() ? 'Revisa el folio y confirma que el comprobante corresponde a tu planta.' : 'Aquí aparecerán los retiros autorizados por el MOP para tu planta.'"
+          icono="camion" />
       }
     </section>
+    <app-entrega-venta-dialogo [token]="tokenEntrega()" (cerrar)="cerrar()" (registrado)="entregaRegistrada($event)" />
   `,
   styles: [`
-    :host { display: grid; gap: .85rem; min-width: 0; }
-    .buscador { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; }
+    :host { display: grid; gap: .7rem; min-width: 0; }
+    .buscador { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; padding: .65rem .9rem; border-bottom: 1px solid var(--borde); }
     .campo-busqueda { flex: 1 1 16rem; min-width: 0; }
     .resultados { overflow: hidden; }
+    .resultados .tarjeta__cabecera { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .9rem; }
+    .resultados .boton { min-height: 40px; padding: .35rem .75rem; }
     .tabla td { white-space: normal; }
     .tabla td small { display: block; color: var(--texto-suave); }
-    .estados-retiro { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
-    .estados-retiro .insignia { white-space: normal; }
-    .estado-prueba { color: var(--advertencia); font-size: .85rem; }
     .alerta { margin: 0; }
+    .limite { margin: .65rem .9rem; color: var(--texto-suave); }
     @media (max-width: 600px) {
       .campo-busqueda { flex-basis: 100%; }
+      .resultados .boton { min-height: 44px; }
+      .resultados .tarjeta__cabecera { flex-direction: row; }
     }
   `],
 })
 export class BuscarRetiroComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destruccion = inject(DestroyRef);
-  readonly estados = estadosRetiroQr;
-  readonly filas = signal<ResumenRetiroQr[]>([]);
+  private readonly parametros = toSignal(this.ruta.queryParamMap, { initialValue: this.ruta.snapshot.queryParamMap });
+  private peticion?: Subscription;
+  readonly tokenEntrega = computed(() => {
+    const token = this.parametros().get('retiro') ?? '';
+    return patronTokenRetiro.test(token) ? token : '';
+  });
+  readonly filas = signal<RetiroPendiente[]>([]);
   readonly cargando = signal(false);
   readonly error = signal('');
+  readonly aviso = signal('');
   readonly busquedaAplicada = signal('');
   busqueda = '';
 
-  ngOnInit(): void {
-    this.buscar();
-  }
+  ngOnInit(): void { this.cargar(''); }
 
   limpiar(): void {
     this.busqueda = '';
@@ -104,47 +115,75 @@ export class BuscarRetiroComponent implements OnInit {
   }
 
   buscar(): void {
-    if (this.cargando()) return;
-    const termino = this.busqueda.trim();
-    this.error.set('');
+    let termino = this.busqueda.trim();
+    this.aviso.set('');
     if (termino.startsWith('/') || /^https?:\/\//i.test(termino)) {
-      const ruta = this.rutaDeQr(termino);
-      if (ruta) {
-        void this.router.navigateByUrl(ruta);
-      } else {
-        this.error.set('Pega un enlace de retiro de esta aplicación o escribe el folio del comprobante.');
+      const token = this.tokenDeQr(termino);
+      if (!token) {
+        this.busquedaInvalida('Pega un enlace de retiro de esta aplicación o escribe el folio del comprobante.');
+        return;
       }
-      return;
+      termino = token;
     }
     if (termino.length > 64) {
-      this.error.set('El folio puede tener hasta 64 caracteres.');
+      this.busquedaInvalida('El folio puede tener hasta 64 caracteres.');
       return;
     }
     this.cargar(termino);
   }
 
-  private cargar(termino: string): void {
+  cargar(termino: string): void {
+    this.peticion?.unsubscribe();
     this.cargando.set(true);
+    this.error.set('');
     this.busquedaAplicada.set(termino);
-    const params = termino ? new HttpParams().set('buscar', termino) : new HttpParams();
-    this.http.get<{ filas: ResumenRetiroQr[] }>('/api/flujo/retiro-qr', { params }).pipe(
+    let params = new HttpParams().set('ambito', 'chancadora');
+    if (termino) params = params.set('buscar', termino);
+    this.peticion = this.http.get<{ filas: RetiroPendiente[] }>('/api/flujo/retiro-qr', { params }).pipe(
       takeUntilDestroyed(this.destruccion),
       finalize(() => this.cargando.set(false)),
     ).subscribe({
       next: (datos) => this.filas.set(datos.filas),
       error: (err) => {
         this.filas.set([]);
-        this.error.set(mensajeError(err, 'No pudimos buscar las compras.'));
+        this.error.set(mensajeError(err, 'No pudimos cargar las entregas. Pulsa Actualizar para volver a intentarlo.'));
       },
     });
   }
 
-  private rutaDeQr(texto: string): string | null {
+  abrir(token: string): void {
+    this.aviso.set('');
+    this.actualizarToken(token);
+  }
+
+  cerrar(): void { this.actualizarToken(null); }
+
+  entregaRegistrada(ficha: FichaRetiroQr): void {
+    this.cerrar();
+    const pendiente = ficha.materiales.reduce((total, material) => total + material.pendienteM3, 0);
+    this.aviso.set(ficha.estado === 'cerrado'
+      ? `Entrega completada para la compra ${ficha.folio}.`
+      : `Entrega parcial registrada para la compra ${ficha.folio}. Saldo pendiente: ${pendiente.toLocaleString('es-CL', { maximumFractionDigits: 3 })} m³.`);
+    this.cargar(this.busquedaAplicada());
+  }
+
+  private actualizarToken(token: string | null): void {
+    void this.router.navigate([], {
+      relativeTo: this.ruta, queryParams: { seccion: 'comprobantes-retiro', retiro: token }, queryParamsHandling: 'merge', replaceUrl: true,
+    });
+  }
+
+  private busquedaInvalida(mensaje: string): void {
+    this.peticion?.unsubscribe();
+    this.filas.set([]);
+    this.error.set(mensaje);
+  }
+
+  private tokenDeQr(texto: string): string | null {
     try {
       const url = new URL(texto, window.location.origin);
-      return url.origin === window.location.origin && patronRutaRetiro.test(url.pathname) ? url.pathname : null;
-    } catch {
-      return null;
-    }
+      if (url.origin === window.location.origin && patronRutaRetiro.test(url.pathname)) return url.pathname.slice('/retiro/'.length);
+    } catch { /* El texto ingresado no es un enlace válido. */ }
+    return null;
   }
 }

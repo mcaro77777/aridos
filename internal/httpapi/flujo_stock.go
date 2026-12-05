@@ -176,18 +176,11 @@ func coordinarViajeFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlu
 	if digital {
 		return nil, conflicto("Abre la ficha QR del retiro para registrar la entrega")
 	}
-	return coordinarViajeAutorizadoFlujo(ctx, tx, p, e, false)
+	return coordinarViajeAutorizadoFlujo(ctx, tx, p, e)
 }
 
-func accesoPlantaViajeFlujo(ctx context.Context, tx *sql.Tx, p perfil, planta int64, desdeQR bool) error {
-	if desdeQR {
-		return accesoPlantaEntregaQR(ctx, tx, p, planta)
-	}
-	return accesoPlanta(ctx, tx, p, planta)
-}
-
-func coordinarViajeAutorizadoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo, desdeQR bool) (int64, error) {
-	if err := accesoPlantaViajeFlujo(ctx, tx, p, e.Planta, desdeQR); err != nil {
+func coordinarViajeAutorizadoFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlujo) (int64, error) {
+	if err := accesoPlanta(ctx, tx, p, e.Planta); err != nil {
 		return 0, err
 	}
 	if !fechaValida(e.Fecha) {
@@ -215,7 +208,7 @@ func despacharViajeFlujo(ctx context.Context, tx *sql.Tx, p perfil, e entradaFlu
 	if err := tx.QueryRowContext(ctx, "SELECT r.orden_id,v.planta_id,v.retiro_id FROM viajes_aridos v JOIN retiros_aridos r ON r.id=v.retiro_id WHERE v.id=?", e.ID).Scan(&orden, &planta, &retiro); err != nil {
 		return nil, err
 	}
-	if err := accesoPlantaViajeFlujo(ctx, tx, p, planta, desdeQR); err != nil {
+	if err := accesoPlanta(ctx, tx, p, planta); err != nil {
 		return nil, err
 	}
 	o, err := leerOrden(ctx, tx, orden)

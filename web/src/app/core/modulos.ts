@@ -23,12 +23,12 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
     descripcion: 'Consulta los pagos de las compras y prepara las conciliaciones y rendiciones.',
   },
   {
-    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'inventario',
-    descripcion: 'Consulta retiros autorizados y registra stock y despachos.',
+    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'comprobantes-retiro',
+    descripcion: 'Registra las entregas de áridos y controla el stock de la planta.',
   },
   {
     ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'comprobantes-retiro',
-    descripcion: 'Registra ventas presenciales, emite comprobantes de retiro y registra entregas.',
+    descripcion: 'Registra ventas presenciales, autoriza retiros y consulta las entregas.',
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',

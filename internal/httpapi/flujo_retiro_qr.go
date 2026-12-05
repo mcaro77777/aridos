@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,6 +68,8 @@ type filaRetiroQR struct {
 	Planta      *string   `json:"planta"`
 	PagadoEn    time.Time `json:"pagadoEn"`
 	Comprobante *string   `json:"comprobante"`
+	FechaRetiro *string   `json:"fechaRetiro"`
+	PendienteM3 *float64  `json:"pendienteM3,omitempty"`
 }
 
 const desdeRetiroQR = ` FROM control_retiros_aridos q
@@ -161,16 +164,25 @@ func registrarRetiroDigital(ctx context.Context, tx *sql.Tx, ordenID int64, rut 
 	return token, err
 }
 
-func (s *Servidor) alcanceRetiroQR(p perfil) (string, []any, error) {
+func (s *Servidor) alcanceRetiroQR(p perfil, enChancadora bool) (string, []any, error) {
 	const modo = "(?=0 OR q.simulado=1)"
+	const asignada = `EXISTS(SELECT 1 FROM usuarios_plantas up WHERE up.usuario_id=? AND up.planta_id=q.planta_id)`
+	if enChancadora {
+		if !p.permite("operador_chancadora") || p.ID <= 0 {
+			return "", nil, errSinPermiso
+		}
+		if !p.permite() {
+			return modo + " AND " + asignada, []any{s.modoPruebas, p.ID}, nil
+		}
+		return modo, []any{s.modoPruebas}, nil
+	}
 	if p.permite("mop", "tesoreria") {
 		return modo, []any{s.modoPruebas}, nil
 	}
 	var condiciones []string
 	args := []any{s.modoPruebas}
 	if p.permite("operador_chancadora") {
-		condiciones = append(condiciones, `EXISTS(SELECT 1 FROM usuarios_plantas up
-			WHERE up.usuario_id=? AND up.planta_id=q.planta_id)`)
+		condiciones = append(condiciones, asignada)
 		args = append(args, p.ID)
 	}
 	if p.permite("cliente") {
@@ -203,7 +215,7 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 	if !tokenValidoRetiroQR(token) {
 		return ficha, sql.ErrNoRows
 	}
-	alcance, args, err := s.alcanceRetiroQR(p)
+	alcance, args, err := s.alcanceRetiroQR(p, false)
 	if err != nil {
 		return ficha, err
 	}
@@ -257,7 +269,7 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 		if err != nil && !errors.Is(err, errSinPermiso) {
 			return ficha, err
 		}
-		ficha.PuedeEntregar = err == nil
+		ficha.PuedeEntregar = err == nil && slices.ContainsFunc(ficha.Materiales, func(m materialRetiroQR) bool { return m.Pendiente > 0 })
 	}
 	if ficha.PuedeEmitir {
 		ficha.FechaMinimaRetiro, err = fechaMinimaRetiroQR(time.Now())
@@ -316,7 +328,17 @@ func plantasParaRetiroQR(ctx context.Context, tx *sql.Tx, cotizacion int64) ([]p
 }
 
 func (s *Servidor) obtenerRetiroQR(w http.ResponseWriter, r *http.Request) {
-	ficha, err := s.cargarFichaRetiroQR(r.Context(), r.PathValue("token"), perfilActual(r))
+	p := perfilActual(r)
+	enChancadora := r.Method == http.MethodGet && r.URL.Query().Get("ambito") == "chancadora"
+	if enChancadora && (p.ID <= 0 || !p.permite("operador_chancadora")) {
+		s.errorFlujo(w, errSinPermiso)
+		return
+	}
+	ficha, err := s.cargarFichaRetiroQR(r.Context(), r.PathValue("token"), p)
+	if enChancadora && (errors.Is(err, sql.ErrNoRows) || err == nil && !ficha.PuedeEntregar) {
+		escribirError(w, http.StatusNotFound, "retiro_no_pendiente", "Este retiro no está pendiente de entrega en tus plantas", nil)
+		return
+	}
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
@@ -326,7 +348,8 @@ func (s *Servidor) obtenerRetiroQR(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
-	alcance, args, err := s.alcanceRetiroQR(perfilActual(r))
+	enChancadora := r.URL.Query().Get("ambito") == "chancadora"
+	alcance, args, err := s.alcanceRetiroQR(perfilActual(r), enChancadora)
 	if err != nil {
 		s.errorFlujo(w, err)
 		return
@@ -336,13 +359,30 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, 400, "folio_invalido", "El folio es demasiado largo", nil)
 		return
 	}
-	if buscar != "" {
+	saldo, reservas := "NULL", ""
+	if enChancadora {
+		reservas = ` JOIN LATERAL (SELECT SUM(a.cantidad_m3-a.entregado_m3-a.liberado_m3) AS pendiente
+			FROM reservas_aridos a WHERE a.retiro_id=q.retiro_id AND a.planta_id=q.planta_id) reserva ON TRUE`
+		saldo = "reserva.pendiente"
+		alcance += " AND p.activa=1 AND (" + estadoRetiroQR + ")='autorizado' AND reserva.pendiente>0"
+	}
+	if enChancadora && tokenValidoRetiroQR(buscar) {
+		alcance += " AND q.token=?"
+		args = append(args, buscar)
+	} else if buscar != "" {
 		alcance += ` AND (LEFT(o.folio,CHAR_LENGTH(?))=? OR LEFT(q.comprobante_folio,CHAR_LENGTH(?))=?)`
 		args = append(args, buscar, buscar, buscar, buscar)
 	}
-	consultar := func(nombre, venta string) (*sql.Rows, error) {
+	consultarFecha := func(nombre, venta, fecha string) (*sql.Rows, error) {
 		return s.db.QueryContext(r.Context(), `SELECT q.token,o.folio,`+nombre+`,o.monto_clp,q.simulado,`+estadoRetiroQR+
-			`,p.nombre,q.creado_en,q.comprobante_folio`+desdeRetiroQR+venta+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
+			`,p.nombre,q.creado_en,q.comprobante_folio,`+fecha+","+saldo+desdeRetiroQR+venta+reservas+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
+	}
+	consultar := func(nombre, venta string) (*sql.Rows, error) {
+		rows, err := consultarFecha(nombre, venta, fechaRetiroSQL)
+		if columnaFechaRetiroFalta(err) {
+			return consultarFecha(nombre, venta, "NULL")
+		}
+		return rows, err
 	}
 	rows, err := consultar(nombreRetiroPresencialSQL, enlaceRetiroPresencialSQL)
 	if tablaMySQLNoExiste(err) {
@@ -362,7 +402,7 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var fila filaRetiroQR
 		if err = rows.Scan(&fila.Token, &fila.Folio, &fila.Cliente, &fila.MontoClp, &fila.Simulado,
-			&fila.Estado, &fila.Planta, &fila.PagadoEn, &fila.Comprobante); err != nil {
+			&fila.Estado, &fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.FechaRetiro, &fila.PendienteM3); err != nil {
 			s.errorFlujo(w, err)
 			return
 		}

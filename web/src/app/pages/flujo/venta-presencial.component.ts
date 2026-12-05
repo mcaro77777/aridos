@@ -58,7 +58,7 @@ export class VentaPresencialComponent implements OnInit {
   private readonly inyector = inject(Injector);
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly resultadoTitulo = viewChild<ElementRef<HTMLElement>>('resultadoTitulo');
+  private readonly resultadoTitulo = viewChild<unknown, ElementRef<HTMLElement>>('resultadoTitulo', { read: ElementRef });
   private readonly alerta = viewChild<ElementRef<HTMLElement>>('alerta');
   private readonly formulario = viewChild<unknown, ElementRef<HTMLFormElement>>('formulario', { read: ElementRef });
   private readonly cantidades = signal(new Map<number, string>());

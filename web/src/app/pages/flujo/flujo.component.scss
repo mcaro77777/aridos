@@ -9,6 +9,8 @@
 .cabecera-flujo { align-items: end; max-width: none; margin: 0 0 1rem; }
 .acciones-pagina { justify-content: flex-end; }
 .acciones-pagina .boton { white-space: nowrap; }
+.cabecera-flujo.cabecera-flujo--detalle { align-items: center; flex-flow: row wrap; gap: .35rem .7rem; margin-bottom: .65rem; }
+.cabecera-flujo--detalle h1 { margin: 0; }
 
 .secciones { margin-bottom: 1rem; }
 .secciones__opciones { display: flex; flex-wrap: wrap; gap: .35rem; }

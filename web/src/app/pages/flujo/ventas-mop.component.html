@@ -1,18 +1,21 @@
 <section class="tarjeta grilla-ventas" [class.vista-simple]="!todasLasColumnas()" aria-labelledby="titulo-grilla-ventas" [attr.aria-busy]="cargando()">
   <header class="cabecera-grilla">
-    <h2 id="titulo-grilla-ventas">{{ filtrado() ? 'Ventas encontradas' : 'Ventas registradas' }}</h2>
+    <h2 id="titulo-grilla-ventas">{{ filtrosAplicados() ? 'Ventas encontradas' : 'Ventas registradas' }}</h2>
     <div class="acciones-grilla">
       <button class="boton boton--secundario selector-columnas" type="button"
         [attr.aria-expanded]="todasLasColumnas()" aria-controls="tabla-ventas-mop" (click)="todasLasColumnas.set(!todasLasColumnas())">
         <app-icono nombre="catalogos" /> {{ todasLasColumnas() ? 'Vista simple' : 'Ver todas las columnas' }}
       </button>
-      @if (filtrado()) {
+      @if (filtrosAplicados()) {
         <button type="button" class="boton boton--texto" (click)="limpiar()"><app-icono nombre="cerrar" /> Limpiar filtros</button>
       }
       @if (!cargando() && !error()) {
         <span role="status">{{ total() | number:'1.0-0' }} {{ total() === 1 ? 'venta' : 'ventas' }}</span>
       }
     </div>
+    @if (filtrosAplicados(); as filtros) {
+      <div class="filtros-aplicados" aria-label="Filtros aplicados">{{ filtros }}</div>
+    }
   </header>
   @if (error()) {
     <div class="alerta alerta--error" role="alert">{{ error() }}
@@ -26,14 +29,14 @@
     [style.--alto-grilla]="altoVista()">
     <ng-template #colgroup>
       <colgroup>
-        @for (columna of columnas; track columna.clave) { <col [class]="'col-' + columna.clave"> }
+        @for (columna of columnas; track columna.clave) { <col [class]="'col-' + columna.clave" [class.columna-adicional]="columna.adicional"> }
         <col class="col-accion">
       </colgroup>
     </ng-template>
     <ng-template #header>
       <tr [formGroup]="filtros">
         @for (columna of columnas; track columna.clave) {
-          <th scope="col" [attr.aria-sort]="orden() === columna.clave ? (direccion() === 'asc' ? 'ascending' : 'descending') : null">
+          <th scope="col" [class.columna-adicional]="columna.adicional" [attr.aria-sort]="orden() === columna.clave ? (direccion() === 'asc' ? 'ascending' : 'descending') : null">
             <button type="button" class="orden-columna" (click)="ordenar(columna.clave)"
               [attr.aria-label]="'Ordenar por ' + columna.titulo">
               {{ columna.titulo }} <span aria-hidden="true">{{ orden() === columna.clave ? (direccion() === 'asc' ? '↑' : '↓') : '↕' }}</span>
@@ -79,24 +82,29 @@
             {{ venta.pagadoEn | date:'dd/MM/yyyy':'UTC' }}
             @if (venta.fechaRetiro; as fecha) { <small class="comprobante" [title]="'Fecha programada de retiro ' + (fecha | date:'dd/MM/yyyy')">Retiro {{ fecha | date:'dd/MM' }}</small> }
           </td>
-          <td><span class="texto-celda" [title]="venta.cliente">{{ venta.cliente }}</span></td>
-          <td><span class="contacto-celda" [title]="venta.rut">{{ venta.rut || '—' }}</span></td>
-          <td><span class="contacto-celda" [title]="venta.celular">{{ venta.celular || '—' }}</span></td>
-          <td><span class="contacto-celda" [title]="venta.correo">{{ venta.correo || '—' }}</span></td>
+          <td>
+            <span class="texto-celda" [title]="venta.cliente">{{ venta.cliente }}</span>
+            @if (venta.rut) { <small class="rut-cliente">RUT {{ venta.rut }}</small> }
+          </td>
+          <td class="columna-adicional"><span class="contacto-celda" [title]="venta.rut">{{ venta.rut || '—' }}</span></td>
+          <td class="columna-adicional"><span class="contacto-celda" [title]="venta.celular">{{ venta.celular || '—' }}</span></td>
+          <td class="columna-adicional"><span class="contacto-celda" [title]="venta.correo">{{ venta.correo || '—' }}</span></td>
           <td>
             @if (estado) {
               <span [class]="'insignia insignia--' + estado.tono" [title]="estado.texto">{{ estado.etiqueta || estado.texto }}</span>
             }
             @if (venta.simulado) { <small class="estado-prueba"><span>Pago </span>simulado</small> }
           </td>
-          <td>
+          <td class="columna-adicional">
             <span class="texto-celda" [title]="venta.planta">{{ venta.planta || 'Por asignar' }}</span>
             @if (venta.comprobante) { <small class="comprobante texto-celda" [title]="venta.comprobante">{{ venta.comprobante }}</small> }
           </td>
-          <td>
+          <td class="columna-adicional">
             <div class="avance-entrega"><span>{{ avance }}%</span><div class="barra-progreso" aria-hidden="true"><i [style.width.%]="avance"></i></div></div>
           </td>
-          <td><span [class]="'insignia estado-entrega ' + entrega.clase">{{ entrega.texto }}</span></td>
+          <td>
+            <span [class]="'insignia estado-entrega ' + entrega.clase">{{ entrega.texto }}@if (venta.estadoEntrega === 'parcial') {<span class="porcentaje-parcial"> · {{ avance }}%</span>}</span>
+          </td>
           <td class="numero">{{ venta.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
           <td class="celda-accion">
             @if (estado && (venta.token || venta.presencial)) {
@@ -113,7 +121,7 @@
       <tr class="fila-venta mensaje-grilla">
         <td [attr.colspan]="cantidadColumnas">
           @if (cargando()) { <span role="status">Buscando ventas…</span> }
-          @else if (!error()) { {{ filtrado() ? 'No encontramos ventas con esos filtros.' : 'Aún no hay ventas registradas.' }} }
+          @else if (!error()) { {{ filtrosAplicados() ? 'No encontramos ventas con esos filtros.' : 'Aún no hay ventas registradas.' }} }
         </td>
       </tr>
     </ng-template>

@@ -97,10 +97,10 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   template: `
     @if (actual(); as pantalla) {
       <header class="encabezado-pagina cabecera-flujo" [class.cabecera-flujo--portal]="enPortal"
-        [class.cabecera-flujo--compacta]="enMop || enChancadora">
+        [class.cabecera-flujo--compacta]="enMop || enChancadora" [class.cabecera-flujo--detalle]="detalleDeVenta()">
         <div>
-          <h1 #tituloPantalla tabindex="-1">{{ pantalla.titulo }}</h1>
-          @if (!retiroEnVentas()) { <p>{{ pantalla.ayuda }}</p> }
+          <h1 #tituloPantalla tabindex="-1">{{ detalleDeVenta() ? 'Detalle de la venta' : pantalla.titulo }}</h1>
+          @if (!detalleDeVenta()) { <p>{{ pantalla.ayuda }}</p> }
         </div>
         @if (vistaVentas()) {
           <div class="acciones acciones-pagina">
@@ -124,7 +124,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         }
       </header>
-      <nav class="secciones" [class.secciones--portal]="enPortal" [class.secciones--operacion]="enMop || enChancadora" [class.secciones--visibles]="enAtencion || enTesoreria || enMop || enChancadora"
+      <nav class="secciones" [hidden]="detalleDeVenta()" [class.secciones--portal]="enPortal" [class.secciones--operacion]="enMop || enChancadora" [class.secciones--visibles]="enAtencion || enTesoreria || enMop || enChancadora"
         [attr.aria-label]="enPortal ? 'Opciones de tu portal' : modulo ? 'Opciones de ' + modulo.nombre : 'Secciones del módulo'">
         <div class="secciones__opciones">
           @for (item of disponibles(); track item.clave) {
@@ -589,6 +589,7 @@ export class FlujoComponent {
     return this.enMop && this.seccion() === 'comprobantes-retiro' && patronTokenRetiro.test(token) ? token : '';
   });
   readonly listaVentas = computed(() => this.seccion() === 'comprobantes-retiro' && !this.retiroEnVentas());
+  readonly detalleDeVenta = computed(() => this.enMop && (!!this.retiroEnVentas() || (this.seccion() === 'venta-presencial' && !!this.folioDevuelto())));
   private readonly disponiblesEnRuta = computed(() => {
     if (this.enPortal) {
       return secciones.filter((s) => seccionesPortal.has(s.clave) && this.puede(s.roles));

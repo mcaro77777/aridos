@@ -1,9 +1,9 @@
-:host { display: block; margin: auto; max-width: 95rem; }
-.vista-pantalla { display: grid; gap: .85rem; }
-.vista-pantalla > .tarjeta { margin: 0; }
+:host { display: block; margin: auto; min-width: 0; max-width: 95rem; }
+.vista-pantalla, .contenido-ficha { display: grid; gap: .8rem; min-width: 0; }
+.vista-pantalla .tarjeta { margin: 0; }
 .enlace-volver { justify-self: start; }
 .cabecera-retiro { margin: 0; }
-.estado-retiro { flex-wrap: wrap; }
+.estado-retiro, .comprobante-pantalla .acciones { flex-wrap: wrap; }
 .siguiente-retiro { display: grid; gap: .65rem; }
 .siguiente-retiro h2, .siguiente-retiro p { margin: 0; }
 .datos-compra { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; margin: 0; }
@@ -12,24 +12,51 @@
 .vista-pantalla .tabla tbody tr:last-child td { border-bottom: 0; }
 .vista-pantalla .tabla td { white-space: normal; }
 .vista-pantalla .tabla-contenedor { border-radius: 0 0 var(--radio) var(--radio); }
-.pasos-validacion { display: grid; gap: .75rem; margin: .85rem 0; }
-.pasos-validacion fieldset { min-width: 0; margin: 0; border: 1px solid var(--borde); border-radius: var(--radio-control); padding: .55rem .85rem .75rem; }
-.pasos-validacion legend { padding: 0 .3rem; font-weight: 700; }
-.confirmar-identidad { display: flex; align-items: start; gap: .55rem; margin: .65rem 0 0; cursor: pointer; }
-.confirmar-identidad input { margin-top: .25rem; }
-.comprobante-pantalla { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem; }
-.comprobante-pantalla h2 { margin-bottom: .35rem; }
-.comprobante-pantalla p { margin: .2rem 0; }
-.comprobante-pantalla .acciones { flex-wrap: wrap; }
-.comprobante-pantalla .alerta { flex-basis: 100%; }
-.hoja { display: none; }
 
-@media (min-width: 781px) {
-  .pasos-validacion, .campos-validacion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ficha-mop { gap: 0; }
+.resumen-compra, .pie-validacion, .comprobante-pantalla, .informacion-pago {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem;
 }
+.resumen-compra, .validar, .comprobante-pantalla, .aviso-estado { padding: .85rem 1rem; }
+.resumen-compra { border-bottom: 1px solid var(--borde-suave); }
+.resumen-compra > div, .comprobante-pantalla > div { min-width: 0; overflow-wrap: anywhere; }
+.resumen-compra :is(h1, h2) { margin: 0; font-size: 1.22rem; }
+.resumen-compra p { margin: .12rem 0 0; font-size: .88rem; color: var(--texto-suave); }
+.pago-compra { display: grid; text-align: end; }
+.pago-compra span, .informacion-pago { color: var(--texto-suave); font-size: .84rem; }
+.pago-compra strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.validar { display: grid; gap: .65rem; }
+.validar h2, .comprobante-pantalla h2 { margin: 0; font-size: 1.05rem; }
+.validar .alerta { margin: 0; }
+.validar > .boton { justify-self: start; }
+.campos-validacion { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem .85rem; }
+.campos-validacion input, .campos-validacion select { min-width: 0; width: 100%; }
+.confirmar-identidad { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; cursor: pointer; }
+.confirmar-identidad input { flex: none; width: 1rem; height: 1rem; margin: 0; }
+.comprobante-pantalla p { margin: .25rem 0; }
+.comprobante-pantalla .alerta { flex-basis: 100%; }
+.detalle-materiales { border-top: 1px solid var(--borde-suave); min-width: 0; }
+.detalle-materiales summary { padding: .65rem 1rem; min-height: 44px; color: var(--primario-oscuro); font-weight: 650; cursor: pointer; }
+.detalle-materiales summary span { display: inline-block; margin-inline-start: .65rem; color: var(--texto-suave); font-size: .85rem; font-weight: 500; }
+.informacion-pago { padding: 0 1rem .4rem; }
+.informacion-pago .boton { min-height: 36px; }
+.hoja { display: none; }
 
 @media (max-width: 780px) {
   .datos-compra { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .resumen-compra, .validar, .comprobante-pantalla { padding: .75rem; }
+  .campos-validacion { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campos-validacion .campo:first-child { grid-column: 1 / -1; }
+  .pie-validacion { display: grid; gap: .25rem; }
+  .pie-validacion .boton { width: 100%; }
+  .detalle-materiales summary { padding-inline: .75rem; }
+}
+
+@media (max-width: 440px) {
+  .campos-validacion { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media print {

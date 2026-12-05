@@ -1,0 +1,1 @@
+import{t as Ht}from"./chunk-iTYSYtk-.js";import"./main-I7LAYCLT.js";import"./chunk-DOh_jaLl.js";import"./chunk-CE_t9rtd.js";import"./chunk-BGdOCHdY.js";import"./chunk-rh5zlTHW.js";export{Ht as FichaRetiroComponent};

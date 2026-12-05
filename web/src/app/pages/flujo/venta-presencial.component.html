@@ -1,4 +1,16 @@
-@if (consultandoFolio(); as folioActual) {
+@if (token(); as qr) {
+  <app-ficha-retiro #resultadoTitulo tabindex="-1" role="region" aria-label="Retiro de la venta pagada"
+    [tokenVenta]="qr" (emitiendo)="cambiarEmisionRetiro($event)" />
+  <div class="documentos-venta">
+    <details class="qr-venta">
+      <summary #abrirDocumentos>Ver QR y comprobante de pago</summary>
+      @defer (on interaction(abrirDocumentos)) {
+        <app-comprobante-compra class="comprobante-compacto" [token]="qr" />
+      }
+    </details>
+    <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="emitiendoRetiro()"><app-icono nombre="mas" /> Nueva venta</button>
+  </div>
+} @else if (consultandoFolio(); as folioActual) {
   <section class="tarjeta tarjeta__contenido resultado" aria-labelledby="titulo-venta-resultado">
     @if (venta(); as resultado) {
       <header class="resultado__cabecera">
@@ -10,15 +22,7 @@
       </header>
       @switch (resultado.estado) {
         @case ('confirmado') {
-          <p>El comprobante de pago se envía al correo del cliente.</p>
-          @if (token(); as qr) {
-            <details class="qr-venta">
-              <summary>Ver QR y comprobante de pago</summary>
-              <app-comprobante-compra [token]="qr" />
-            </details>
-          } @else {
-            <p role="status">El QR se está preparando. Actualiza el estado para cargarlo.</p>
-          }
+          <p role="status">El QR se está preparando. Actualiza el estado para cargarlo.</p>
         }
         @case ('en_revision') {
           @if (resultado.medio === 'transferencia') {
@@ -44,15 +48,10 @@
     @if (cargandoEstado()) { <p role="status">Consultando el estado de la venta…</p> }
     @if (errorConsulta()) { <p class="alerta alerta--error" role="alert">{{ errorConsulta() }}</p> }
     <div class="acciones resultado__acciones">
-      @if (!token()) {
-        <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()"><app-icono nombre="actualizar" /> Actualizar estado</button>
-      }
+      <button class="boton boton--secundario" type="button" (click)="consultar(folioActual)" [disabled]="cargandoEstado()"><app-icono nombre="actualizar" /> Actualizar estado</button>
       <button class="boton boton--texto" type="button" (click)="nuevaVenta()" [disabled]="cargandoEstado() || emitiendoRetiro()"><app-icono nombre="mas" /> Nueva venta</button>
     </div>
   </section>
-  @if (token(); as qr) {
-    <app-ficha-retiro [tokenVenta]="qr" (emitiendo)="cambiarEmisionRetiro($event)" />
-  }
 } @else {
   @if (errorVenta()) {
     <div #alerta class="alerta alerta--error error-venta" tabindex="-1" role="alert">

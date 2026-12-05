@@ -10,7 +10,10 @@ p { margin: 0; }
 .acciones { flex-wrap: wrap; }
 .boton { min-height: 44px; }
 
-.qr-venta summary { cursor: pointer; min-height: 44px; padding: .6rem 0; font-weight: 650; color: var(--primario-oscuro); }
+.documentos-venta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .15rem .75rem; }
+.documentos-venta .boton { box-shadow: none; }
+.qr-venta { max-width: 100%; }
+.qr-venta summary { width: fit-content; cursor: pointer; min-height: 44px; padding: .65rem .3rem; font-weight: 650; color: var(--primario-oscuro); }
 .error-venta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin: 0; }
 
 .venta-presencial {
@@ -102,9 +105,7 @@ p { margin: 0; }
 .resultado__cabecera { display: flex; justify-content: space-between; align-items: start; gap: .65rem; flex-wrap: wrap; }
 .resultado__cabecera p { margin-top: .35rem; overflow-wrap: anywhere; color: var(--texto-suave); }
 .resultado__acciones { gap: .6rem; }
-.resultado + app-ficha-retiro { margin: 0; min-width: 0; }
-.qr-venta { margin-block: -.35rem 0; }
-.qr-venta app-comprobante-compra { display: block; padding-bottom: .3rem; }
+app-ficha-retiro { margin: 0; min-width: 0; }
 
 @container (min-width: 29rem) {
   .datos-cliente__campos, .datos-transferencia { grid-template-columns: repeat(2, minmax(0, 1fr)); }

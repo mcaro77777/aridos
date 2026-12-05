@@ -25,7 +25,7 @@ type FilaVenta = Omit<ResumenRetiroQr, 'estado' | 'token'> & {
 };
 type Ventas = { filas: FilaVenta[]; total: number };
 type Columna = keyof typeof filtrosIniciales;
-type ConfigColumna = { clave: Columna; titulo: string; ejemplo?: string };
+type ConfigColumna = { clave: Columna; titulo: string; ejemplo?: string; adicional?: boolean };
 type PresentacionEstado = { texto: string; accion: string; tono: string; etiqueta?: string; icono?: string };
 
 const filtrosIniciales = { folio: '', fecha: '', cliente: '', rut: '', celular: '', correo: '', estado: '', planta: '', avance: '', estadoEntrega: '', monto: '' };
@@ -76,12 +76,12 @@ export class VentasMopComponent implements OnInit {
     { clave: 'folio', titulo: 'Compra', ejemplo: 'Folio o QR' },
     { clave: 'fecha', titulo: 'Fecha' },
     { clave: 'cliente', titulo: 'Cliente', ejemplo: 'Nombre o apellido' },
-    { clave: 'rut', titulo: 'RUT' },
-    { clave: 'celular', titulo: 'Celular' },
-    { clave: 'correo', titulo: 'Correo' },
+    { clave: 'rut', titulo: 'RUT', adicional: true },
+    { clave: 'celular', titulo: 'Celular', adicional: true },
+    { clave: 'correo', titulo: 'Correo', adicional: true },
     { clave: 'estado', titulo: 'Pago y retiro' },
-    { clave: 'planta', titulo: 'Planta' },
-    { clave: 'avance', titulo: 'Avance', ejemplo: '%' },
+    { clave: 'planta', titulo: 'Planta', adicional: true },
+    { clave: 'avance', titulo: 'Avance', ejemplo: '%', adicional: true },
     { clave: 'estadoEntrega', titulo: 'Estado de entrega' },
     { clave: 'monto', titulo: 'Monto' },
   ];
@@ -92,7 +92,7 @@ export class VentasMopComponent implements OnInit {
   readonly total = computed(() => this.filas().length);
   readonly orden = signal<Columna>('fecha');
   readonly direccion = signal<'asc' | 'desc'>('desc');
-  readonly filtrado = signal(false);
+  readonly filtrosAplicados = signal('');
   readonly todasLasColumnas = signal(false);
   readonly cargando = signal(true);
   readonly error = signal('');
@@ -213,7 +213,15 @@ export class VentasMopComponent implements OnInit {
     this.filas.set([]);
     this.error.set('');
     this.cargando.set(true);
-    this.filtrado.set(Object.values(this.filtros.getRawValue()).some((valor) => valor.trim() !== ''));
+    const valores = this.filtros.getRawValue();
+    const aplicados = this.columnas.flatMap(({ clave, titulo }) => {
+      const valor = valores[clave].trim();
+      if (!valor) return [];
+      const opcion = clave === 'estado' ? estados[valor as EstadoVenta] :
+        clave === 'estadoEntrega' ? estadosEntrega[valor as EstadoEntrega] : undefined;
+      return [`${titulo}: ${opcion?.texto ?? valor}`];
+    });
+    this.filtrosAplicados.set(aplicados.join(' · '));
   }
 
   private cargarBloque(inicio: number): void {

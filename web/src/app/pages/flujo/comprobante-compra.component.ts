@@ -16,6 +16,8 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
   `,
   styles: `
     .comprobante { display: grid; gap: .7rem; justify-items: start; }
+    :host(.comprobante-compacto) .comprobante { display: flex; align-items: center; flex-wrap: wrap; }
+    :host(.comprobante-compacto) img { width: 9rem; }
     img { display: block; max-width: 100%; height: auto; border: 1px solid var(--borde-suave); border-radius: .75rem; background: #fff; }
     p { margin: 0; }
     .boton { min-height: 44px; text-align: center; white-space: normal; }

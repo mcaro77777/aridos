@@ -1,4 +1,4 @@
-import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -13,7 +13,7 @@ import { ComprobanteCompraComponent } from '../flujo/comprobante-compra.componen
 
 @Component({
   selector: 'app-ficha-retiro',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent],
   templateUrl: './ficha-retiro.component.html',
   styleUrl: './ficha-retiro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,6 +59,8 @@ export class FichaRetiroComponent {
   readonly esCliente = this.auth.esCliente;
 
   private readonly roles = computed(() => this.auth.sesion()?.roles ?? []);
+  readonly vistaMop = computed(() => this.enVenta() || this.roles().some((rol) => rol === 'mop' || rol === 'administrador'));
+  readonly compradoM3 = computed(() => this.ficha()?.materiales.reduce((suma, material) => suma + material.cantidadM3, 0) ?? 0);
   readonly puedeImprimir = computed(() => {
     const ficha = this.ficha();
     return !!ficha?.comprobante && (ficha.estado === 'autorizado' || ficha.estado === 'cerrado')
@@ -103,10 +105,19 @@ export class FichaRetiroComponent {
     ).subscribe({
       next: (ficha) => {
         this.ficha.set(ficha);
+        if (ficha.puedeEmitir) {
+          this.rut.set(ficha.rut || '');
+          this.fechaRetiro.set(ficha.fechaMinimaRetiro ?? '');
+        }
         this.planta.set(ficha.plantas?.length === 1 ? ficha.plantas[0].id : null);
       },
       error: (err) => this.errorCarga.set(mensajeError(err, 'No pudimos abrir la ficha del retiro.')),
     });
+  }
+
+  cambiarRut(valor: string): void {
+    this.rut.set(valor);
+    this.identidadVerificada.set(false);
   }
 
   emitir(): void {

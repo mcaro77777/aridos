@@ -12,7 +12,7 @@
 .cabecera-grilla h2 { margin: 0; font-size: 1.05rem; }
 .acciones-grilla { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; color: var(--texto-suave); font-size: .86rem; }
 .acciones-grilla button { box-shadow: none; min-height: 30px; padding: .2rem .45rem; }
-.selector-columnas { display: none; }
+.filtros-aplicados { flex-basis: 100%; color: var(--texto-suave); font-size: .82rem; overflow-wrap: anywhere; }
 .grilla-ventas .alerta { align-items: center; justify-content: space-between; margin: .45rem .8rem; }
 
 p-table { display: block; min-width: 0; --alto-fila: 48px; }
@@ -42,6 +42,20 @@ p-table { display: block; min-width: 0; --alto-fila: 48px; }
 .col-estadoEntrega { width: 7.8%; }
 .col-monto { width: 6.7%; }
 .col-accion { width: max(8.7%, 7.15rem); }
+.rut-cliente, .porcentaje-parcial, .vista-simple .columna-adicional { display: none; }
+:host ::ng-deep .vista-simple .tabla-ventas-mop { min-width: 0; }
+
+@container (min-width: 52.001rem) {
+  .vista-simple .col-folio { width: 16%; }
+  .vista-simple .col-fecha { width: 14%; }
+  .vista-simple .col-cliente { width: 21%; }
+  .vista-simple .col-estado { width: 13%; }
+  .vista-simple .col-estadoEntrega { width: 13%; }
+  .vista-simple .col-monto { width: 9%; }
+  .vista-simple .col-accion { width: 14%; }
+  .vista-simple .rut-cliente { display: block; color: var(--texto-suave); font-size: .76rem; }
+  .vista-simple .porcentaje-parcial { display: inline; }
+}
 
 th, td { text-align: left; }
 th {
@@ -119,8 +133,6 @@ th :is(input, select):focus-visible { outline-offset: -1px; }
 .fila-venta:hover .celda-accion { background: var(--hover); }
 
 @container (max-width: 52rem) {
-  .selector-columnas { display: inline-flex; }
-  :host ::ng-deep .vista-simple .tabla-ventas-mop { min-width: 0; }
   :host ::ng-deep .vista-simple .tabla-ventas-mop :is(th, td) { padding-inline: .3rem; }
   /* Compra, cliente, pago/retiro y acción son las cuatro columnas de atención. */
   .vista-simple col:not(.col-folio, .col-cliente, .col-estado, .col-accion),

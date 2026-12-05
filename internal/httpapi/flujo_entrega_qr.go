@@ -102,7 +102,7 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	operacion, err := hex.DecodeString(strings.ReplaceAll(datos.Operacion, "-", ""))
 	if err != nil || len(datos.Operacion) != 36 || len(operacion) != 16 ||
 		datos.Operacion[8] != '-' || datos.Operacion[13] != '-' || datos.Operacion[18] != '-' || datos.Operacion[23] != '-' {
-		return conflicto("Actualiza la ficha antes de volver a registrar la entrega")
+		return conflicto("La pantalla quedó desactualizada. Cierra esta ventana, vuelve a abrir el retiro y registra la carga de nuevo")
 	}
 	datos.ReferenciaContingencia = strings.ToUpper(strings.TrimSpace(datos.ReferenciaContingencia))
 	if validarLargo("Referencia de contingencia", datos.ReferenciaContingencia, 0, 80) != nil {
@@ -145,7 +145,7 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 		return err
 	}
 	if !retiro.Valid || !planta.Valid || !folio.Valid {
-		return conflicto("El MOP debe emitir el comprobante antes de registrar la entrega")
+		return conflicto("Este retiro todavía no tiene comprobante timbrado del MOP. No cargues material: envía al vecino al MOP")
 	}
 	if err = accesoPlantaEntregaQR(ctx, tx, p, planta.Int64); err != nil {
 		return err
@@ -154,7 +154,7 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 		return err
 	}
 	if rut != rutComprador || !strings.EqualFold(datos.FolioComprobante, folio.String) {
-		return conflicto("El RUT y el folio deben coincidir con el comprobante de retiro")
+		return conflicto("El RUT o el folio no coinciden con el comprobante de retiro. Revisa la cédula y el papel timbrado; si no coinciden, no cargues")
 	}
 	o, err := leerOrden(ctx, tx, orden)
 	if err != nil {
@@ -229,6 +229,9 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 		return err
 	}
 	if err = auditarAccionFlujo(ctx, tx, p.ID, viaje, "retiro_qr", accion, nil); err != nil {
+		return err
+	}
+	if err = encolarAvisoEntrega(ctx, tx, retiro.Int64, viaje); err != nil {
 		return err
 	}
 	return tx.Commit()

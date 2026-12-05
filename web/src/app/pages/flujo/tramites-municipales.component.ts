@@ -6,7 +6,10 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { mensajeError } from '../../core/errores';
-import { EstadoTramite, nombresEstadoTramite, saldoEnPalabras, TramiteMunicipal } from '../../core/tramite-municipal';
+import { camionadas } from '../../core/materiales';
+import { EstadoTramite, nombresEstadoTramite, queHacerVecino, saldoEnPalabras, TramiteMunicipal } from '../../core/tramite-municipal';
+import { AyudaComponent } from '../../shared/ayuda.component';
+import { MaterialComponent } from '../../shared/material.component';
 import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { AutorizacionDisponibilidadComponent } from './autorizacion-disponibilidad.component';
@@ -30,7 +33,7 @@ const indicaciones: Record<EstadoTramite, string> = {
 
 @Component({
   selector: 'app-tramites-municipales',
-  imports: [FormsModule, DatePipe, CurrencyPipe, DecimalPipe, RouterLink, IconoComponent, AutorizacionDisponibilidadComponent, PasosTramiteComponent],
+  imports: [FormsModule, DatePipe, CurrencyPipe, DecimalPipe, RouterLink, IconoComponent, AutorizacionDisponibilidadComponent, PasosTramiteComponent, MaterialComponent, AyudaComponent],
   templateUrl: './tramites-municipales.component.html',
   styleUrl: './tramites-municipales.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -209,6 +212,25 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   imprimir(): void { window.print(); }
+
+  camion(m3: number): string { return camionadas(m3); }
+
+  vecino(t: TramiteMunicipal): string { return queHacerVecino(t.estado, t.total, t.planta); }
+
+  enlaceSeguimiento(t: TramiteMunicipal): string {
+    return t.seguimiento ? new URL('/seguimiento/' + encodeURIComponent(t.seguimiento), window.location.origin).toString() : '';
+  }
+
+  readonly copiado = signal(false);
+
+  copiarEnlace(t: TramiteMunicipal): void {
+    const enlace = this.enlaceSeguimiento(t);
+    if (!enlace || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(enlace).then(() => {
+      this.copiado.set(true);
+      setTimeout(() => this.copiado.set(false), 2500);
+    });
+  }
 
   saldo(t: TramiteMunicipal): string { return saldoEnPalabras(t.materiales); }
 

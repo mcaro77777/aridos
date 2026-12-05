@@ -90,6 +90,12 @@ func (g *Gestor) firmar(parte string) []byte {
 	return mac.Sum(nil)
 }
 
+// FirmaPublica firma un dato para un enlace público de solo lectura.
+// El propósito separa las firmas de las sesiones y de otros usos.
+func (g *Gestor) FirmaPublica(proposito, dato string) string {
+	return base64.RawURLEncoding.EncodeToString(g.firmar("publico\x00" + proposito + "\x00" + dato))[:16]
+}
+
 // CredencialesIguales evita comparaciones de contrasena con salida temprana.
 func CredencialesIguales(recibida, esperada string) bool {
 	a := sha256.Sum256([]byte(recibida))

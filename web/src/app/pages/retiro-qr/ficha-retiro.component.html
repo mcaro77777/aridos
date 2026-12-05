@@ -64,7 +64,7 @@
             <tbody>
               @for (linea of compra.materiales; track linea.materialId) {
                 <tr>
-                  <td data-etiqueta="Material">{{ linea.material }}</td>
+                  <td data-etiqueta="Material"><app-material [nombre]="linea.material" /></td>
                   <td class="numero" data-etiqueta="Comprado">{{ linea.cantidadM3 | number:'1.0-3' }} m³</td>
                   <td class="numero" data-etiqueta="Entregado">{{ linea.entregadoM3 | number:'1.0-3' }} m³</td>
                   <td class="numero" data-etiqueta="Pendiente"><strong>{{ linea.pendienteM3 | number:'1.0-3' }} m³</strong></td>
@@ -100,7 +100,7 @@
           } @else {
             <div class="campos-validacion">
               <label class="campo">
-                <span class="campo__etiqueta">RUT leído en la cédula</span>
+                <span class="campo__etiqueta">RUT leído en la cédula<app-ayuda termino="rut" etiqueta="RUT" /></span>
                 <input name="rut" type="text" maxlength="16" placeholder="Ej. 13701161-1" required [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="guardando()" autocomplete="off"
                   [attr.aria-invalid]="rut().trim() && !rutCoincide() ? 'true' : null" aria-describedby="rut-cotejo">
                 @if (rut().trim()) {
@@ -217,6 +217,10 @@
         </div>
         <img [src]="qr()" alt="Código QR de la ficha de retiro" width="136" height="136" (load)="qrListo()" (error)="errorQr.set(true)">
       </header>
+      <div class="hoja__ahora">
+        <small>Qué hacer ahora</small>
+        <p>Ve a <strong>{{ comprobante.planta }}</strong>@if (comprobante.ubicacion) { ({{ comprobante.ubicacion }}) }@if (comprobante.fechaRetiro; as fecha) { el <strong>{{ fecha | date:'dd/MM/yyyy' }}</strong> } con tu cédula y este papel. Ahí cargan tu material.</p>
+      </div>
       <dl class="datos-compra">
         <div><dt>Cliente</dt><dd>{{ compra.cliente }}</dd></div>
         <div><dt>RUT</dt><dd>{{ compra.rut }}</dd></div>
@@ -224,13 +228,14 @@
         <div><dt>Estado al imprimir</dt><dd>{{ estadoEnPalabras() }}</dd></div>
       </dl>
       <table class="tabla materiales-impresion">
-        <thead><tr><th scope="col">Material</th><th scope="col" class="numero">Autorizado</th><th scope="col" class="numero">Pendiente al imprimir</th></tr></thead>
+        <thead><tr><th scope="col">Material</th><th scope="col" class="numero">Autorizado</th><th scope="col" class="numero">Pendiente al imprimir</th><th scope="col">Más o menos</th></tr></thead>
         <tbody>
           @for (linea of compra.materiales; track linea.materialId) {
             <tr>
-              <td>{{ linea.material }}</td>
+              <td><app-material [nombre]="linea.material" /></td>
               <td class="numero">{{ linea.cantidadM3 | number:'1.0-3' }} m³</td>
               <td class="numero">{{ linea.pendienteM3 | number:'1.0-3' }} m³</td>
+              <td>{{ camion(linea.pendienteM3) }}</td>
             </tr>
           }
         </tbody>

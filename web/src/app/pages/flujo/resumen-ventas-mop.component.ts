@@ -7,6 +7,8 @@ import { finalize } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { MaterialComponent } from '../../shared/material.component';
+import { AyudaComponent } from '../../shared/ayuda.component';
 
 type AvanceRetiro = { compradoM3: number; entregadoM3: number; porcentaje: number };
 type Etapa = 'pendiente_giro' | 'pendiente_pago' | 'pendiente_visacion' | 'autorizado' | 'parcial' | 'entregado';
@@ -32,7 +34,7 @@ type ResumenVentasMop = {
 
 @Component({
   selector: 'app-resumen-ventas-mop',
-  imports: [DecimalPipe, RouterLink, EstadoVacioComponent, IconoComponent],
+  imports: [DecimalPipe, RouterLink, EstadoVacioComponent, IconoComponent, MaterialComponent, AyudaComponent],
   templateUrl: './resumen-ventas-mop.component.html',
   styleUrl: './resumen-ventas-mop.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

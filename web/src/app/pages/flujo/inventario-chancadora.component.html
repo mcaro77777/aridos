@@ -72,7 +72,7 @@
         @for (material of materialesVista(); track material.id) {
           <button type="button" class="opcion-material" [attr.aria-pressed]="materialSeleccionado() === material.id"
             [disabled]="guardando() || cargandoSaldos()" (click)="seleccionarMaterial(material.id)">
-            <span>{{ material.nombre }}</span>
+            <app-material [nombre]="material.nombre" />
             @if (material.saldo; as saldo) {
               <span class="saldo-material"><strong>{{ saldo.disponible_m3 | number:'1.0-3' }} m³</strong><small>Disponible</small></span>
             } @else {
@@ -205,7 +205,7 @@
               <tr>
                 <td data-etiqueta="Fecha y hora"><time [attr.datetime]="mov.registrado_en">{{ mov.registrado_en | date:'dd/MM/yyyy HH:mm' }}</time></td>
                 <td data-etiqueta="Movimiento"><span class="insignia">{{ nombreMovimiento(mov.tipo) }}</span></td>
-                <td data-etiqueta="Material">{{ mov.material }}</td>
+                <td data-etiqueta="Material"><app-material [nombre]="mov.material" /></td>
                 <td data-etiqueta="Cambio disponible" class="numero valor-stock"
                   [class.entrada]="numero(mov.cambio_disponible_m3) > 0" [class.salida]="numero(mov.cambio_disponible_m3) < 0">
                   <span>{{ numero(mov.cambio_disponible_m3) > 0 ? '+' : '' }}{{ mov.cambio_disponible_m3 | number:'1.0-3' }} m³</span>

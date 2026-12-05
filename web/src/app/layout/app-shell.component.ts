@@ -2,11 +2,12 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyR
 import { ActivatedRoute, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { ModuloPersonal, modulosAsignados } from '../core/modulos';
+import { BienvenidaComponent, recorridos } from '../shared/bienvenida.component';
 import { IconoComponent } from '../shared/icono.component';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconoComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconoComponent, BienvenidaComponent],
   template: `
     <div class="shell" [class.shell--abierto]="menuAbierto()" (keydown.escape)="cerrarMenu(true)">
       <a class="saltar" href="#contenido" [attr.tabindex]="menuAbierto() ? -1 : null">Saltar al contenido</a>
@@ -37,6 +38,9 @@ import { IconoComponent } from '../shared/icono.component';
             <a routerLink="/catalogos" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="catalogos" /><span>Catálogos</span></a>
           }
         </nav>
+        @if (areaRecorrido) {
+          <button class="como-funciona" type="button" (click)="cerrarMenu(); verRecorrido.set(true)"><span aria-hidden="true">?</span> ¿Cómo funciona?</button>
+        }
         <div class="usuario">
           <span class="usuario__avatar" aria-hidden="true">{{ inicialUsuario() }}</span>
           <span class="usuario__datos">
@@ -51,11 +55,13 @@ import { IconoComponent } from '../shared/icono.component';
         <header class="barra-superior barra-movil">
           <button #aperturaMenu class="boton-icono barra-superior__menu" type="button" (click)="abrirMenu()" aria-label="Abrir navegación" [attr.aria-expanded]="menuAbierto()" aria-controls="menu-principal"><app-icono nombre="menu" /></button>
           <a [routerLink]="inicio()" class="barra-superior__area">{{ nombreArea }}</a>
+          @if (areaRecorrido) { <button class="boton-icono" type="button" (click)="verRecorrido.set(true)" aria-label="¿Cómo funciona?" title="¿Cómo funciona?"><strong aria-hidden="true">?</strong></button> }
           <span class="usuario__avatar barra-superior__avatar" aria-hidden="true">{{ inicialUsuario() }}</span>
         </header>
         <main #contenido id="contenido" class="contenido" tabindex="-1"><router-outlet /></main>
       </div>
     </div>
+    @if (verRecorrido()) { <app-bienvenida [area]="areaRecorrido" (cerrar)="cerrarRecorrido()" /> }
   `,
   styleUrl: './app-shell.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -83,6 +89,12 @@ export class AppShellComponent {
     };
     return (this.auth.sesion()?.roles ?? []).map((rol) => etiquetas[rol] ?? rol).join(', ');
   });
+  /** Recorrido de bienvenida de esta oficina; se muestra solo la primera vez en este equipo. */
+  readonly areaRecorrido = (() => {
+    const area = this.modulo?.ruta ?? (this.enPortal ? 'portal' : '');
+    return recorridos[area] ? area : '';
+  })();
+  readonly verRecorrido = signal(false);
   readonly catalogos = computed(() => !this.enPortal && this.auth.sesion()?.roles.includes('administrador') === true);
 
   constructor() {
@@ -90,6 +102,20 @@ export class AppShellComponent {
     const cerrarAlAmpliar = () => { if (!vistaMovil.matches) this.cerrarMenu(); };
     vistaMovil.addEventListener('change', cerrarAlAmpliar);
     inject(DestroyRef).onDestroy(() => vistaMovil.removeEventListener('change', cerrarAlAmpliar));
+    if (this.areaRecorrido && !this.recorridoVisto()) this.verRecorrido.set(true);
+  }
+
+  private claveRecorrido(): string {
+    return `aridos.recorrido.${this.areaRecorrido}.${this.auth.sesion()?.usuario ?? ''}`;
+  }
+
+  private recorridoVisto(): boolean {
+    try { return localStorage.getItem(this.claveRecorrido()) === '1'; } catch { return true; }
+  }
+
+  cerrarRecorrido(): void {
+    this.verRecorrido.set(false);
+    try { localStorage.setItem(this.claveRecorrido(), '1'); } catch { /* Sin almacenamiento local, se vuelve a mostrar. */ }
   }
 
   inicio(): string {

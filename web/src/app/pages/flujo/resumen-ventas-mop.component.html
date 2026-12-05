@@ -9,12 +9,12 @@
   } @else if (resumen(); as datos) {
     <section class="semaforo" aria-label="Qué requiere tu atención hoy">
       <article class="tarjeta luz luz--verde" aria-labelledby="titulo-verde">
-        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-verde">Puedes autorizar</h2></header>
+        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-verde">Puedes autorizar<app-ayuda termino="disponible" etiqueta="Disponible" /></h2></header>
         @if (datos.disponibles?.length) {
           <ul class="disponibles">
             @for (d of datos.disponibles; track d.materialId) {
               <li>
-                <div class="fila"><strong>{{ d.material }}</strong><span><strong>{{ d.disponibleM3 | number:'1.0-3' }} m³</strong> libres</span></div>
+                <div class="fila"><app-material [nombre]="d.material" /><span><strong>{{ d.disponibleM3 | number:'1.0-3' }} m³</strong> libres</span></div>
                 <div class="barra barra--stock" aria-hidden="true">
                   <span class="disponible" [style.width.%]="proporcion(d.disponibleM3, d.fisicoM3)"></span>
                   <span class="reservado" [style.width.%]="proporcion(d.reservadoM3, d.fisicoM3)"></span>
@@ -91,7 +91,7 @@
 
     <div class="indicadores">
       <section class="tarjeta indicador" aria-labelledby="titulo-stock">
-        <h2 id="titulo-stock">Stock en planta</h2>
+        <h2 id="titulo-stock">Stock en planta<app-ayuda termino="reservado" etiqueta="Reservado" /></h2>
         <div class="volumen"><strong>{{ datos.stock.fisicoM3 | number:'1.0-3' }} <small>m³ en total</small></strong>
           <div class="barra barra--stock" aria-hidden="true">
             <span class="disponible" [style.width.%]="proporcion(datos.stock.disponibleM3, datos.stock.fisicoM3)"></span>
@@ -124,7 +124,7 @@
             <li>
               <a class="material" routerLink="/mop"
                 [queryParams]="{ seccion: 'tramites', pagados: 1, materialId: material.materialId, material: material.material }">
-                <div class="material__nombre"><strong>{{ material.material }}</strong>
+                <div class="material__nombre"><app-material [nombre]="material.material" />
                   <small>{{ material.compradoM3 | number:'1.0-3' }} m³ comprados</small>
                 </div>
                 <div class="material__avance">

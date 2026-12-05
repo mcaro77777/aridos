@@ -47,6 +47,11 @@ export const routes: Routes = [
     children: [{ path: '', pathMatch: 'full', loadComponent: cargarFlujo }],
   },
   {
+    path: 'seguimiento/:clave',
+    title: 'Control de Áridos | ¿En qué va mi trámite?',
+    loadComponent: () => import('./pages/seguimiento/seguimiento.component').then((m) => m.SeguimientoComponent),
+  },
+  {
     path: 'retiro/:token',
     title: 'Control de Áridos | Ficha de retiro',
     canActivate: [retiroQrGuard],

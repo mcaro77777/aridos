@@ -66,7 +66,7 @@ python scripts/generar_importacion_excel.py
 
 ### Trámite presencial en Rapa Nui
 
-Para actualizar una instalación que ya usa el flujo QR, la venta presencial y la fecha de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración de trámites municipales](documentacion/migracion_tramites_municipales_aridos.sql) como script completo antes de desplegar esta versión. Para una instalación limpia, aplica primero el esquema base y las migraciones en el orden indicado en [el preparador de la base de ensayo](documentacion/preparar_base_pruebas.ps1). El preparador genera un script para la base de pruebas.
+Para actualizar una instalación que ya usa el flujo QR, la venta presencial y la fecha de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración de trámites municipales](documentacion/migracion_tramites_municipales_aridos.sql) como script completo antes de desplegar esta versión. Después ejecuta [la migración de avisos al vecino](documentacion/migracion_avisos_tramite_aridos.sql). Para una instalación limpia, aplica primero el esquema base y las migraciones en el orden indicado en [el preparador de la base de ensayo](documentacion/preparar_base_pruebas.ps1). El preparador genera un script para la base de pruebas.
 
 En Easypanel configura el canal presencial:
 
@@ -93,7 +93,19 @@ El mismo folio permite seguir los documentos y el saldo hasta la última carga. 
 
 **Resumen** es la pantalla inicial del MOP. Un semáforo indica lo que se puede autorizar por material, los trámites que esperan al vecino con sus días sin movimiento y lo que hay que revisar: trámites sin movimiento hace 30 días o más y anulaciones con giro emitido. También muestra trámites por etapa, pagos acreditados por Caja y m³ entregados por material. Cada indicador abre su detalle.
 
-Reglas provisionales que requieren confirmación del MOP o de la Municipalidad: el plazo de 30 días para revisar reservas (`diasAlertaTramite`), quién deja sin efecto un giro emitido, quién autoriza la corrección de una carga y si un tercero con poder puede retirar en planta. Para consultar documentos anteriores se conserva el acceso al historial.
+#### Que el sistema se explique solo
+
+- **¿En qué va mi trámite?** La autorización impresa del MOP trae un QR. El vecino lo escanea con su celular y abre `/seguimiento/<clave>` sin cuenta ni clave. Ve en qué paso va, qué le toca hacer ahora, cuánto material le queda y dónde retirarlo. La página no muestra RUT, nombre, correo ni celular, y la clave no sirve para retirar material. El MOP puede copiar el mismo enlace desde la ficha del trámite.
+- **Avisos por correo en cada paso.** Si el trámite tiene correo, el vecino recibe un aviso corto cuando el MOP registra la solicitud, cuando Atención municipal emite el giro, cuando el MOP entrega el comprobante de retiro, en cada carga de la planta y si el trámite se anula. El pago en Caja ya enviaba su comprobante, y ahora incluye el enlace de seguimiento. Requiere aplicar `documentacion/migracion_avisos_tramite_aridos.sql` y el mismo servidor de correo `ARIDOS_SMTP_*`. Sin esa migración el sistema funciona igual, pero no envía estos avisos.
+- **m³ en camionadas.** Junto a los m³ se muestra una idea aproximada, por ejemplo «más o menos 1 camión y medio».
+- **Papeles que dicen qué hacer.** La autorización del MOP y el comprobante de retiro impresos empiezan con un recuadro **Qué hacer ahora**, la planta y su ubicación (campo `ubicacion` de la planta).
+- **Botón «?»** junto a las palabras difíciles (giro, comprobante de Caja, folio, m³, planta, RUT, saldo y otras). Las explicaciones están en `web/src/app/core/glosario.ts`.
+- **Recorrido de bienvenida.** La primera vez que alguien entra a su oficina ve 3 láminas sobre lo que le toca hacer. Puede volver a verlas con **¿Cómo funciona?** en el menú. Los textos están en `web/src/app/shared/bienvenida.component.ts`.
+- **Errores que dicen qué hacer**, por ejemplo «Este trámite ya se pagó con el comprobante X. No lo cobres de nuevo».
+- **Chancadora en el celular.** Los botones y campos son más grandes en pantallas chicas, y **Escanear QR** usa la cámara para abrir el retiro. Funciona en Chrome para Android. En otros navegadores se explica cómo abrir el QR con la cámara del teléfono.
+- **Un color y un dibujo fijos por material**: arena en amarillo, gravilla en café, grava en gris y otros materiales en azul, en pantallas e impresiones.
+
+Reglas provisionales que requieren confirmación del MOP o de la Municipalidad: el plazo de 30 días para revisar reservas (`diasAlertaTramite`), quién deja sin efecto un giro emitido, quién autoriza la corrección de una carga, si un tercero con poder puede retirar en planta y la capacidad del camión usada para las camionadas: 7 m³ (`m3PorCamion` en el servidor y `M3_POR_CAMION` en la web). Para consultar documentos anteriores se conserva el acceso al historial.
 
 El personal también puede ingresar por `/acceso`. El vecino puede tramitar presencialmente sin tener cuenta en el portal. Un administrador puede vincular la ficha desde **Administración → Clientes** para que el vecino consulte sus antecedentes.
 

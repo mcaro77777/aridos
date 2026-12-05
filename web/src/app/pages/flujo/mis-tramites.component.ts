@@ -4,29 +4,24 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { mensajeError } from '../../core/errores';
-import { EstadoTramite, nombresEstadoTramite, saldoEnPalabras, TramiteMunicipal } from '../../core/tramite-municipal';
+import { camionadas } from '../../core/materiales';
+import { nombresEstadoTramite, queHacerVecino, saldoEnPalabras, TramiteMunicipal } from '../../core/tramite-municipal';
+import { AyudaComponent } from '../../shared/ayuda.component';
+import { MaterialComponent } from '../../shared/material.component';
 import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
-
-const indicaciones: Record<EstadoTramite, string> = {
-  pendiente_giro: 'Presenta tu autorización del MOP en la Municipalidad para obtener el giro.',
-  pendiente_pago: 'Paga el giro en la Caja municipal y guarda el comprobante.',
-  pendiente_visacion: 'Presenta el comprobante municipal y tu cédula en el MOP para autorizar el retiro.',
-  autorizado: 'Lleva el comprobante de retiro timbrado y tu cédula a la planta.',
-  parcial: 'Puedes volver a la planta con tu comprobante para retirar el saldo.',
-  entregado: 'La planta ya entregó todo el material autorizado.',
-  anulado: 'Este trámite está cerrado. Si necesitas material, consulta en el MOP.',
-};
 
 @Component({
   selector: 'app-mis-tramites',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, PasosTramiteComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, PasosTramiteComponent, MaterialComponent, AyudaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host, .tramites { display: grid; gap: .75rem; }
     header, .resumen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }
     h2, h3, p { margin: 0; } h2 { font-size: 1.15rem; } h3 { font-size: 1rem; }
     article { display: grid; gap: .55rem; } details summary { cursor: pointer; font-weight: 600; }
-    .materiales { padding-inline-start: 1.25rem; } .fecha { color: var(--texto-suave); }
+    .materiales { padding-inline-start: 1.25rem; display: grid; gap: .35rem; } .fecha { color: var(--texto-suave); }
+    .ahora { padding: .7rem .9rem; border-radius: var(--radio-control); background: var(--primario-suave); font-weight: 600; font-size: 1.05rem; }
+    .ahora small { display: block; color: var(--primario); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
   `,
   template: `
     <header>
@@ -47,7 +42,7 @@ const indicaciones: Record<EstadoTramite, string> = {
             <strong class="insignia">{{ estados[tramite.estado] }}</strong>
           </div>
           <app-pasos-tramite [estado]="tramite.estado" />
-          <p><strong>{{ pasos[tramite.estado] }}</strong></p>
+          <p class="ahora"><small>Ahora te toca</small>{{ vecino(tramite) }}</p>
           @if (tramite.estado === 'autorizado' || tramite.estado === 'parcial') {
             <p>Tu material te espera en {{ tramite.planta }}. {{ saldo(tramite) }}</p>
           }
@@ -56,7 +51,7 @@ const indicaciones: Record<EstadoTramite, string> = {
             <summary>Ver material y documentos</summary>
             <ul class="materiales">
               @for (linea of tramite.materiales; track linea.materialId) {
-                <li><strong>{{ linea.material }}</strong> · {{ linea.cantidadM3 | number:'1.0-3' }} m³ autorizados
+                <li><app-material [nombre]="linea.material" /> · {{ linea.cantidadM3 | number:'1.0-3' }} m³ autorizados@if (camion(linea.cantidadM3); as c) { (más o menos {{ c }}) }
                   @if (tramite.estado === 'parcial' || tramite.estado === 'entregado') {
                     · {{ linea.entregadoM3 | number:'1.0-3' }} m³ entregados · {{ (linea.cantidadM3 - linea.entregadoM3) | number:'1.0-3' }} m³ pendientes
                   }
@@ -64,9 +59,9 @@ const indicaciones: Record<EstadoTramite, string> = {
               }
             </ul>
             <p>Total <strong>{{ tramite.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></p>
-            @if (tramite.giro) { <p>Giro municipal <strong>{{ tramite.giro }}</strong></p> }
-            @if (tramite.comprobante) { <p>Comprobante municipal <strong>{{ tramite.comprobante }}</strong></p> }
-            @if (tramite.folioRetiro) { <p>Comprobante de retiro <strong>{{ tramite.folioRetiro }}</strong></p> }
+            @if (tramite.giro) { <p>Giro municipal <strong>{{ tramite.giro }}</strong><app-ayuda termino="giro" etiqueta="Giro" /></p> }
+            @if (tramite.comprobante) { <p>Comprobante de Caja <strong>{{ tramite.comprobante }}</strong><app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></p> }
+            @if (tramite.folioRetiro) { <p>Comprobante de retiro <strong>{{ tramite.folioRetiro }}</strong><app-ayuda termino="comprobanteRetiro" etiqueta="Comprobante de retiro" /></p> }
             @if (tramite.token && tramite.comprobante && tramite.estado !== 'anulado') {
               <a class="boton boton--secundario" [href]="'/api/flujo/retiro-qr/' + tramite.token + '/comprobante-pago'" download>Descargar constancia de pago municipal</a>
             }
@@ -87,7 +82,8 @@ export class MisTramitesComponent implements OnInit {
   readonly cargando = signal(false);
   readonly error = signal('');
   readonly estados = nombresEstadoTramite;
-  readonly pasos = indicaciones;
+  readonly vecino = (t: TramiteMunicipal) => queHacerVecino(t.estado, t.total, t.planta);
+  readonly camion = (m3: number) => camionadas(m3);
   readonly saldo = (t: TramiteMunicipal) => saldoEnPalabras(t.materiales);
   pagina = 1;
 

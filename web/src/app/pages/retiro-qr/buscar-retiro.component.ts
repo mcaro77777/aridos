@@ -9,13 +9,14 @@ import { mensajeError } from '../../core/errores';
 import { FichaRetiroQr, patronRutaRetiro, patronTokenRetiro, ResumenRetiroQr } from '../../core/retiro-qr';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { LectorQrComponent } from '../../shared/lector-qr.component';
 import { EntregaVentaDialogoComponent } from './entrega-venta-dialogo.component';
 
 type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendienteM3: number };
 
 @Component({
   selector: 'app-buscar-retiro',
-  imports: [DatePipe, DecimalPipe, FormsModule, EstadoVacioComponent, IconoComponent, EntregaVentaDialogoComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, EstadoVacioComponent, IconoComponent, EntregaVentaDialogoComponent, LectorQrComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
@@ -31,6 +32,7 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
             placeholder="Escribe el folio o pega el enlace" maxlength="500" autocomplete="off" spellcheck="false">
         </div>
         <div class="acciones">
+          <button type="button" class="boton escanear" (click)="escaneando.set(true)"><app-icono nombre="qr" /> Escanear QR</button>
           <button type="submit" class="boton boton--secundario" [disabled]="cargando()"><app-icono nombre="buscar" /> Buscar</button>
           @if (busquedaAplicada() || busqueda) {
             <button type="button" class="boton boton--texto" (click)="limpiar(); campoBusqueda.focus()">Limpiar</button>
@@ -75,6 +77,7 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
       }
     </section>
     <app-entrega-venta-dialogo [token]="tokenEntrega()" (cerrar)="cerrar()" (registrado)="entregaRegistrada($event)" />
+    @if (escaneando()) { <app-lector-qr (leido)="qrLeido($event)" (cerrar)="escaneando.set(false)" /> }
   `,
   styles: [`
     :host { display: grid; gap: .7rem; min-width: 0; }
@@ -89,9 +92,14 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
     .tabla td small { display: block; color: var(--texto-suave); }
     .alerta { margin: 0; }
     .limite { margin: .65rem .9rem; color: var(--texto-suave); }
+    .acciones { display: flex; flex-wrap: wrap; gap: .5rem; }
     @media (max-width: 600px) {
       .campo-busqueda { flex-basis: 100%; }
-      .resultados .boton { min-height: 44px; }
+      .campo-busqueda input { font-size: 16px; min-height: 48px; }
+      .acciones { width: 100%; }
+      .acciones .boton { flex: 1 1 auto; }
+      .resultados .boton { min-height: 52px; font-size: 1.05rem; padding: .5rem 1rem; }
+      .escanear { flex-basis: 100% !important; }
       .resultados .tarjeta__cabecera { flex-direction: row; }
     }
   `],
@@ -113,9 +121,24 @@ export class BuscarRetiroComponent implements OnInit {
   readonly error = signal('');
   readonly aviso = signal('');
   readonly busquedaAplicada = signal('');
+  readonly escaneando = signal(false);
   busqueda = '';
 
   ngOnInit(): void { this.cargar(''); }
+
+  /** Con el QR del comprobante se abre el retiro directo; con otro texto, se busca. */
+  qrLeido(texto: string): void {
+    this.escaneando.set(false);
+    const token = this.tokenDeQr(texto);
+    if (token) { this.busqueda = ''; this.abrir(token); return; }
+    try {
+      const url = new URL(texto, window.location.origin);
+      const seguimiento = /^\/seguimiento\/([^/]+)-[A-Za-z0-9_-]{16}$/.exec(url.pathname);
+      if (url.origin === window.location.origin && seguimiento) { this.busqueda = decodeURIComponent(seguimiento[1]); this.buscar(); return; }
+    } catch { /* No es un enlace: se busca como texto. */ }
+    this.busqueda = texto.slice(0, 64);
+    this.buscar();
+  }
 
   limpiar(): void {
     this.busqueda = '';

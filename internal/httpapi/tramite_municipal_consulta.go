@@ -66,6 +66,8 @@ type tramiteMunicipal struct {
 	Token             string              `json:"token"`
 	FolioRetiro       string              `json:"folioRetiro"`
 	MotivoAnulacion   string              `json:"motivoAnulacion,omitempty"`
+	Seguimiento       string              `json:"seguimiento"`
+	Ubicacion         string              `json:"ubicacion"`
 	AnuladoEn         *time.Time          `json:"anuladoEn,omitempty"`
 	GiradoEn          *time.Time          `json:"giradoEn,omitempty"`
 	DiasSinMovimiento int64               `json:"diasSinMovimiento"`
@@ -181,6 +183,9 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 		s.errorTramite(w, err)
 		return
 	}
+	for i := range filas {
+		filas[i].Seguimiento = s.claveSeguimiento(filas[i].Folio)
+	}
 	if params.Get("ambito") == "cliente" || !perfilActual(r).permite("mop", "atencion_municipal", "tesoreria") {
 		for i := range filas {
 			filas[i].AutorizadoPor = ""
@@ -204,7 +209,7 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 }
 
 func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []any, desde int) ([]tramiteMunicipal, error) {
-	const campos = `SELECT o.id,o.folio,t.rut,CONCAT(t.nombre,' ',t.apellido),t.celular,t.correo,t.planta_id,pl.nombre,
+	const campos = `SELECT o.id,o.folio,t.rut,CONCAT(t.nombre,' ',t.apellido),t.celular,t.correo,t.planta_id,pl.nombre,COALESCE(pl.ubicacion,''),
 		t.creado_en,o.monto_clp,COALESCE(t.giro,''),COALESCE(pg.referencia_caja,''),COALESCE(DATE_FORMAT(pg.pagado_en,'%Y-%m-%d'),''),
 		COALESCE(q.token,''),COALESCE(q.comprobante_folio,''),COALESCE(t.motivo_anulacion,''),t.anulado_en,t.girado_en,` + diasSinMovimientoSQL + `,
 		um.nombre,COALESCE(ug.nombre,''),COALESCE(ut.nombre,''),`
@@ -218,7 +223,7 @@ func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []
 	for rows.Next() {
 		var f tramiteMunicipal
 		var anulado, girado sql.NullTime
-		if err = rows.Scan(&f.orden, &f.Folio, &f.RUT, &f.Cliente, &f.Celular, &f.Correo, &f.PlantaID, &f.Planta, &f.CreadoEn, &f.Total, &f.Giro, &f.Comprobante, &f.FechaPago, &f.Token, &f.FolioRetiro, &f.MotivoAnulacion, &anulado, &girado, &f.DiasSinMovimiento, &f.AutorizadoPor, &f.GiradoPor, &f.PagoRegistradoPor, &f.Estado); err != nil {
+		if err = rows.Scan(&f.orden, &f.Folio, &f.RUT, &f.Cliente, &f.Celular, &f.Correo, &f.PlantaID, &f.Planta, &f.Ubicacion, &f.CreadoEn, &f.Total, &f.Giro, &f.Comprobante, &f.FechaPago, &f.Token, &f.FolioRetiro, &f.MotivoAnulacion, &anulado, &girado, &f.DiasSinMovimiento, &f.AutorizadoPor, &f.GiradoPor, &f.PagoRegistradoPor, &f.Estado); err != nil {
 			rows.Close()
 			return nil, err
 		}

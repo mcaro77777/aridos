@@ -242,6 +242,9 @@ func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e so
 	if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET orden_id=? WHERE creado_por=? AND operacion=? AND orden_id IS NULL`, orden, p.ID, e.Operacion)); err != nil {
 		return "", err
 	}
+	if err = encolarAvisoTramite(ctx, tx, orden, avisoRegistrado, ""); err != nil {
+		return "", err
+	}
 	return folio, auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "autorizar_disponibilidad", nil)
 }
 
@@ -294,7 +297,7 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 		}
 	}
 	if anulado {
-		return conflicto("Este trámite está anulado")
+		return conflicto("Este trámite está anulado. No hagas más pasos: no se cobra ni se entrega material")
 	}
 	switch accion {
 	case "giro":
@@ -305,24 +308,30 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 			return nil
 		}
 		if giro != "" {
-			return conflicto("El trámite ya tiene un giro registrado")
+			return conflicto("Este trámite ya tiene el giro " + giro + ". No emitas otro")
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET giro=?,girado_en=UTC_TIMESTAMP(3),girado_por=? WHERE orden_id=?`, e.Giro, p.ID, orden)
 		if duplicadoRegistro(err) {
 			return conflicto("Este giro municipal ya está registrado en otro trámite")
 		}
+		if err == nil {
+			err = encolarAvisoTramite(ctx, tx, orden, avisoGirado, "")
+		}
 	case "pago":
 		if giro == "" {
-			return conflicto("Registra el giro municipal antes de acreditar el pago")
-		}
-		if !textoTramiteValido(e.Comprobante, 100) || !fechaValida(e.Fecha) || e.Monto != total {
-			return conflicto("Revisa el folio del comprobante, la fecha y el monto exacto del giro")
+			return conflicto("Este trámite todavía no tiene giro. Envía al vecino a Atención municipal antes de cobrar")
 		}
 		if pagado {
 			if comprobante == e.Comprobante && fecha == e.Fecha {
 				return nil
 			}
-			return conflicto("El pago ya está acreditado. Revisa el comprobante registrado")
+			return conflicto("Este trámite ya se pagó con el comprobante " + comprobante + ". No lo cobres de nuevo")
+		}
+		if e.Monto != total {
+			return conflicto("El monto debe ser exactamente " + pesosCompra(total) + ", que es lo que dice el giro")
+		}
+		if !textoTramiteValido(e.Comprobante, 100) || !fechaValida(e.Fecha) {
+			return conflicto("Escribe el número del comprobante de Caja y la fecha del pago")
 		}
 		hoy, errFecha := fechaMinimaRetiroQR(time.Now())
 		if errFecha != nil {
@@ -359,14 +368,20 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 			err = s.encolarCorreoCompra(ctx, tx, orden)
 		}
 	case "anular":
-		if pagado || !textoTramiteValido(e.Motivo, 255) {
-			return conflicto("Solo se puede anular un trámite sin pago e indicando el motivo")
+		if pagado {
+			return conflicto("Este trámite ya está pagado, así que no se puede anular desde el sistema. Consulta con Tesorería qué hacer")
+		}
+		if !textoTramiteValido(e.Motivo, 255) {
+			return conflicto("Escribe el motivo de la anulación")
 		}
 		// Pendiente de confirmar con la Municipalidad quién deja sin efecto un giro emitido.
 		if giro != "" && !e.GiroSinEfecto {
 			return conflicto("Este trámite ya tiene el giro " + giro + ". Confirma con la Municipalidad que quedó sin efecto antes de anular")
 		}
 		err = anularReservaMunicipal(ctx, tx, p, orden, retiro, planta, e.Motivo)
+		if err == nil {
+			err = encolarAvisoTramite(ctx, tx, orden, avisoAnulado, "")
+		}
 	default:
 		return conflicto("Acción municipal desconocida")
 	}

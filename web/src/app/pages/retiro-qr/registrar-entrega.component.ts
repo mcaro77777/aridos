@@ -8,14 +8,17 @@ import { mensajeError } from '../../core/errores';
 import { FichaRetiroQr } from '../../core/retiro-qr';
 
 const diaRapaNui = (instante: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(instante);
+import { camionadas } from '../../core/materiales';
+import { AyudaComponent } from '../../shared/ayuda.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { MaterialComponent } from '../../shared/material.component';
 
 type Catalogo = { filas: { id: number; nombre?: string; patente?: string }[] };
 type ModoEntrega = 'total' | 'parcial';
 
 @Component({
   selector: 'app-registrar-entrega-retiro',
-  imports: [DecimalPipe, FormsModule, IconoComponent],
+  imports: [DecimalPipe, FormsModule, IconoComponent, MaterialComponent, AyudaComponent],
   templateUrl: './registrar-entrega.component.html',
   styleUrl: './registrar-entrega.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,6 +65,8 @@ export class RegistrarEntregaComponent implements OnInit {
     return !!esperado && this.folio().trim().toUpperCase() === esperado.toUpperCase();
   });
   readonly patente = computed(() => this.vehiculos().find((v) => v.id === this.vehiculo())?.patente ?? '');
+  camion(m3: number): string { return camionadas(m3); }
+
   readonly detalleCarga = computed(() => this.lineas().map((linea) => {
     const material = this.materiales().find((m) => m.materialId === linea.material);
     return { nombre: material?.material ?? '', cantidad: linea.cantidad };

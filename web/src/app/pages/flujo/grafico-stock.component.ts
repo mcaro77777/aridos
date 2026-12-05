@@ -1,5 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { MaterialComponent } from '../../shared/material.component';
 
 export interface SaldoMaterial {
   material_id: number;
@@ -12,7 +13,7 @@ export interface SaldoMaterial {
 
 @Component({
   selector: 'app-grafico-stock',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, MaterialComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './grafico-stock.component.scss',
   host: { '[class.grafico-compacto]': 'compacto()', '[class.stock-actual]': 'soloStockActual()' },
@@ -20,7 +21,7 @@ export interface SaldoMaterial {
     <ul class="materiales-stock" role="list">
       @for (saldo of materiales(); track saldo.material_id) {
         <li class="material-stock">
-          <h3>{{ saldo.material }}</h3>
+          <h3><app-material [nombre]="saldo.material" /></h3>
           <div class="contenido-stock">
             <div class="barras-stock">
               @if (!soloStockActual()) {

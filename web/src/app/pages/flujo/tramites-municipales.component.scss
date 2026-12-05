@@ -62,3 +62,14 @@ dd { margin: .14rem 0 0; overflow-wrap: anywhere; font-weight: 650; }
 .dias-espera { display: block; margin-top: .25rem; color: var(--advertencia); font-weight: 650; }
 .filtro-activo--alerta { color: var(--peligro); font-weight: 650; }
 .etapa.no-cobrar { color: var(--peligro); background: var(--peligro-suave); }
+
+.vecino { display: none; align-items: center; gap: 1rem; margin: .4rem 0 .8rem; padding: .8rem 1rem; border: 2px solid #333; border-radius: 10px; }
+.vecino__texto { flex: 1; }
+.vecino__texto small { font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.vecino__texto p { margin: .2rem 0 0; font-size: 1.1rem; font-weight: 600; }
+.vecino__texto .vecino__lugar { font-size: .95rem; font-weight: 400; }
+.vecino__qr { display: grid; justify-items: center; gap: .2rem; margin: 0; width: 8.5rem; text-align: center; font-size: .72rem; }
+.camiones { display: block; color: var(--texto-suave); font-weight: 400; }
+.datos dd small { display: block; color: var(--texto-suave); }
+.enlace-vecino { margin: .2rem 0 0; color: var(--texto-suave); font-size: .9rem; }
+@media print { .vecino { display: flex; } }

@@ -15,7 +15,6 @@ import (
 	"mime/quotedprintable"
 	"net/http"
 	"net/textproto"
-	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -95,15 +94,7 @@ func cargarCopiasCompra() ([]string, error) {
 }
 
 func (s *Servidor) enlaceRetiroQR(token string) (string, error) {
-	base, err := url.Parse(s.origenPermitido)
-	if err != nil || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || (base.Path != "" && base.Path != "/") {
-		return "", errors.New("configura APP_BASE_URL con el dominio de la aplicación")
-	}
-	local := base.Hostname() == "localhost" || base.Hostname() == "127.0.0.1" || base.Hostname() == "::1"
-	if base.Scheme != "https" && !(base.Scheme == "http" && local && !s.cookieSegura) {
-		return "", errors.New("configura APP_BASE_URL con HTTPS")
-	}
-	return base.JoinPath("retiro", token).String(), nil
+	return s.enlacePublico("retiro", token)
 }
 
 func (s *Servidor) imagenRetiroQR(w http.ResponseWriter, r *http.Request) {
@@ -138,10 +129,12 @@ func (s *Servidor) IniciarCorreosCompra(ctx context.Context) {
 	if s.modoPruebas {
 		config, err := cargarCorreoCompra()
 		s.iniciarColaCompra(ctx, config, err, true)
+		s.iniciarColaAvisosTramite(ctx, config, err)
 		return
 	}
 	config, err := cargarCorreoCompraProduccion()
 	s.iniciarColaCompra(ctx, config, err, false)
+	s.iniciarColaAvisosTramite(ctx, config, err)
 	compartida, err := cargarCorreoCompraCompartida()
 	if err == nil || s.usaPagoSimulado() {
 		s.iniciarColaCompra(ctx, compartida, err, true)
@@ -222,6 +215,11 @@ func (s *Servidor) procesarSiguienteCorreoCompra(ctx context.Context, config cor
 	enlace, err := s.enlaceRetiroQR(token)
 	if err != nil {
 		return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Enlace del comprobante", err)
+	}
+	if recibo.caja != nil {
+		if recibo.seguimiento, err = s.enlaceSeguimiento(recibo.folio); err != nil {
+			return true, s.reintentarCorreoCompra(ctx, ordenID, intento, "Enlace de seguimiento", err)
+		}
 	}
 	if len(config.destinatarios) == 0 {
 		config.copias, err = s.copiasActivasCorreoCompra(ctx)
@@ -449,7 +447,12 @@ func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, st
 	}
 	total := pesosCompra(r.montoCLP)
 	fmt.Fprintf(&texto, "Total pagado %s CLP\r\n\r\n%s\r\n%s\r\n%s\r\n", total, siguiente, textoEnlace, enlace)
-	fmt.Fprintf(&pagina, `<p><strong>Total pagado %s CLP</strong></p><p>%s</p><p><a href="%s">%s</a></p><img src="cid:%s" width="240" height="240" alt="QR para presentar en el MOP"></body></html>`,
+	fmt.Fprintf(&pagina, `<p><strong>Total pagado %s CLP</strong></p><p>%s</p><p><a href="%s">%s</a></p><img src="cid:%s" width="240" height="240" alt="QR para presentar en el MOP">`,
 		total, siguiente, html.EscapeString(enlace), textoEnlace, idImagen)
+	if r.seguimiento != "" {
+		fmt.Fprintf(&texto, "Ver en qué va tu trámite\r\n%s\r\n", r.seguimiento)
+		fmt.Fprintf(&pagina, `<p><a href="%s">Ver en qué va mi trámite</a></p>`, html.EscapeString(r.seguimiento))
+	}
+	pagina.WriteString("</body></html>")
 	return texto.String(), pagina.String()
 }

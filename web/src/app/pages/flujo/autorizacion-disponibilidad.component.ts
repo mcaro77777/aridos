@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { mensajeError } from '../../core/errores';
 import { TramiteMunicipal } from '../../core/tramite-municipal';
 import { IconoComponent } from '../../shared/icono.component';
+import { MaterialComponent } from '../../shared/material.component';
 import { cantidadEnMilesimas, normalizarRut } from './compra-directa.component';
 
 type Existencia = { plantaId: number; materialId: number; nombre: string; disponibleM3: number; precioUnitarioClp: number };
@@ -14,7 +15,7 @@ type Cantidades = { solicitada: string; aprobada: string };
 
 @Component({
   selector: 'app-autorizacion-disponibilidad',
-  imports: [FormsModule, CurrencyPipe, DecimalPipe, IconoComponent],
+  imports: [FormsModule, CurrencyPipe, DecimalPipe, IconoComponent, MaterialComponent],
   templateUrl: './autorizacion-disponibilidad.component.html',
   styleUrl: './tramites-municipales.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -34,7 +34,12 @@
 .indicacion { font-size: .9rem; }
 @media (max-width: 600px) {
   .opciones-entrega, .campos, .campos--viaje { grid-template-columns: minmax(0, 1fr); }
-  .acciones > .boton { flex: 1 1 auto; }
+  .acciones > .boton { flex: 1 1 100%; min-height: 52px; font-size: 1.05rem; }
+  .opcion-entrega, .verificacion { min-height: 52px; font-size: 1.02rem; }
+  .opcion-entrega input, .verificacion input { width: 1.4rem; height: 1.4rem; }
+  .campos input, .campos select, .cantidad input { min-height: 48px; font-size: 16px; }
+  .materiales li { flex-wrap: wrap; }
+  .cantidad { width: 100%; }
 }
 
 .titular { margin: 0 0 .6rem; }

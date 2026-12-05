@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"aridos/internal/seguridad"
+
 	"github.com/go-sql-driver/mysql"
 )
 
@@ -54,7 +56,11 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	s := &Servidor{db: db}
+	gestor, err := seguridad.NuevoGestor([]byte("0123456789abcdef0123456789abcdef"), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Servidor{db: db, sesiones: gestor, origenPermitido: "https://aridos.example.test"}
 	ctx := context.Background()
 	sufijo := strconv.FormatInt(time.Now().UnixNano(), 36)
 	insertar := func(q string, a ...any) int64 {
@@ -306,6 +312,71 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 	stock(0, 0)
 	if f := detalle(folio); f.Estado != "entregado" || f.Materiales[0].Entregado != 6 {
 		t.Fatalf("entrega total: %+v", f)
+	}
+	avisos := func(folio string) map[string]int {
+		t.Helper()
+		rows, e := db.Query(`SELECT a.tipo,COUNT(*) FROM avisos_tramite_aridos a JOIN ordenes_pago_aridos o ON o.id=a.orden_id WHERE o.folio=? GROUP BY a.tipo`, folio)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer rows.Close()
+		conteo := map[string]int{}
+		for rows.Next() {
+			var tipo string
+			var n int
+			if e = rows.Scan(&tipo, &n); e != nil {
+				t.Fatal(e)
+			}
+			conteo[tipo] = n
+		}
+		return conteo
+	}
+	if a := avisos(folio); a[avisoRegistrado] != 1 || a[avisoGirado] != 1 || a[avisoAutorizado] != 1 || a[avisoEntrega] != 3 || a[avisoAnulado] != 0 {
+		t.Fatalf("El vecino debe recibir un aviso por cada paso, sin repetir los reintentos: %v", a)
+	}
+	if a := avisos(conGiro); a[avisoRegistrado] != 1 || a[avisoGirado] != 1 || a[avisoAnulado] != 1 {
+		t.Fatalf("Avisos del trámite anulado con giro: %v", a)
+	}
+	var enviados []string
+	config := correoCompraConfig{smtp: configRegistroSMTP{remitente: "aridos@example.test"}}
+	for i := 0; i < 40; i++ {
+		procesado, e := s.procesarSiguienteAvisoTramite(ctx, config, func(_ context.Context, para []string, mensaje []byte) error {
+			if len(para) != 1 || para[0] != "caja@example.test" {
+				t.Fatalf("destinatario del aviso: %v", para)
+			}
+			enviados = append(enviados, string(mensaje))
+			return nil
+		})
+		if e != nil {
+			t.Fatal(e)
+		}
+		if !procesado {
+			break
+		}
+	}
+	if len(enviados) < 9 {
+		t.Fatalf("avisos enviados: %d", len(enviados))
+	}
+	var pendientes int
+	if err = db.QueryRow("SELECT COUNT(*) FROM avisos_tramite_aridos WHERE enviado_en IS NULL").Scan(&pendientes); err != nil || pendientes != 0 {
+		t.Fatalf("avisos pendientes %d %v", pendientes, err)
+	}
+	if !strings.Contains(enviados[0], "Ahora te toca") || !strings.Contains(enviados[0], "https://aridos.example.test/seguimiento/") {
+		t.Fatalf("El aviso debe decir qué hacer y traer el enlace de seguimiento: %s", enviados[0])
+	}
+	seguimiento := func(clave string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/seguimiento/x", nil)
+		r.SetPathValue("clave", clave)
+		w := httptest.NewRecorder()
+		s.obtenerSeguimientoTramite(w, r)
+		return w
+	}
+	if w := seguimiento(s.claveSeguimiento(folio)); w.Code != 200 || !strings.Contains(w.Body.String(), `"estado":"entregado"`) ||
+		strings.Contains(w.Body.String(), "12345678") || strings.Contains(w.Body.String(), "caja@example.test") || strings.Contains(w.Body.String(), "Ana") {
+		t.Fatalf("El seguimiento público debe mostrar el estado sin datos personales: %d %s", w.Code, w.Body)
+	}
+	if w := seguimiento(folio + "-AAAAAAAAAAAAAAAA"); w.Code != 404 {
+		t.Fatalf("Una clave falsa debe rechazarse: %d", w.Code)
 	}
 	listar := func(p perfil, params string) []tramiteMunicipal {
 		t.Helper()

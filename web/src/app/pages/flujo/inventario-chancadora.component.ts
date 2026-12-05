@@ -8,6 +8,7 @@ import { forkJoin, of, Subscription } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { MaterialComponent } from '../../shared/material.component';
 import { GraficoStockComponent, SaldoMaterial } from './grafico-stock.component';
 
 type Opcion = { id: number; nombre: string };
@@ -47,7 +48,7 @@ const nombresMovimiento: Record<string, string> = {
 
 @Component({
   selector: 'app-inventario-chancadora',
-  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, GraficoStockComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, GraficoStockComponent, MaterialComponent],
   templateUrl: './inventario-chancadora.component.html',
   styleUrl: './inventario-chancadora.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

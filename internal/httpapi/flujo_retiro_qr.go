@@ -581,7 +581,7 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 		return err
 	}
 	if declarado != rut {
-		return conflicto("El RUT de la cédula debe coincidir con el RUT de la compra")
+		return conflicto("El RUT de la cédula no es el del trámite. Solo el titular puede autorizar el retiro con su cédula")
 	}
 	if planta.Valid {
 		if planta.Int64 != datos.Planta {
@@ -624,6 +624,11 @@ func (s *Servidor) emitirComprobanteRetiroQR(ctx context.Context, p perfil, toke
 	if err = auditarAccionFlujo(ctx, tx, p.ID, ordenID, "retiro_qr", "emitir_comprobante", string(detalle)); err != nil {
 		return err
 	}
+	if orden.cuentaMunicipal {
+		if err = encolarAvisoTramite(ctx, tx, ordenID, avisoAutorizado, ""); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
@@ -654,7 +659,7 @@ func comprobarPagoRetiroQR(ctx context.Context, tx *sql.Tx, orden, monto int64, 
 		}
 	}
 	if !confirmado {
-		return conflicto("El pago asociado al comprobante debe estar confirmado")
+		return conflicto("El pago todavía no está confirmado. Pide al vecino el comprobante de Caja o revisa con Tesorería")
 	}
 	return nil
 }

@@ -7,7 +7,7 @@
     <p class="titular">Titular <strong>{{ compra().cliente }}</strong> · RUT <strong>{{ rut() }}</strong><br><small>Compara este nombre y RUT con la cédula que te muestran.</small></p>
     <div class="campos">
       <label class="campo">
-        <span class="campo__etiqueta">Folio escrito en el comprobante timbrado</span>
+        <span class="campo__etiqueta">Folio escrito en el comprobante timbrado<app-ayuda termino="folioRetiro" etiqueta="Folio del comprobante" /></span>
         <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="32" autocomplete="off" required
           placeholder="Ej. RET-…" [attr.aria-invalid]="folio().trim() && !folioCoincide() ? 'true' : null" aria-describedby="folio-cotejo">
         @if (folio().trim()) {
@@ -37,8 +37,8 @@
       @for (linea of materiales(); track linea.materialId) {
         <li>
           <div>
-            <strong>{{ linea.material }}</strong>
-            <small>{{ linea.pendienteM3 | number:'1.0-3' }} m³ pendientes</small>
+            <app-material [nombre]="linea.material" />
+            <small>{{ linea.pendienteM3 | number:'1.0-3' }} m³ pendientes@if (camion(linea.pendienteM3); as c) { · más o menos {{ c }} }</small>
           </div>
           @if (modo() === 'parcial') {
             <label class="campo cantidad">
@@ -56,7 +56,7 @@
     } @else if (modo()) {
       <div class="balance" aria-live="polite" aria-atomic="true">
         <span>Esta carga <strong>{{ volumenCarga() | number:'1.0-3' }} m³</strong></span>
-        <span>Quedan por entregar <strong>{{ saldoTrasCarga() | number:'1.0-3' }} m³</strong></span>
+        <span>Quedan por entregar <strong>{{ saldoTrasCarga() | number:'1.0-3' }} m³</strong><app-ayuda termino="saldo" etiqueta="Saldo" /></span>
       </div>
     }
   </fieldset>
@@ -100,7 +100,7 @@
     <section class="confirmar-carga" role="alertdialog" aria-labelledby="titulo-confirmar-carga" aria-describedby="detalle-confirmar-carga">
       <h3 id="titulo-confirmar-carga">Vas a registrar {{ volumenCarga() | number:'1.0-3' }} m³ en esta carga</h3>
       <ul id="detalle-confirmar-carga">
-        @for (linea of detalleCarga(); track linea.nombre) { <li><strong>{{ linea.cantidad | number:'1.0-3' }} m³</strong> de {{ linea.nombre }}</li> }
+        @for (linea of detalleCarga(); track linea.nombre) { <li><strong>{{ linea.cantidad | number:'1.0-3' }} m³</strong> de <app-material [nombre]="linea.nombre" />@if (camion(linea.cantidad); as c) { <small> (más o menos {{ c }})</small> }</li> }
         <li>Camión <strong>{{ patente() }}</strong> · fecha {{ fecha().split('-').reverse().join('/') }}</li>
         <li>Después de esta carga quedan <strong>{{ saldoTrasCarga() | number:'1.0-3' }} m³</strong> por retirar.</li>
       </ul>

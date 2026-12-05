@@ -227,3 +227,10 @@
   .espacio { margin-left: 0; }
   .contenido { padding: 0; }
 }
+
+.como-funciona {
+  display: flex; align-items: center; gap: .55rem; margin: .4rem .75rem; padding: .6rem .75rem; border: 1px dashed var(--primario-borde);
+  border-radius: var(--radio-control); background: var(--primario-suave); color: var(--primario); font: inherit; font-weight: 600; cursor: pointer;
+  span { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--primario); color: #fff; font-size: .8rem; }
+  &:hover { background: var(--activo); }
+}

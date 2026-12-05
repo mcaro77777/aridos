@@ -13,6 +13,7 @@ $migraciones = @(
     'migracion_correos_copia_aridos.sql'
     'migracion_fecha_retiro_aridos.sql'
     'migracion_tramites_municipales_aridos.sql'
+    'migracion_avisos_tramite_aridos.sql'
 )
 
 $bloques = foreach ($migracion in $migraciones) {

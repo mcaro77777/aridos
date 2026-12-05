@@ -10,16 +10,21 @@ import { mensajeError } from '../../core/errores';
 import { estadoRetiroEnPalabras, estadosRetiroQr, FichaRetiroQr, mismoRut, patronTokenRetiro } from '../../core/retiro-qr';
 import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
 import { IconoComponent } from '../../shared/icono.component';
+import { MaterialComponent } from '../../shared/material.component';
+import { AyudaComponent } from '../../shared/ayuda.component';
+import { camionadas } from '../../core/materiales';
 import { ComprobanteCompraComponent } from '../flujo/comprobante-compra.component';
 
 @Component({
   selector: 'app-ficha-retiro',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent, PasosTramiteComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent, PasosTramiteComponent, MaterialComponent, AyudaComponent],
   templateUrl: './ficha-retiro.component.html',
   styleUrl: './ficha-retiro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FichaRetiroComponent {
+  camion(m3: number): string { return camionadas(m3); }
+
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);

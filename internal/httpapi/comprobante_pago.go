@@ -24,6 +24,8 @@ type reciboPagoCompra struct {
 	presencial bool
 	materiales []materialRetiroQR
 	caja       *pagoCajaTramite
+	// seguimiento es el enlace público para que el vecino vea en qué va su trámite.
+	seguimiento string
 }
 
 type pagoCajaTramite struct {

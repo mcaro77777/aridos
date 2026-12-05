@@ -23,7 +23,10 @@ dialog::backdrop { background: #17171a80; }
 .modal__cuerpo > .alerta + button { margin-top: .65rem; }
 
 @media (max-width: 600px) {
+  dialog { width: 100%; max-width: 100%; max-height: 100dvh; height: 100dvh; margin: 0; border-radius: 0; border: 0; }
   .modal__cabecera, .modal__cuerpo { padding-inline: .9rem; }
+  .cerrar-modal { width: 48px; height: 48px; }
+  .boton { min-height: 52px; }
 }
 
 .cargas { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--borde); }

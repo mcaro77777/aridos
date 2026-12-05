@@ -73,7 +73,7 @@ Aplica `documentacion/migracion_flujo_aridos_rapa_nui.sql` sobre el esquema base
 | Clientes | `/portal` | Registro e inicio de sesión del portal |
 | Atención municipal | `/atencion` | Compras y su siguiente paso |
 | Tesorería | `/tesoreria` | Buscar y revisar pagos |
-| Chancadora | `/chancadora` | Entregas pendientes de la planta |
+| Chancadora | `/chancadora` | Stock físico, disponible y reservado por material |
 | MOP | `/mop` | Ventas y comprobantes de retiro |
 | Administración | `/administracion` | Usuarios y roles |
 
@@ -81,7 +81,7 @@ El personal también puede entrar por `/acceso`. Una cuenta con un perfil de per
 
 1. Entra con el administrador de `APP_ADMIN_USER` por `/administracion`. Puede operar en todos los módulos del personal. **Historial de cambios** permite consultar la cuenta que hizo cada modificación y cuándo la registró.
 2. Registra las plantas y las cuentas recaudadoras autorizadas. Crea cuentas individuales en **Usuarios y roles** y asigna a cada operador su planta. En **Atención municipal → Clientes**, busca, crea o edita la ficha para ayudar al vecino a acceder al portal.
-3. El operador ingresa el stock inicial y registra sus movimientos por planta y material. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El operador registra la carga total o parcial en **Chancadora → Entregas**.
+3. Administración registra el stock inicial y sus movimientos por planta y material. El operador consulta las existencias en **Chancadora → Stock**. Para una compra directa, el cliente elige sus áridos y paga en el portal. El MOP verifica la identidad, emite el comprobante de retiro y reserva el material. El operador registra la carga total o parcial en **Chancadora → Entregas**.
 4. El MOP puede consultar el estado de las ventas y el avance de las entregas. El portal muestra las compras y viajes vinculados a la cuenta del cliente.
 
 Si una cuenta tiene **Cliente** y perfiles de personal, usa el mismo correo y contraseña en `/portal` y en sus módulos de trabajo. En **Mi portal** ve solo los registros vinculados a su ficha de cliente.

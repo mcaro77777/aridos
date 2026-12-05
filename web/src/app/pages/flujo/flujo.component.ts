@@ -134,17 +134,6 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
               {{ item.titulo }}
             </button>
           }
-          @if (enChancadora) {
-            <details #menuViajes class="menu-viajes" (focusout)="cerrarMenuViajes($event, menuViajes)" (keydown.escape)="menuViajes.open = false; botonViajes.focus()">
-              <summary #botonViajes class="seccion" [class.activa]="seccion() === 'retiros' || seccion() === 'viajes'">Viajes</summary>
-              <div class="menu-viajes__opciones">
-                <button type="button" class="seccion" [attr.aria-current]="seccion() === 'retiros' ? 'page' : null"
-                  [disabled]="guardando()" (click)="menuViajes.open = false; botonViajes.focus(); abrir('retiros')"><app-icono nombre="calendario" /> Programar viajes</button>
-                <button type="button" class="seccion" [attr.aria-current]="seccion() === 'viajes' ? 'page' : null"
-                  [disabled]="guardando()" (click)="menuViajes.open = false; botonViajes.focus(); abrir('viajes')"><app-icono nombre="buscar" /> Consultar despachos</button>
-              </div>
-            </details>
-          }
         </div>
         @if (!enPortal && !enAtencion && !enTesoreria && !enMop && !enChancadora) {
           <label class="campo secciones__selector">
@@ -304,7 +293,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           (filtrar)="filtrarPagosTesoreria($event)" (abrirDetalle)="verDetalle($event.fila, $event.origen)" (actualizar)="cargar()" />
       } @else if (usaInventario()) {
         <app-inventario-chancadora [compacto]="enMop || enChancadora" [ambitoChancadora]="enChancadora"
-          [permiteAjustes]="puede(['operador_chancadora', 'administrador'])" [permiteAdministrar]="puedeAdministrar()" />
+          [permiteAjustes]="!enChancadora && puedeAdministrar()" [permiteAdministrar]="!enChancadora && puedeAdministrar()" />
       } @else if (pantalla.clave === 'resumen-ventas') {
         <app-resumen-ventas-mop />
       } @else if (vistaVentas()) {
@@ -605,11 +594,14 @@ export class FlujoComponent {
       });
     }
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0))
+      .filter((s) => !this.enChancadora || s.clave === 'inventario' || s.clave === 'comprobantes-retiro')
       .filter((s) => !this.enAtencion || !seccionesAnterioresAtencion.has(s.clave))
       .filter((s) => !this.enTesoreria || seccionesTesoreria.has(s.clave))
       .map((s) => this.enTesoreria ? { ...s, ...encabezadosTesoreria[s.clave] }
         : this.enAtencion && s.clave === 'inventario'
         ? { ...s, titulo: 'Disponibilidad', ayuda: 'Consulta cuánto material hay disponible en cada planta.' }
+        : this.enChancadora && s.clave === 'inventario'
+        ? { ...s, titulo: 'Stock', ayuda: 'Consulta cuánto árido hay en planta, cuánto está disponible y cuánto está reservado.' }
         : s);
     const inicial = permitidas.find((s) => s.clave === seccionInicial);
     return inicial ? [inicial, ...permitidas.filter((s) => s !== inicial)] : permitidas;
@@ -621,7 +613,6 @@ export class FlujoComponent {
   readonly disponibles = computed(() => {
     const todas = this.disponiblesEnRuta();
     if (this.enMop) return todas.filter((s) => seccionesMop.includes(s.clave));
-    if (this.enChancadora) return todas.filter((s) => s.clave === 'comprobantes-retiro' || s.clave === 'inventario');
     return todas;
   });
   readonly seccionNavegacion = computed(() => {
@@ -713,15 +704,16 @@ export class FlujoComponent {
       const accesoAnteriorAtencion = this.enAtencion && pedida !== null && seccionesAnterioresAtencion.has(pedida);
       const accesoAnteriorTesoreria = this.enTesoreria && pedida !== null && seccionesAnterioresTesoreria.has(pedida);
       const accesoAnteriorMop = this.enMop && pedida !== null && seccionesAnterioresMop.has(pedida);
+      const accesoAnteriorChancadora = this.enChancadora && (pedida === 'retiros' || pedida === 'viajes');
       const claveActualizada = this.enPortal && pedida && seccionesAnterioresCompras.has(pedida)
         ? 'mis-compras' : pedida === 'movimientos' ? 'inventario' : pedida;
       const clave = accesoAnteriorAtencion ? 'seguimiento' : accesoAnteriorTesoreria ? 'pagos'
-        : accesoAnteriorMop ? 'comprobantes-retiro' : claveActualizada;
+        : accesoAnteriorMop ? 'comprobantes-retiro' : accesoAnteriorChancadora ? 'inventario' : claveActualizada;
       const destino = permitidas.find((s) => s.clave === clave) ?? permitidas[0];
       if (destino && destino.clave !== this.seccion() && !this.guardando()) {
         untracked(() => this.seleccionarSeccion(destino.clave));
       }
-      if ((this.enPortal || accesoAnteriorAtencion || this.enTesoreria || this.enMop) && pedida && clave !== pedida) {
+      if ((this.enPortal || accesoAnteriorAtencion || this.enTesoreria || this.enMop || this.enChancadora) && pedida && clave !== pedida) {
         void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: clave }, queryParamsHandling: 'merge', replaceUrl: true });
       }
     });
@@ -799,10 +791,6 @@ export class FlujoComponent {
     }
     if (this.guardando() || id === this.seccion()) return;
     void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id }, replaceUrl: true });
-  }
-
-  cerrarMenuViajes(evento: FocusEvent, menu: HTMLDetailsElement): void {
-    if (!(evento.relatedTarget instanceof Node) || !menu.contains(evento.relatedTarget)) menu.open = false;
   }
 
   abrirVentaPresencial(folio?: string): void {

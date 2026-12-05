@@ -133,11 +133,13 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		return fmt.Sprintf(`{"planta":%d,"tipo":%q,"nota":"Conteo QA","lineas":[{"material":%d,"cantidad":%d}]}`, plantaID, tipo, material, cantidad)
 	}
 	apertura := movimientoStock(planta, "inicial", 30)
-	accion(operador, "stock", apertura)
-	llamada("POST", "/api/flujo/stock", apertura, operador, 409)
+	llamada("POST", "/api/flujo/stock", apertura, operador, 403)
+	accion(admin, "stock", apertura)
+	llamada("POST", "/api/flujo/stock", apertura, admin, 409)
 	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", 5), muni, 403)
-	accion(operador, "stock", movimientoStock(planta, "ajuste", 5))
-	accion(operador, "stock", movimientoStock(planta, "ajuste", -5))
+	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", 5), operador, 403)
+	accion(admin, "stock", movimientoStock(planta, "ajuste", 5))
+	accion(admin, "stock", movimientoStock(planta, "ajuste", -5))
 	llamada("POST", "/api/flujo/cliente", `{"nombre":"No autorizado"}`, cliente, 403)
 	clientes := llamada("GET", "/api/flujo/clientes", "", cliente, 200)
 	if strings.Contains(clientes.Body.String(), "Otro cliente") || !strings.Contains(clientes.Body.String(), `"acceso_portal":1`) {
@@ -260,7 +262,7 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("El pago confirmado sigue entre los pendientes: %s", pagos.Body.String())
 	}
 	retiro := accion(teso, "autorizar", autorizar)
-	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", -19), operador, 409)
+	llamada("POST", "/api/flujo/stock", movimientoStock(planta, "ajuste", -19), admin, 409)
 	if disponibilidad := llamada("GET", "/api/portal/flujo/disponibilidad", "", cliente, 200); !strings.Contains(disponibilidad.Body.String(),
 		`"columnas":["planta","material","disponible_m3"]`) || !strings.Contains(disponibilidad.Body.String(), `"disponible_m3":"18.000"`) {
 		t.Fatalf("Disponibilidad del portal incorrecta tras la reserva: %s", disponibilidad.Body.String())
@@ -335,8 +337,8 @@ func TestFlujoAridosMySQL(t *testing.T) {
 		t.Fatalf("Stock tras reversa: %d %d %v", fisico, reservado, err)
 	}
 	entrega(6)
-	accion(operador, "stock", movimientoStock(planta, "produccion", 2))
-	accion(operador, "stock", movimientoStock(planta, "ingreso", 1))
+	accion(admin, "stock", movimientoStock(planta, "produccion", 2))
+	accion(admin, "stock", movimientoStock(planta, "ingreso", 1))
 	rutaOperativa := rutaMovimientos + "&alcance=operativo"
 	operativos := llamada("GET", rutaOperativa, "", operador, 200)
 	if err = json.Unmarshal(operativos.Body.Bytes(), &historial); err != nil || len(historial.Filas) != 5 {

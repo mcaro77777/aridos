@@ -4,7 +4,7 @@ import { afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component,
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { forkJoin, Subscription } from 'rxjs';
+import { forkJoin, of, Subscription } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
@@ -75,6 +75,7 @@ export class InventarioChancadoraComponent implements OnInit {
   readonly nombrePlanta = computed(() => this.plantas().find((planta) => planta.id === this.planta())?.nombre);
   readonly catalogo = signal<Opcion[]>([]);
   readonly saldos = signal<SaldoMaterial[]>([]);
+  readonly saldosEnPatio = computed(() => this.saldos().filter((saldo) => saldo.fisico_m3 > 0));
   readonly historial = signal<Movimiento[]>([]);
   readonly altoHistorial = signal<string | null>(null);
   readonly siguiente = signal<number | null>(null);
@@ -169,7 +170,7 @@ export class InventarioChancadoraComponent implements OnInit {
     this.errorCatalogos.set('');
     forkJoin({
       plantas: this.http.get<Respuesta<Opcion>>(this.api + 'plantas', { params: this.parametros() }),
-      materiales: this.http.get<Respuesta<Opcion>>(this.api + 'materiales'),
+      materiales: this.ambitoChancadora() ? of({ filas: [] }) : this.http.get<Respuesta<Opcion>>(this.api + 'materiales'),
     }).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
       next: ({ plantas, materiales }) => {
         this.plantas.set(plantas.filas.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-CL')));
@@ -320,6 +321,7 @@ export class InventarioChancadoraComponent implements OnInit {
           fisico_m3: Number(fila.fisico_m3), reservado_m3: Number(fila.reservado_m3), disponible_m3: Number(fila.disponible_m3),
         })).sort((a, b) => a.material.localeCompare(b.material, 'es-CL')));
         this.cargandoSaldos.set(false);
+        if (this.ambitoChancadora()) return;
         if (this.materialSeleccionado() !== 'todos' && !this.materialActivo()) {
           this.seleccionarMaterial(this.saldos()[0]?.material_id ?? this.materialesVista()[0]?.id ?? 'todos');
         } else if (recargarHistorial) {
@@ -329,7 +331,7 @@ export class InventarioChancadoraComponent implements OnInit {
       error: (err) => {
         this.errorSaldos.set(mensajeError(err, 'No pudimos cargar el saldo de esta planta.'));
         this.cargandoSaldos.set(false);
-        if (recargarHistorial) this.cargarHistorial();
+        if (recargarHistorial && !this.ambitoChancadora()) this.cargarHistorial();
       },
     });
   }

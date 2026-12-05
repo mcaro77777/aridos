@@ -1,5 +1,7 @@
 <section class="tarjeta barra-inventario" aria-label="Controles de inventario">
-  @if (plantas().length) {
+  @if (ambitoChancadora() && plantas().length === 1) {
+    <p class="planta-tablero"><span>Planta</span> <strong>{{ nombrePlanta() }}</strong></p>
+  } @else if (plantas().length) {
     <label class="campo selector-planta">
       <span class="campo__etiqueta">Planta</span>
       <select [ngModel]="planta()" (ngModelChange)="cambiarPlanta($event)" [disabled]="cargandoCatalogos() || guardando()">
@@ -29,7 +31,21 @@
 @if (aviso()) { <p class="alerta alerta--exito" #mensajeExito tabindex="-1" role="status">{{ aviso() }}</p> }
 @if (errorCatalogos()) { <p class="alerta alerta--error" role="alert">{{ errorCatalogos() }}</p> }
 
-@if (planta()) {
+@if (planta() && ambitoChancadora()) {
+  <section class="tablero-stock" aria-label="Stock por material" [attr.aria-busy]="cargandoSaldos()">
+    @if (errorSaldos()) {
+      <p class="alerta alerta--error" role="alert">{{ errorSaldos() }}</p>
+    } @else if (cargandoSaldos()) {
+      <p class="tarjeta cargando" role="status">Cargando stock…</p>
+    } @else if (saldosEnPatio().length) {
+      <app-grafico-stock [materiales]="saldosEnPatio()" [soloStockActual]="true" />
+    } @else {
+      <div class="tarjeta">
+        <app-estado-vacio titulo="Esta planta no tiene áridos en stock" detalle="" icono="catalogos" />
+      </div>
+    }
+  </section>
+} @else if (planta()) {
   <section class="tarjeta selector-materiales" aria-labelledby="titulo-materiales-inventario">
     <div class="cabecera-materiales">
       <div>

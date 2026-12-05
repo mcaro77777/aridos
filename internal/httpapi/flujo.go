@@ -92,7 +92,7 @@ func (s *Servidor) ejecutarFlujo(w http.ResponseWriter, r *http.Request) {
 		"informar-pago":      {[]string{"cliente", "tesoreria"}, informarPagoFlujo},
 		"confirmar-pago":     {[]string{"tesoreria"}, s.confirmarPagoFlujo},
 		"rechazar-pago":      {[]string{"tesoreria"}, rechazarPagoFlujo},
-		"stock":              {[]string{"operador_chancadora"}, moverStockFlujo},
+		"stock":              {[]string{"administrador"}, moverStockFlujo},
 		"autorizar":          {[]string{"tesoreria"}, autorizarRetiroFlujo},
 		"coordinar":          {[]string{"operador_chancadora"}, coordinarViajeFlujo},
 		"despachar":          {[]string{"operador_chancadora"}, despacharFlujo},

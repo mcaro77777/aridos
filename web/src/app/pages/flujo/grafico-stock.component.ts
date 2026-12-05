@@ -15,7 +15,7 @@ export interface SaldoMaterial {
   imports: [DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './grafico-stock.component.scss',
-  host: { '[class.grafico-compacto]': 'compacto()' },
+  host: { '[class.grafico-compacto]': 'compacto()', '[class.stock-actual]': 'soloStockActual()' },
   template: `
     <ul class="materiales-stock" role="list">
       @for (saldo of materiales(); track saldo.material_id) {
@@ -23,19 +23,21 @@ export interface SaldoMaterial {
           <h3>{{ saldo.material }}</h3>
           <div class="contenido-stock">
             <div class="barras-stock">
-              <div class="lectura-stock">
-                <span>Saldo inicial</span>
-                @if (saldo.saldo_inicial_m3 !== null) {
-                  <strong>{{ saldo.saldo_inicial_m3 | number:'1.0-3' }} m³</strong>
-                } @else {
-                  <span>Sin registrar</span>
-                }
-              </div>
-              <div class="pista-stock" [class.pista-stock--sin-datos]="saldo.saldo_inicial_m3 === null" aria-hidden="true">
-                <span class="inicial" [style.width.%]="proporcion(saldo.saldo_inicial_m3 ?? 0)"></span>
-              </div>
+              @if (!soloStockActual()) {
+                <div class="lectura-stock">
+                  <span>Saldo inicial</span>
+                  @if (saldo.saldo_inicial_m3 !== null) {
+                    <strong>{{ saldo.saldo_inicial_m3 | number:'1.0-3' }} m³</strong>
+                  } @else {
+                    <span>Sin registrar</span>
+                  }
+                </div>
+                <div class="pista-stock" [class.pista-stock--sin-datos]="saldo.saldo_inicial_m3 === null" aria-hidden="true">
+                  <span class="inicial" [style.width.%]="proporcion(saldo.saldo_inicial_m3 ?? 0)"></span>
+                </div>
+              }
               <div class="lectura-stock lectura-stock--actual">
-                <span>Stock físico actual</span>
+                <span>{{ soloStockActual() ? 'Stock físico' : 'Stock físico actual' }}</span>
                 <strong>{{ saldo.fisico_m3 | number:'1.0-3' }} m³</strong>
               </div>
               <div class="pista-stock" aria-hidden="true">
@@ -67,9 +69,10 @@ export interface SaldoMaterial {
 export class GraficoStockComponent {
   readonly materiales = input.required<readonly SaldoMaterial[]>();
   readonly compacto = input(false);
+  readonly soloStockActual = input(false);
 
   readonly maximo = computed(() => this.materiales().reduce(
-    (actual, saldo) => Math.max(actual, saldo.saldo_inicial_m3 ?? 0, saldo.fisico_m3),
+    (actual, saldo) => Math.max(actual, this.soloStockActual() ? 0 : saldo.saldo_inicial_m3 ?? 0, saldo.fisico_m3),
     1,
   ));
 

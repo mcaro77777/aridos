@@ -1,7 +1,15 @@
-<section class="tarjeta grilla-ventas" [class.vista-simple]="!todasLasColumnas()" aria-labelledby="titulo-grilla-ventas" [attr.aria-busy]="cargando()">
+<section class="tarjeta grilla-ventas" [class.vista-simple]="!todasLasColumnas()" [class.vista-volumen]="muestraVolumen()" [class.vista-pagos]="seleccion()?.simulado != null" aria-labelledby="titulo-grilla-ventas" [attr.aria-busy]="cargando()">
   <header class="cabecera-grilla">
-    <h2 id="titulo-grilla-ventas">{{ filtrosAplicados() ? 'Ventas encontradas' : 'Ventas registradas' }}</h2>
+    <div class="titulo-grilla">
+      @if (seleccion()) {
+        <a class="enlace-resumen" routerLink="/mop" [queryParams]="{ seccion: 'resumen-ventas' }"><app-icono nombre="volver" /> Volver al resumen</a>
+      }
+      <h2 id="titulo-grilla-ventas">{{ seleccion()?.titulo || (filtrosAplicados() ? 'Ventas encontradas' : 'Ventas registradas') }}</h2>
+    </div>
     <div class="acciones-grilla">
+      @if (seleccion()) {
+        <a class="boton boton--texto" routerLink="/mop" [queryParams]="{ seccion: 'comprobantes-retiro' }"><app-icono nombre="cerrar" /> Quitar selección</a>
+      }
       <button class="boton boton--secundario selector-columnas" type="button"
         [attr.aria-expanded]="todasLasColumnas()" aria-controls="tabla-ventas-mop" (click)="todasLasColumnas.set(!todasLasColumnas())">
         <app-icono nombre="catalogos" /> {{ todasLasColumnas() ? 'Vista simple' : 'Ver todas las columnas' }}
@@ -30,6 +38,7 @@
     <ng-template #colgroup>
       <colgroup>
         @for (columna of columnas; track columna.clave) { <col [class]="'col-' + columna.clave" [class.columna-adicional]="columna.adicional"> }
+        @if (muestraVolumen()) { <col class="col-volumen"> }
         <col class="col-accion">
       </colgroup>
     </ng-template>
@@ -39,7 +48,7 @@
           <th scope="col" [class.columna-adicional]="columna.adicional" [attr.aria-sort]="orden() === columna.clave ? (direccion() === 'asc' ? 'ascending' : 'descending') : null">
             <button type="button" class="orden-columna" (click)="ordenar(columna.clave)"
               [attr.aria-label]="'Ordenar por ' + columna.titulo">
-              {{ columna.titulo }} <span aria-hidden="true">{{ orden() === columna.clave ? (direccion() === 'asc' ? '↑' : '↓') : '↕' }}</span>
+              {{ columna.clave === 'monto' && seleccion()?.materialId ? 'Total venta' : columna.titulo }} <span aria-hidden="true">{{ orden() === columna.clave ? (direccion() === 'asc' ? '↑' : '↓') : '↕' }}</span>
             </button>
             @switch (columna.clave) {
               @case ('estado') {
@@ -69,6 +78,7 @@
             }
           </th>
         }
+        @if (muestraVolumen()) { <th scope="col" class="columna-volumen">Volumen (m³)</th> }
         <th scope="col" class="encabezado-accion">Acción</th>
       </tr>
     </ng-template>
@@ -85,6 +95,8 @@
           <td>
             <span class="texto-celda" [title]="venta.cliente">{{ venta.cliente }}</span>
             @if (venta.rut) { <small class="rut-cliente">RUT {{ venta.rut }}</small> }
+            @if (muestraVolumen()) { <small class="folio-en-cliente">{{ venta.folio }}</small> }
+            @if (seleccion()?.simulado != null) { <small class="monto-en-cliente">{{ venta.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</small> }
           </td>
           <td class="columna-adicional"><span class="contacto-celda" [title]="venta.rut">{{ venta.rut || '—' }}</span></td>
           <td class="columna-adicional"><span class="contacto-celda" [title]="venta.celular">{{ venta.celular || '—' }}</span></td>
@@ -106,24 +118,56 @@
             <span [class]="'insignia estado-entrega ' + entrega.clase">{{ entrega.texto }}@if (venta.estadoEntrega === 'parcial') {<span class="porcentaje-parcial"> · {{ avance }}%</span>}</span>
           </td>
           <td class="numero">{{ venta.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
+          @if (muestraVolumen()) {
+            <td class="columna-volumen">
+              <dl class="cantidades-venta">
+                <dt>Comprado</dt><dd>{{ venta.compradoM3 | number:'1.0-3' }}</dd>
+                <dt>Entregado</dt><dd>{{ venta.entregadoM3 | number:'1.0-3' }}</dd>
+                <dt>Pendiente</dt><dd>{{ (venta.compradoM3 - venta.entregadoM3) | number:'1.0-3' }}</dd>
+              </dl>
+            </td>
+          }
           <td class="celda-accion">
             @if (estado && (venta.token || venta.presencial)) {
               <button type="button" class="boton boton--secundario accion-venta" [class.accion-pendiente]="venta.estado === 'pendiente_validacion'" (click)="abrirFila(venta)"
                 [attr.aria-label]="estado.accion + ' de la venta ' + venta.folio"><app-icono [nombre]="estado.icono || 'buscar'" /> {{ estado.accion }}</button>
+            } @else if (seleccion()) {
+              <button type="button" class="boton boton--secundario accion-venta" aria-haspopup="dialog"
+                [attr.aria-label]="'Ver detalle de la venta ' + venta.folio" (click)="ventaConsultada.set(venta); fichaVenta.showModal()">
+                <app-icono nombre="buscar" /> Ver detalle
+              </button>
             } @else { <span>—</span> }
           </td>
         </tr>
     </ng-template>
     <ng-template #loadingbody>
-      <tr class="fila-venta fila-en-carga" aria-hidden="true"><td [attr.colspan]="cantidadColumnas"><span></span></td></tr>
+      <tr class="fila-venta fila-en-carga" aria-hidden="true"><td [attr.colspan]="cantidadColumnas()"><span></span></td></tr>
     </ng-template>
     <ng-template #emptymessage>
       <tr class="fila-venta mensaje-grilla">
-        <td [attr.colspan]="cantidadColumnas">
+        <td [attr.colspan]="cantidadColumnas()">
           @if (cargando()) { <span role="status">Buscando ventas…</span> }
-          @else if (!error()) { {{ filtrosAplicados() ? 'No encontramos ventas con esos filtros.' : 'Aún no hay ventas registradas.' }} }
+          @else if (!error()) { {{ filtrosAplicados() || seleccion() ? 'No encontramos ventas para esta selección.' : 'Aún no hay ventas registradas.' }} }
         </td>
       </tr>
     </ng-template>
   </p-table>
 </section>
+<dialog #fichaVenta class="modal consulta-venta" aria-labelledby="titulo-consulta-venta" (close)="ventaConsultada.set(null)">
+  <header class="modal__cabecera">
+    <h2 id="titulo-consulta-venta">Detalle de la venta</h2>
+    <button type="button" class="cerrar-modal" aria-label="Cerrar detalle" (click)="fichaVenta.close()"><app-icono nombre="cerrar" /></button>
+  </header>
+  @if (ventaConsultada(); as venta) {
+    <dl class="modal__cuerpo datos-consulta">
+      <div><dt>Folio</dt><dd>{{ venta.folio }}</dd></div>
+      <div><dt>Estado</dt><dd>{{ presentacionEstado(venta.estado).texto }}@if (venta.simulado) { · Pago simulado }</dd></div>
+      <div><dt>Cliente</dt><dd>{{ venta.cliente }}</dd></div>
+      @if (venta.rut) { <div><dt>RUT</dt><dd>{{ venta.rut }}</dd></div> }
+      @if (venta.correo) { <div><dt>Correo</dt><dd>{{ venta.correo }}</dd></div> }
+      @if (venta.celular) { <div><dt>Celular</dt><dd>{{ venta.celular }}</dd></div> }
+      <div><dt>Fecha de la venta</dt><dd>{{ venta.pagadoEn | date:'dd/MM/yyyy':'UTC' }}</dd></div>
+      <div><dt>Monto de la venta</dt><dd>{{ venta.montoClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</dd></div>
+    </dl>
+  }
+</dialog>

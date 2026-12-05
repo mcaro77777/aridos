@@ -3,9 +3,10 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
 import { Table, TableModule } from 'primeng/table';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
-import { debounceTime, finalize, Subscription, tap } from 'rxjs';
+import { debounceTime, distinctUntilChanged, finalize, map, Subscription, tap } from 'rxjs';
 import { mensajeError } from '../../core/errores';
 import { EstadoRetiroQr, estadosRetiroQr, ResumenRetiroQr } from '../../core/retiro-qr';
 import { IconoComponent } from '../../shared/icono.component';
@@ -22,6 +23,8 @@ type FilaVenta = Omit<ResumenRetiroQr, 'estado' | 'token'> & {
   fechaRetiro: string | null;
   porcentajeEntregado: number;
   estadoEntrega: EstadoEntrega;
+  compradoM3: number;
+  entregadoM3: number;
 };
 type Ventas = { filas: FilaVenta[]; total: number };
 type Columna = keyof typeof filtrosIniciales;
@@ -29,6 +32,23 @@ type ConfigColumna = { clave: Columna; titulo: string; ejemplo?: string; adicion
 type PresentacionEstado = { texto: string; accion: string; tono: string; etiqueta?: string; icono?: string };
 
 const filtrosIniciales = { folio: '', fecha: '', cliente: '', rut: '', celular: '', correo: '', estado: '', planta: '', avance: '', estadoEntrega: '', monto: '' };
+const etapasResumen = {
+  todas: 'Ventas del resumen', iniciadas: 'Ventas iniciadas', pendientesPago: 'Ventas pendientes de pago',
+  pendientesValidacion: 'Ventas pendientes de validar', autorizadas: 'Ventas autorizadas para retiro',
+  retiradas: 'Ventas retiradas', pagadas: 'Ventas pagadas',
+};
+function seleccionResumen(parametros: ParamMap) {
+  const etapa = parametros.get('etapa');
+  if (!etapa || !Object.hasOwn(etapasResumen, etapa)) return null;
+  const id = parametros.get('materialId') ?? '';
+  const materialId = /^[1-9]\d*$/.test(id) ? id : '';
+  const material = materialId ? parametros.get('material')?.trim() || 'Material seleccionado' : '';
+  const modoPago = parametros.get('simulado');
+  const simulado = modoPago === '0' || modoPago === '1' ? modoPago : null;
+  const categoria = etapasResumen[etapa as keyof typeof etapasResumen];
+  const titulo = [categoria, material, simulado === '1' ? 'Pago simulado' : simulado === '0' ? 'Pago real' : ''].filter(Boolean).join(' · ');
+  return { etapa, materialId, simulado, titulo };
+}
 const estadosEntrega: Record<EstadoEntrega, { texto: string; clase: string }> = {
   sin_entrega: { texto: 'Sin entrega', clase: '' },
   parcial: { texto: 'Parcial', clase: 'insignia--parcial' },
@@ -49,13 +69,14 @@ const estados: Record<EstadoVenta, PresentacionEstado> = {
 
 @Component({
   selector: 'app-ventas-mop',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, IconoComponent, ReactiveFormsModule, TableModule],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, IconoComponent, ReactiveFormsModule, RouterLink, TableModule],
   templateUrl: './ventas-mop.component.html',
   styleUrl: './ventas-mop.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VentasMopComponent implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly ruta = inject(ActivatedRoute);
   private readonly destruccion = inject(DestroyRef);
   private readonly tabla = viewChild<Table>('tabla');
   private readonly tablaElemento = viewChild<Table, ElementRef<HTMLElement>>('tabla', { read: ElementRef });
@@ -85,7 +106,13 @@ export class VentasMopComponent implements OnInit {
     { clave: 'estadoEntrega', titulo: 'Estado de entrega' },
     { clave: 'monto', titulo: 'Monto' },
   ];
-  readonly cantidadColumnas = this.columnas.length + 1;
+  readonly seleccion = signal<ReturnType<typeof seleccionResumen>>(null);
+  readonly ventaConsultada = signal<FilaVenta | null>(null);
+  readonly muestraVolumen = computed(() => {
+    const seleccion = this.seleccion();
+    return !!seleccion && (!!seleccion.materialId || (seleccion.etapa === 'pagadas' && seleccion.simulado === null));
+  });
+  readonly cantidadColumnas = computed(() => this.columnas.length + (this.muestraVolumen() ? 2 : 1));
   readonly opcionesEstado = Object.entries(estados);
   readonly opcionesEstadoEntrega = Object.entries(estadosEntrega);
   readonly filas = signal<(FilaVenta | undefined)[]>([]);
@@ -155,7 +182,14 @@ export class VentasMopComponent implements OnInit {
       this.esperandoFiltros = false;
       this.cargarBloque(0);
     });
-    this.cargarBloque(0);
+    this.ruta.queryParamMap.pipe(
+      map(seleccionResumen),
+      distinctUntilChanged((a, b) => a?.etapa === b?.etapa && a?.materialId === b?.materialId && a?.titulo === b?.titulo),
+      takeUntilDestroyed(this.destruccion),
+    ).subscribe((seleccion) => {
+      this.seleccion.set(seleccion);
+      this.actualizar();
+    });
   }
 
   limpiar(): void {
@@ -229,6 +263,12 @@ export class VentasMopComponent implements OnInit {
     this.solicitados.add(inicio);
     let params = new HttpParams().set('offset', inicio).set('limite', this.porBloque)
       .set('orden', this.orden()).set('direccion', this.direccion());
+    const seleccion = this.seleccion();
+    if (seleccion) {
+      params = params.set('etapa', seleccion.etapa);
+      if (seleccion.materialId) params = params.set('materialId', seleccion.materialId);
+      if (seleccion.simulado !== null) params = params.set('simulado', seleccion.simulado);
+    }
     for (const [columna, texto] of Object.entries(this.filtros.getRawValue())) {
       const valor = texto.trim();
       if (valor) params = params.set(columna, valor);

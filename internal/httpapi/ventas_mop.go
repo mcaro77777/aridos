@@ -33,6 +33,8 @@ type filaVentaConContactoMOP struct {
 	Celular             *string `json:"celular"`
 	Correo              *string `json:"correo"`
 	FechaRetiro         *string `json:"fechaRetiro"`
+	CompradoM3          float64 `json:"compradoM3"`
+	EntregadoM3         float64 `json:"entregadoM3"`
 	PorcentajeEntregado int64   `json:"porcentajeEntregado"`
 	EstadoEntrega       string  `json:"estadoEntrega"`
 }
@@ -44,9 +46,10 @@ type paginaVentasMOP struct {
 
 type filtrosVentasMOP struct {
 	buscar, folio, cliente, rut, celular, correo, estado, planta, fecha, fechaRetiro string
-	orden, direccion, estadoEntrega                                                  string
+	orden, direccion, estadoEntrega, etapa                                           string
 	monto, avance                                                                    *int64
-	offset, limite                                                                   int64
+	simulado                                                                         *bool
+	offset, limite, materialID                                                       int64
 	ampliada                                                                         bool
 }
 
@@ -72,6 +75,14 @@ JOIN LATERAL (SELECT COALESCE(SUM(l.cantidad_m3),0) AS m3
     FROM cotizaciones_aridos_materiales l WHERE l.cotizacion_id=o.cotizacion_id) comprados ON TRUE
 JOIN LATERAL (SELECT COALESCE(SUM(a.entregado_m3),0) AS m3
     FROM reservas_aridos a WHERE a.retiro_id=q.retiro_id) entregados ON TRUE`
+
+// Una cotización tiene una sola línea por material. El JOIN descarta las ventas
+// de otros áridos y limita los volúmenes de la fila al material consultado.
+const enlaceAvanceMaterialMOP = `
+JOIN LATERAL (SELECT l.cantidad_m3 AS m3,l.material_id FROM cotizaciones_aridos_materiales l
+    WHERE l.cotizacion_id=o.cotizacion_id AND l.material_id=?) comprados ON TRUE
+JOIN LATERAL (SELECT COALESCE(SUM(a.entregado_m3),0) AS m3 FROM reservas_aridos a
+    WHERE a.retiro_id=q.retiro_id AND a.material_id=comprados.material_id) entregados ON TRUE`
 
 const avanceVentasMOP = `CASE WHEN entregados.m3<=0 OR comprados.m3<=0 THEN 0
     WHEN entregados.m3>=comprados.m3 THEN 100
@@ -160,7 +171,7 @@ func leerFiltrosVentasMOP(parametros url.Values) (filtrosVentasMOP, string) {
 	}{
 		{"buscar", &f.buscar}, {"folio", &f.folio}, {"cliente", &f.cliente}, {"rut", &f.rut}, {"celular", &f.celular},
 		{"correo", &f.correo}, {"estado", &f.estado}, {"planta", &f.planta}, {"fecha", &f.fecha}, {"fechaRetiro", &f.fechaRetiro},
-		{"estadoEntrega", &f.estadoEntrega},
+		{"estadoEntrega", &f.estadoEntrega}, {"etapa", &f.etapa},
 	} {
 		valor := strings.TrimSpace(parametros.Get(campo.nombre))
 		if utf8.RuneCountInString(valor) > 254 {
@@ -179,15 +190,26 @@ func leerFiltrosVentasMOP(parametros url.Values) (filtrosVentasMOP, string) {
 	if f.estadoEntrega != "" && f.estadoEntrega != "sin_entrega" && f.estadoEntrega != "parcial" && f.estadoEntrega != "completa" {
 		return f, "estadoEntrega"
 	}
+	if f.etapa != "" && condicionEtapaResumenMOP(f.etapa, "estado", "retiro_id") == "" {
+		return f, "etapa"
+	}
+	if parametros.Has("simulado") {
+		indicador := parametros.Get("simulado")
+		if indicador != "0" && indicador != "1" {
+			return f, "simulado"
+		}
+		simulado := indicador == "1"
+		f.simulado, f.ampliada = &simulado, true
+	}
 	for _, rango := range []struct {
 		nombre         string
 		destino        *int64
 		minimo, maximo int64
-	}{{"offset", &f.offset, 0, 1<<31 - 1}, {"limite", &f.limite, 1, 100}} {
+	}{{"offset", &f.offset, 0, 1<<31 - 1}, {"limite", &f.limite, 1, 100}, {"materialId", &f.materialID, 1, 1<<63 - 1}} {
 		if !parametros.Has(rango.nombre) {
 			continue
 		}
-		n, err := strconv.ParseInt(strings.TrimSpace(parametros.Get(rango.nombre)), 10, 32)
+		n, err := strconv.ParseInt(strings.TrimSpace(parametros.Get(rango.nombre)), 10, 64)
 		if err != nil || n < rango.minimo || n > rango.maximo {
 			return f, rango.nombre
 		}
@@ -263,12 +285,20 @@ func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, 
 		celular = "COALESCE(NULLIF(vp.celular,'')," + celular + ")"
 	}
 	avance, estadoEntrega, ordenEstadoEntrega := "0", "'sin_entrega'", "0"
+	comprado, entregado := "0", "0"
+	var args []any
 	if f.ampliada {
-		desde += enlaceAvanceVentasMOP
+		if f.materialID > 0 {
+			desde += enlaceAvanceMaterialMOP
+			args = append(args, f.materialID)
+		} else {
+			desde += enlaceAvanceVentasMOP
+		}
+		comprado, entregado = "comprados.m3", "entregados.m3"
 		avance, estadoEntrega, ordenEstadoEntrega = avanceVentasMOP, estadoEntregaVentasMOP, ordenEstadoEntregaVentasMOP
 	}
 	base := desde + donde
-	args := []any{s.modoPruebas}
+	args = append(args, s.modoPruebas)
 	agregar := func(condicion string, valores ...any) {
 		base += " AND " + condicion
 		args = append(args, valores...)
@@ -313,6 +343,12 @@ func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, 
 	if f.estado != "" {
 		agregar(estado+"=?", f.estado)
 	}
+	if f.etapa != "" {
+		agregar(condicionEtapaResumenMOP(f.etapa, estado, "q.retiro_id"))
+	}
+	if f.simulado != nil {
+		agregar(simulado+"=?", *f.simulado)
+	}
 	planta := "COALESCE(p.nombre,'Por asignar')"
 	if f.planta != "" {
 		agregar(mascaraVentaMOP(planta), comodinesVentaMOP(f.planta))
@@ -347,7 +383,7 @@ func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, 
 	}
 	consulta := "SELECT o.folio," + nombre + ",o.monto_clp," + simulado + "," + presencial + "," + estado +
 		",p.nombre," + fecha + ",q.comprobante_folio,q.token," + rut + "," + celular + "," + correo + "," + fechaRetiro +
-		",CAST(" + avance + " AS UNSIGNED)," + estadoEntrega + ",COUNT(*) OVER ()" + base +
+		"," + comprado + "," + entregado + ",CAST(" + avance + " AS UNSIGNED)," + estadoEntrega + ",COUNT(*) OVER ()" + base +
 		" ORDER BY " + orden + ",o.id DESC LIMIT ? OFFSET ?"
 
 	// Si el conjunto cambió antes de pedir otro bloque, una página vacía aún debe informar el total.
@@ -366,7 +402,7 @@ func (s *Servidor) leerPaginaVentasMOP(ctx context.Context, f filtrosVentasMOP, 
 		var fila filaVentaConContactoMOP
 		if err := rows.Scan(&fila.Folio, &fila.Cliente, &fila.MontoClp, &fila.Simulado, &fila.Presencial, &fila.Estado,
 			&fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.Token, &fila.RUT, &fila.Celular, &fila.Correo, &fila.FechaRetiro,
-			&fila.PorcentajeEntregado, &fila.EstadoEntrega, &pagina.Total); err != nil {
+			&fila.CompradoM3, &fila.EntregadoM3, &fila.PorcentajeEntregado, &fila.EstadoEntrega, &pagina.Total); err != nil {
 			return pagina, err
 		}
 		switch fila.Estado {

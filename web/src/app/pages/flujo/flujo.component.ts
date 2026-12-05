@@ -809,7 +809,11 @@ export class FlujoComponent {
 
   private navegarVentas(queryParams: { seccion: string; folio?: string; retiro?: string }): void {
     if (this.guardando()) return;
-    void this.router.navigate([], { relativeTo: this.ruta, queryParams, replaceUrl: true }).then((navego) => {
+    const abreFichaDesdeResumen = !!(queryParams.folio || queryParams.retiro) && this.parametros().has('etapa');
+    void this.router.navigate([], {
+      relativeTo: this.ruta, queryParams: { folio: null, retiro: null, ...queryParams },
+      queryParamsHandling: 'merge', replaceUrl: !abreFichaDesdeResumen,
+    }).then((navego) => {
       if (navego) this.tituloPantalla()?.nativeElement.focus();
     });
   }

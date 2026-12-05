@@ -20,16 +20,18 @@ import (
 func TestLeerFiltrosVentasMOP(t *testing.T) {
 	filtros, invalido := leerFiltrosVentasMOP(url.Values{
 		"offset": {"50"}, "limite": {"25"}, "fecha": {"2026-11-30"}, "fechaRetiro": {"2026-12-02"}, "monto": {"$1.250.000"},
-		"orden": {"fechaRetiro"}, "direccion": {"asc"},
+		"orden": {"fechaRetiro"}, "direccion": {"asc"}, "etapa": {"pagadas"}, "simulado": {"0"}, "materialId": {"25"},
 	})
 	if invalido != "" || filtros.offset != 50 || filtros.limite != 25 || filtros.monto == nil || *filtros.monto != 1_250_000 ||
-		filtros.orden != "fechaRetiro" || filtros.direccion != "ASC" || filtros.fecha != "2026-11-30" || filtros.fechaRetiro != "2026-12-02" || !filtros.ampliada {
+		filtros.orden != "fechaRetiro" || filtros.direccion != "ASC" || filtros.fecha != "2026-11-30" || filtros.fechaRetiro != "2026-12-02" || !filtros.ampliada ||
+		filtros.etapa != "pagadas" || filtros.materialID != 25 || filtros.simulado == nil || *filtros.simulado {
 		t.Fatalf("filtros incorrectos: %+v (%q)", filtros, invalido)
 	}
 	for _, caso := range []struct{ nombre, valor string }{
 		{"offset", "-1"}, {"limite", "101"}, {"fecha", "2026-11-31"}, {"fechaRetiro", "2026-02-30"}, {"monto", "cien"},
 		{"orden", "otra-columna"}, {"direccion", "cualquiera"}, {"folio", strings.Repeat("a", 255)},
 		{"avance", "101"}, {"avance", "-1"}, {"avance", "50.5"}, {"estadoEntrega", "esto no es un estado"},
+		{"etapa", "grupo desconocido"}, {"materialId", "0"}, {"materialId", "otro"}, {"simulado", "2"},
 	} {
 		if _, invalido := leerFiltrosVentasMOP(url.Values{caso.nombre: {caso.valor}}); invalido != caso.nombre {
 			t.Errorf("campo inválido %q, recibido %q", caso.nombre, invalido)

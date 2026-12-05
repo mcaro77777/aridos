@@ -10,8 +10,12 @@
   border-bottom: 1px solid var(--borde-suave);
 }
 .cabecera-grilla h2 { margin: 0; font-size: 1.05rem; }
+.titulo-grilla { display: grid; gap: .2rem; }
+.enlace-resumen { display: inline-flex; align-items: center; gap: .25rem; width: fit-content; color: var(--primario-oscuro); font-size: .86rem; font-weight: 650; text-decoration: none; }
+.enlace-resumen:hover { text-decoration: underline; }
 .acciones-grilla { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; color: var(--texto-suave); font-size: .86rem; }
 .acciones-grilla button { box-shadow: none; min-height: 30px; padding: .2rem .45rem; }
+.acciones-grilla a { min-height: 30px; padding: .2rem .45rem; }
 .filtros-aplicados { flex-basis: 100%; color: var(--texto-suave); font-size: .82rem; overflow-wrap: anywhere; }
 .grilla-ventas .alerta { align-items: center; justify-content: space-between; margin: .45rem .8rem; }
 
@@ -42,6 +46,18 @@ p-table { display: block; min-width: 0; --alto-fila: 48px; }
 .col-estadoEntrega { width: 7.8%; }
 .col-monto { width: 6.7%; }
 .col-accion { width: max(8.7%, 7.15rem); }
+.col-volumen { width: 9rem; }
+.vista-volumen p-table { --alto-fila: 62px; }
+.cantidades-venta { display: grid; grid-template-columns: auto 1fr; column-gap: .25rem; margin: 0; font-size: .8rem; line-height: 1.35; }
+.cantidades-venta dt { color: var(--texto-suave); }
+.cantidades-venta dd { margin: 0; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.folio-en-cliente, .monto-en-cliente { display: none; }
+.consulta-venta { width: min(30rem, calc(100% - 1.5rem)); margin: auto; padding: 0; }
+.consulta-venta::backdrop { background: #17171a80; }
+.datos-consulta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1rem; margin: 0; }
+.datos-consulta dt { font-size: .85rem; color: var(--texto-suave); }
+.datos-consulta dd { margin: .15rem 0 0; overflow-wrap: anywhere; font-weight: 650; }
+:host ::ng-deep .vista-volumen:not(.vista-simple) .tabla-ventas-mop { min-width: 1210px; }
 .rut-cliente, .porcentaje-parcial, .vista-simple .columna-adicional { display: none; }
 :host ::ng-deep .vista-simple .tabla-ventas-mop { min-width: 0; }
 
@@ -55,6 +71,14 @@ p-table { display: block; min-width: 0; --alto-fila: 48px; }
   .vista-simple .col-accion { width: 14%; }
   .vista-simple .rut-cliente { display: block; color: var(--texto-suave); font-size: .76rem; }
   .vista-simple .porcentaje-parcial { display: inline; }
+  .vista-simple.vista-volumen .col-folio { width: 15%; }
+  .vista-simple.vista-volumen .col-cliente { width: 17%; }
+  .vista-simple.vista-volumen .col-fecha { width: 10%; }
+  .vista-simple.vista-volumen .col-estado { width: 11%; }
+  .vista-simple.vista-volumen .col-estadoEntrega { width: 10%; }
+  .vista-simple.vista-volumen .col-monto { width: 9%; }
+  .vista-simple.vista-volumen .col-volumen { width: 16%; }
+  .vista-simple.vista-volumen .col-accion { width: 12%; }
 }
 
 th, td { text-align: left; }
@@ -145,6 +169,16 @@ th :is(input, select):focus-visible { outline-offset: -1px; }
   .vista-simple .encabezado-accion, .vista-simple .celda-accion { position: static; box-shadow: none; }
   .vista-simple .fila-venta .texto-celda { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .vista-simple .accion-venta { white-space: normal; min-height: 36px; }
+  .vista-simple.vista-volumen .col-folio,
+  .vista-simple.vista-volumen .col-estado,
+  .vista-simple.vista-volumen .fila-venta > :is(:first-child, :nth-child(7)):not([colspan]),
+  .vista-simple.vista-volumen thead th:is(:first-child, :nth-child(7)) { display: none; }
+  .vista-simple.vista-volumen col.col-volumen { display: table-column; width: 37%; }
+  .vista-simple.vista-volumen :is(th, td).columna-volumen { display: table-cell; }
+  .vista-simple.vista-volumen .col-cliente { width: 34%; }
+  .vista-simple.vista-volumen .col-accion { width: 29%; }
+  .vista-simple.vista-volumen .folio-en-cliente { display: block; margin-top: .16rem; overflow-wrap: anywhere; color: var(--texto-suave); font-size: .72rem; }
+  .vista-simple.vista-pagos .monto-en-cliente { display: block; margin-top: .12rem; font-variant-numeric: tabular-nums; }
 }
 
 @container (max-width: 32rem) {

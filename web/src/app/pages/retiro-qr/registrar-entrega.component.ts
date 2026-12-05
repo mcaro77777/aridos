@@ -63,7 +63,7 @@ export class RegistrarEntregaComponent implements OnInit {
     if (!this.lineas().length) return 'Escribe la cantidad que cargas de al menos un material.';
     if (!this.fecha() || !this.chofer() || !this.vehiculo()) return 'Completa la fecha, el chofer y el vehículo.';
     if (this.contingencia() && !this.referenciaContingencia().trim()) return 'Escribe la referencia del registro en papel.';
-    if (!this.rut().trim() || !this.folio().trim()) return 'Copia el RUT de la cédula y el folio del comprobante.';
+    if (!this.rut().trim() || !this.folio().trim()) return 'Completa el RUT y el folio del comprobante.';
     if (!this.identidadVerificada()) return 'Marca la casilla cuando hayas revisado ambos documentos.';
     return '';
   });
@@ -71,6 +71,9 @@ export class RegistrarEntregaComponent implements OnInit {
     && !this.errorCatalogos() && !this.indicacion());
 
   ngOnInit(): void {
+    const compra = this.compra();
+    this.rut.set(compra.rut ?? '');
+    this.folio.set(compra.comprobante?.folio ?? '');
     this.cargarCatalogos();
   }
 

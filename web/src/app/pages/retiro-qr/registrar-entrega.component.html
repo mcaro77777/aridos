@@ -1,6 +1,24 @@
 <form class="formulario-dialogo" (ngSubmit)="registrar()" aria-labelledby="titulo-dialogo-entrega-venta">
   <fieldset class="paso">
-    <legend>1. Elige cuánto vas a entregar</legend>
+    <legend>1. Verifica los documentos</legend>
+    <div class="campos">
+      <label class="campo">
+        <span class="campo__etiqueta">RUT de la compra</span>
+        <input type="text" name="rut" [ngModel]="rut()" (ngModelChange)="rut.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="16" autocomplete="off" required>
+      </label>
+      <label class="campo">
+        <span class="campo__etiqueta">Folio del comprobante timbrado</span>
+        <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="32" autocomplete="off" required>
+      </label>
+    </div>
+    <label class="verificacion">
+      <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
+      Cotejé el RUT con la cédula y el folio con el comprobante timbrado.
+    </label>
+  </fieldset>
+
+  <fieldset class="paso">
+    <legend>2. Elige cuánto vas a entregar</legend>
     <div class="opciones-entrega">
       <label class="opcion-entrega" [class.opcion-entrega--activa]="modo() === 'total'">
         <input type="radio" name="modo" value="total" [ngModel]="modo()" (ngModelChange)="modo.set($event)" [disabled]="guardando()">
@@ -41,7 +59,7 @@
 
   @if (modo()) {
     <fieldset class="paso">
-      <legend>2. Registra el viaje</legend>
+      <legend>3. Registra el viaje</legend>
       <div class="campos campos--viaje">
         <label class="campo">
           <span class="campo__etiqueta">Fecha de carga</span>
@@ -79,24 +97,6 @@
           <input type="text" name="referenciaContingencia" [ngModel]="referenciaContingencia()" (ngModelChange)="referenciaContingencia.set($event)" [disabled]="guardando()" maxlength="80" required>
         </label>
       }
-    </fieldset>
-
-    <fieldset class="paso">
-      <legend>3. Verifica los documentos</legend>
-      <div class="campos">
-        <label class="campo">
-          <span class="campo__etiqueta">RUT leído en la cédula</span>
-          <input type="text" name="rut" [ngModel]="rut()" (ngModelChange)="rut.set($event)" [disabled]="guardando()" maxlength="16" autocomplete="off" required>
-        </label>
-        <label class="campo">
-          <span class="campo__etiqueta">Folio del comprobante timbrado</span>
-          <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event)" [disabled]="guardando()" maxlength="32" autocomplete="off" required>
-        </label>
-      </div>
-      <label class="verificacion">
-        <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
-        Revisé la cédula y el comprobante con timbre seco.
-      </label>
     </fieldset>
   }
 

@@ -4,7 +4,7 @@
     <div>
       <h2 id="titulo-dialogo-entrega-venta" tabindex="-1" autofocus>Registrar entrega</h2>
       @if (ficha(); as retiro) {
-        @if (retiro.puedeEntregar) {
+        @if (retiro.puedeEntregar || retiro.puedeCorregir) {
           <p><strong>{{ retiro.cliente }}</strong> · {{ retiro.comprobante?.planta }}</p>
           <small>Compra {{ retiro.folio }}</small>
         }
@@ -27,6 +27,36 @@
       } @else {
         <p class="alerta alerta--info" role="status">{{ retiro.estado === 'cerrado' ? 'Esta compra ya se entregó por completo.' : 'Para entregar, la compra debe estar autorizada por el MOP y corresponder a tu planta.' }}</p>
         <button type="button" class="boton boton--secundario" (click)="solicitarCierre()"><app-icono nombre="volver" /> Volver a entregas</button>
+      }
+      @if (retiro.cargas?.length) {
+        <section class="cargas" aria-labelledby="titulo-cargas">
+          <h3 id="titulo-cargas">Cargas registradas</h3>
+          @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
+          <ul>
+            @for (carga of retiro.cargas; track carga.viaje) {
+              <li [class.corregida]="carga.corregida">
+                <div><strong>{{ carga.cantidadM3 | number:'1.0-3' }} m³</strong> · {{ carga.fecha.split('-').reverse().join('/') }} · {{ carga.patente }} · {{ carga.chofer }}
+                  <small>{{ carga.detalle }}@if (carga.corregida) { · Corregida, el material volvió al stock }</small></div>
+                @if (retiro.puedeCorregir && !carga.corregida) {
+                  @if (corrigiendo() === carga.viaje) {
+                    <form class="corregir" (ngSubmit)="corregir(carga.viaje)">
+                      <label class="campo"><span class="campo__etiqueta">¿Qué pasó? (queda en el historial)</span>
+                        <input name="motivo" required minlength="3" maxlength="255" [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" [disabled]="procesando()" placeholder="Ej. se registró todo pero el camión llevó 7 m³"></label>
+                      <p>Se anulará esta carga y sus {{ carga.cantidadM3 | number:'1.0-3' }} m³ volverán al saldo del vecino y al stock de la planta.</p>
+                      <div class="acciones">
+                        <button type="submit" class="boton" [disabled]="procesando() || motivo().trim().length < 3">Anular esta carga</button>
+                        <button type="button" class="boton boton--secundario" [disabled]="procesando()" (click)="corrigiendo.set(null)">Volver</button>
+                      </div>
+                    </form>
+                  } @else {
+                    <button type="button" class="boton boton--texto" [disabled]="procesando()" (click)="corrigiendo.set(carga.viaje); motivo.set('')">Me equivoqué, corregir esta carga</button>
+                  }
+                }
+              </li>
+            }
+          </ul>
+          @if (errorCorreccion()) { <p class="alerta alerta--error" role="alert">{{ errorCorreccion() }}</p> }
+        </section>
       }
     }
   </div>

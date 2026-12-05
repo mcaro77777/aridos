@@ -4,9 +4,9 @@ export const patronRutaRetiro = /^\/retiro\/[a-zA-Z0-9_-]{43}$/;
 export type EstadoRetiroQr = 'pendiente_validacion' | 'autorizado' | 'cerrado' | 'revocado' | 'pago_no_vigente';
 
 export const estadosRetiroQr: Record<EstadoRetiroQr, string> = {
-  pendiente_validacion: 'Pendiente de validación en el MOP',
-  autorizado: 'Autorizado para retirar',
-  cerrado: 'Retiro completado',
+  pendiente_validacion: 'Pagado · falta pasar por el MOP',
+  autorizado: 'Listo para retirar',
+  cerrado: 'Entrega completa',
   revocado: 'Comprobante revocado',
   pago_no_vigente: 'Pago no vigente',
 };
@@ -30,6 +30,8 @@ export interface FichaRetiroQr extends Omit<ResumenRetiroQr, 'comprobante' | 'pl
   puedeEmitir: boolean;
   fechaMinimaRetiro?: string;
   puedeEntregar: boolean;
+  puedeCorregir?: boolean;
+  cargas?: CargaRetiroQr[];
   plantas: { id: number; nombre: string }[];
   comprobante: {
     folio: string;
@@ -50,4 +52,30 @@ export interface FichaRetiroQr extends Omit<ResumenRetiroQr, 'comprobante' | 'pl
     entregadoM3: number;
     pendienteM3: number;
   }[];
+}
+
+export interface CargaRetiroQr {
+  viaje: number;
+  fecha: string;
+  cantidadM3: number;
+  detalle: string;
+  chofer: string;
+  patente: string;
+  corregida: boolean;
+}
+
+/** Compara dos RUT sin puntos, guion ni mayúsculas. */
+export function mismoRut(a: string, b: string): boolean {
+  const limpiar = (rut: string) => rut.replace(/[.\-\s]/g, '').toUpperCase().replace(/^0+/, '');
+  return !!limpiar(a) && limpiar(a) === limpiar(b);
+}
+
+/** Estado del retiro en palabras, incluida la entrega parcial. */
+export function estadoRetiroEnPalabras(ficha: Pick<FichaRetiroQr, 'estado' | 'materiales'>): string {
+  const entregado = ficha.materiales.reduce((suma, m) => suma + m.entregadoM3, 0);
+  if (ficha.estado === 'autorizado' && entregado > 0) {
+    const pendiente = ficha.materiales.reduce((suma, m) => suma + m.pendienteM3, 0);
+    return 'Entrega parcial · quedan ' + new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 }).format(pendiente) + ' m³';
+  }
+  return estadosRetiroQr[ficha.estado];
 }

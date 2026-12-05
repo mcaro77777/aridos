@@ -21,7 +21,7 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
     @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
     <section class="tarjeta resultados" [attr.aria-busy]="cargando()" aria-labelledby="titulo-entregas-pendientes">
       <header class="tarjeta__cabecera">
-        <h2 id="titulo-entregas-pendientes">Entregas pendientes</h2>
+        <h2 id="titulo-entregas-pendientes">Retiros para cargar</h2>
         <button class="boton boton--texto" type="button" (click)="buscar()" [disabled]="cargando()"><app-icono nombre="actualizar" /> Actualizar</button>
       </header>
       <form class="buscador" role="search" aria-label="Buscar entregas" (ngSubmit)="buscar()">
@@ -37,6 +37,7 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
           }
         </div>
       </form>
+      <p class="ayuda-correccion">¿Registraste mal una carga? Busca el folio, abre el retiro y usa «Me equivoqué, corregir esta carga».</p>
       @if (error()) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (cargando()) {
         <p class="cargando" role="status">Buscando entregas…</p>
@@ -50,10 +51,14 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
                   <td data-etiqueta="Compra"><div><strong>{{ fila.folio }}</strong><small>Comprobante {{ fila.comprobante }}</small></div></td>
                   <td data-etiqueta="Cliente">{{ fila.cliente }}</td>
                   <td data-etiqueta="Planta">{{ fila.planta }}</td>
-                  <td data-etiqueta="Fecha de retiro">{{ (fila.fechaRetiro | date:'dd/MM/yyyy') || 'Sin registrar' }}</td>
+                  <td data-etiqueta="Fecha de retiro">{{ (fila.fechaRetiro | date:'dd/MM/yyyy') || 'Sin registrar' }}@if (fila.fechaRetiro === hoy) { <span class="insignia insignia--confirmada">Hoy</span> }</td>
                   <td data-etiqueta="Por entregar" class="numero"><strong>{{ fila.pendienteM3 | number:'1.0-3' }} m³</strong></td>
                   <td data-etiqueta="Acción">
-                    <button class="boton" type="button" [attr.aria-label]="'Entregar compra ' + fila.folio" (click)="abrir(fila.token)"><app-icono nombre="camion" /> Entregar</button>
+                    @if (fila.pendienteM3 > 0) {
+                      <button class="boton" type="button" [attr.aria-label]="'Entregar compra ' + fila.folio" (click)="abrir(fila.token)"><app-icono nombre="camion" /> Entregar</button>
+                    } @else {
+                      <button class="boton boton--secundario" type="button" [attr.aria-label]="'Ver cargas de la compra ' + fila.folio" (click)="abrir(fila.token)">Ver cargas</button>
+                    }
                   </td>
                 </tr>
               }
@@ -73,6 +78,8 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
   `,
   styles: [`
     :host { display: grid; gap: .7rem; min-width: 0; }
+    .ayuda-correccion { margin: 0; padding: .5rem .9rem; font-size: .85rem; color: var(--texto-suave); }
+    td .insignia { margin-left: .35rem; }
     .buscador { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; padding: .65rem .9rem; border-bottom: 1px solid var(--borde); }
     .campo-busqueda { flex: 1 1 16rem; min-width: 0; }
     .resultados { overflow: hidden; }
@@ -90,6 +97,7 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
   `],
 })
 export class BuscarRetiroComponent implements OnInit {
+  readonly hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
   private readonly http = inject(HttpClient);
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);

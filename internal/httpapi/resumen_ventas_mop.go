@@ -57,6 +57,31 @@ type resumenVentasMOP struct {
 	Materiales           []materialResumenVentasMOP `json:"materiales"`
 	Cobros               cobrosResumenMOP           `json:"cobros"`
 	Stock                stockResumenMOP            `json:"stock"`
+	Disponibles          []disponibleResumenMOP     `json:"disponibles,omitempty"`
+	Esperando            []esperaResumenMOP         `json:"esperando,omitempty"`
+	Alertas              *alertasResumenMOP         `json:"alertas,omitempty"`
+}
+
+// disponibleResumenMOP indica cuánto puede autorizar el MOP de cada material.
+type disponibleResumenMOP struct {
+	MaterialID   int64   `json:"materialId"`
+	Material     string  `json:"material"`
+	FisicoM3     float64 `json:"fisicoM3"`
+	ReservadoM3  float64 `json:"reservadoM3"`
+	DisponibleM3 float64 `json:"disponibleM3"`
+}
+
+// esperaResumenMOP cuenta los trámites detenidos en una etapa que depende del vecino.
+type esperaResumenMOP struct {
+	Etapa      string `json:"etapa"`
+	Cantidad   int64  `json:"cantidad"`
+	DiasMaximo int64  `json:"diasMaximo"`
+}
+
+type alertasResumenMOP struct {
+	DiasAlerta      int64 `json:"diasAlerta"`
+	Antiguos        int64 `json:"antiguos"`
+	AnuladosConGiro int64 `json:"anuladosConGiro"`
 }
 
 type cobrosResumenMOP struct {
@@ -232,7 +257,65 @@ func consultarResumenMunicipal(ctx context.Context, tx *sql.Tx, p perfil) (resum
 		totalEntregado += entregado
 	}
 	datos.AvanceGeneral = volumenResumenVentasMOP(totalComprado, totalEntregado)
-	return datos, rows.Err()
+	if err := rows.Err(); err != nil {
+		return datos, err
+	}
+	rows.Close()
+	return datos, semaforoResumenMunicipal(ctx, tx, p, alcance, args, &datos)
+}
+
+// semaforoResumenMunicipal agrega lo que el MOP puede autorizar, lo que espera al vecino y lo que debe revisar.
+func semaforoResumenMunicipal(ctx context.Context, tx *sql.Tx, p perfil, alcance string, args []any, datos *resumenVentasMOP) error {
+	datos.Disponibles = []disponibleResumenMOP{}
+	datos.Esperando = []esperaResumenMOP{}
+	datos.Alertas = &alertasResumenMOP{DiasAlerta: diasAlertaTramite}
+	filtroPlanta := ""
+	var argsPlanta []any
+	if !p.permite() {
+		filtroPlanta = " AND EXISTS(SELECT 1 FROM usuarios_plantas up WHERE up.planta_id=pl.id AND up.usuario_id=?)"
+		argsPlanta = append(argsPlanta, p.ID)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT m.id,m.nombre,SUM(i.fisico_m3),SUM(i.reservado_m3),SUM(i.fisico_m3-i.reservado_m3)
+		FROM inventario_aridos i JOIN plantas pl ON pl.id=i.planta_id AND pl.activa=1
+		JOIN materiales m ON m.id=i.material_id AND m.activo=1
+		WHERE 1=1`+filtroPlanta+` GROUP BY m.id,m.nombre ORDER BY m.nombre,m.id`, argsPlanta...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var d disponibleResumenMOP
+		if err = rows.Scan(&d.MaterialID, &d.Material, &d.FisicoM3, &d.ReservadoM3, &d.DisponibleM3); err != nil {
+			rows.Close()
+			return err
+		}
+		datos.Disponibles = append(datos.Disponibles, d)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	rows, err = tx.QueryContext(ctx, `SELECT x.etapa,COUNT(*),MAX(x.dias) FROM (SELECT `+estadoTramiteMunicipalSQL+` AS etapa,`+diasSinMovimientoSQL+` AS dias`+
+		desdeTramiteMunicipalSQL+` WHERE `+alcance+`) x WHERE x.etapa IN `+etapasEnEsperaSQL+` GROUP BY x.etapa`, args...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var e esperaResumenMOP
+		if err = rows.Scan(&e.Etapa, &e.Cantidad, &e.DiasMaximo); err != nil {
+			rows.Close()
+			return err
+		}
+		datos.Esperando = append(datos.Esperando, e)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	return tx.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN x.etapa IN `+etapasEnEsperaSQL+` AND x.dias>=? THEN 1 END),
+		COUNT(CASE WHEN x.anulado_con_giro THEN 1 END)
+		FROM (SELECT `+estadoTramiteMunicipalSQL+` AS etapa,`+diasSinMovimientoSQL+` AS dias,
+			t.anulado_en IS NOT NULL AND t.giro IS NOT NULL AS anulado_con_giro`+desdeTramiteMunicipalSQL+` WHERE `+alcance+`) x`,
+		append([]any{diasAlertaTramite}, args...)...).Scan(&datos.Alertas.Antiguos, &datos.Alertas.AnuladosConGiro)
 }
 
 func volumenResumenVentasMOP(comprado, entregado int64) avanceResumenVentasMOP {

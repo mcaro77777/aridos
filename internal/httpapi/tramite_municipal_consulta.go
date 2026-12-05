@@ -27,6 +27,18 @@ WHEN re.estado='cerrado' THEN 'entregado'
 WHEN EXISTS(SELECT 1 FROM reservas_aridos a WHERE a.retiro_id=re.id AND a.entregado_m3>0) THEN 'parcial'
 ELSE 'autorizado' END`
 
+// diasAlertaTramite marca un trámite sin movimiento para que el MOP lo revise.
+// El plazo es provisional: falta confirmar con el MOP el plazo oficial para pagar y retirar.
+const diasAlertaTramite = 30
+
+const ultimaActividadTramiteSQL = `GREATEST(t.creado_en,COALESCE(t.girado_en,t.creado_en),COALESCE(pg.confirmado_en,t.creado_en),
+COALESCE(q.emitido_en,t.creado_en),COALESCE((SELECT MAX(mi.registrado_en) FROM movimientos_inventario_aridos mi WHERE mi.retiro_id=re.id),t.creado_en))`
+
+const diasSinMovimientoSQL = `TIMESTAMPDIFF(DAY,` + ultimaActividadTramiteSQL + `,UTC_TIMESTAMP())`
+
+// etapasEnEspera son las etapas en que el trámite depende de que el vecino vuelva.
+const etapasEnEsperaSQL = `('pendiente_giro','pendiente_pago','pendiente_visacion','autorizado','parcial')`
+
 type materialMunicipal struct {
 	MaterialID int64   `json:"materialId"`
 	Nombre     string  `json:"material"`
@@ -54,6 +66,9 @@ type tramiteMunicipal struct {
 	Token             string              `json:"token"`
 	FolioRetiro       string              `json:"folioRetiro"`
 	MotivoAnulacion   string              `json:"motivoAnulacion,omitempty"`
+	AnuladoEn         *time.Time          `json:"anuladoEn,omitempty"`
+	GiradoEn          *time.Time          `json:"giradoEn,omitempty"`
+	DiasSinMovimiento int64               `json:"diasSinMovimiento"`
 	AutorizadoPor     string              `json:"autorizadoPor,omitempty"`
 	GiradoPor         string              `json:"giradoPor,omitempty"`
 	PagoRegistradoPor string              `json:"pagoRegistradoPor,omitempty"`
@@ -113,6 +128,17 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 		}
 		if params.Get("pagados") == "1" {
 			where += " AND t.pago_id IS NOT NULL"
+		}
+		switch params.Get("alerta") {
+		case "":
+		case "antiguos":
+			where += " AND (" + estadoTramiteMunicipalSQL + ") IN " + etapasEnEsperaSQL + " AND " + diasSinMovimientoSQL + ">=?"
+			args = append(args, diasAlertaTramite)
+		case "anulados_giro":
+			where += " AND t.anulado_en IS NOT NULL AND t.giro IS NOT NULL"
+		default:
+			s.errorFlujo(w, conflicto("Alerta desconocida"))
+			return
 		}
 		if v := params.Get("materialId"); v != "" {
 			material, err := strconv.ParseInt(v, 10, 64)
@@ -180,7 +206,8 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []any, desde int) ([]tramiteMunicipal, error) {
 	const campos = `SELECT o.id,o.folio,t.rut,CONCAT(t.nombre,' ',t.apellido),t.celular,t.correo,t.planta_id,pl.nombre,
 		t.creado_en,o.monto_clp,COALESCE(t.giro,''),COALESCE(pg.referencia_caja,''),COALESCE(DATE_FORMAT(pg.pagado_en,'%Y-%m-%d'),''),
-		COALESCE(q.token,''),COALESCE(q.comprobante_folio,''),COALESCE(t.motivo_anulacion,''),um.nombre,COALESCE(ug.nombre,''),COALESCE(ut.nombre,''),`
+		COALESCE(q.token,''),COALESCE(q.comprobante_folio,''),COALESCE(t.motivo_anulacion,''),t.anulado_en,t.girado_en,` + diasSinMovimientoSQL + `,
+		um.nombre,COALESCE(ug.nombre,''),COALESCE(ut.nombre,''),`
 	rows, err := tx.QueryContext(ctx, campos+estadoTramiteMunicipalSQL+desdeTramiteMunicipalSQL+` JOIN usuarios um ON um.id=t.creado_por LEFT JOIN usuarios ug ON ug.id=t.girado_por LEFT JOIN usuarios ut ON ut.id=pg.confirmado_por WHERE `+where+" ORDER BY o.id DESC LIMIT 50 OFFSET ?", append(args, desde)...)
 	if err != nil {
 		return nil, err
@@ -190,9 +217,16 @@ func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []
 	var ids []any
 	for rows.Next() {
 		var f tramiteMunicipal
-		if err = rows.Scan(&f.orden, &f.Folio, &f.RUT, &f.Cliente, &f.Celular, &f.Correo, &f.PlantaID, &f.Planta, &f.CreadoEn, &f.Total, &f.Giro, &f.Comprobante, &f.FechaPago, &f.Token, &f.FolioRetiro, &f.MotivoAnulacion, &f.AutorizadoPor, &f.GiradoPor, &f.PagoRegistradoPor, &f.Estado); err != nil {
+		var anulado, girado sql.NullTime
+		if err = rows.Scan(&f.orden, &f.Folio, &f.RUT, &f.Cliente, &f.Celular, &f.Correo, &f.PlantaID, &f.Planta, &f.CreadoEn, &f.Total, &f.Giro, &f.Comprobante, &f.FechaPago, &f.Token, &f.FolioRetiro, &f.MotivoAnulacion, &anulado, &girado, &f.DiasSinMovimiento, &f.AutorizadoPor, &f.GiradoPor, &f.PagoRegistradoPor, &f.Estado); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if anulado.Valid {
+			f.AnuladoEn = &anulado.Time
+		}
+		if girado.Valid {
+			f.GiradoEn = &girado.Time
 		}
 		f.Materiales = []materialMunicipal{}
 		ids = append(ids, f.orden)

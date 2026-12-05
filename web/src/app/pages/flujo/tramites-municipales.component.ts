@@ -6,14 +6,21 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { mensajeError } from '../../core/errores';
-import { EstadoTramite, nombresEstadoTramite, TramiteMunicipal } from '../../core/tramite-municipal';
+import { EstadoTramite, nombresEstadoTramite, saldoEnPalabras, TramiteMunicipal } from '../../core/tramite-municipal';
+import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { AutorizacionDisponibilidadComponent } from './autorizacion-disponibilidad.component';
 
 type Oficina = 'mop' | 'atencion' | 'tesoreria';
+type Alerta = 'antiguos' | 'anulados_giro';
+const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
+const textosAlerta: Record<Alerta, string> = {
+  antiguos: 'trámites sin movimiento hace 30 días o más',
+  anulados_giro: 'trámites anulados que ya tenían giro municipal',
+};
 const indicaciones: Record<EstadoTramite, string> = {
   pendiente_giro: 'Presenta esta autorización en Atención municipal para obtener el giro.',
-  pendiente_pago: 'Presenta el giro en Caja municipal para pagar.',
+  pendiente_pago: 'Presenta el giro en la Caja municipal para pagar.',
   pendiente_visacion: 'Presenta el comprobante municipal y tu cédula en el MOP para autorizar el retiro.',
   autorizado: 'Acude a la planta con tu cédula y el comprobante de retiro timbrado.',
   parcial: 'Puedes retirar el material pendiente en la misma planta.',
@@ -23,7 +30,7 @@ const indicaciones: Record<EstadoTramite, string> = {
 
 @Component({
   selector: 'app-tramites-municipales',
-  imports: [FormsModule, DatePipe, CurrencyPipe, DecimalPipe, RouterLink, IconoComponent, AutorizacionDisponibilidadComponent],
+  imports: [FormsModule, DatePipe, CurrencyPipe, DecimalPipe, RouterLink, IconoComponent, AutorizacionDisponibilidadComponent, PasosTramiteComponent],
   templateUrl: './tramites-municipales.component.html',
   styleUrl: './tramites-municipales.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,6 +61,9 @@ export class TramitesMunicipalesComponent implements OnInit {
   pagina = 1;
   pagados = false;
   materialId = '';
+  alerta: Alerta | '' = '';
+  readonly textosAlerta = textosAlerta;
+  giroSinEfecto = false;
   giro = '';
   comprobante = '';
   pago: number | null = null;
@@ -69,6 +79,8 @@ export class TramitesMunicipalesComponent implements OnInit {
       this.buscar = q.get('buscar') || '';
       this.materialId = q.get('materialId') || '';
       this.pagados = q.get('pagados') === '1';
+      const alerta = q.get('alerta');
+      this.alerta = alerta === 'antiguos' || alerta === 'anulados_giro' ? alerta : '';
       if (this.oficina() === 'tesoreria') {
         this.filtro = this.pagados ? 'pagados' : 'pendiente_pago';
         this.materialId = '';
@@ -82,6 +94,7 @@ export class TramitesMunicipalesComponent implements OnInit {
       this.modo = q.has('folio') ? 'detalle' : this.oficina() === 'mop' && q.get('nueva') === '1' ? 'nueva' : 'lista';
       this.mostrandoAnulacion.set(false);
       this.giro = this.comprobante = this.motivo = '';
+      this.giroSinEfecto = false;
       this.fechaPago = '';
       this.pago = null;
       this.seleccion.set(null);
@@ -100,7 +113,8 @@ export class TramitesMunicipalesComponent implements OnInit {
         .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
           next: datos => {
             this.seleccion.set(datos);
-            this.pago = datos.total;
+            // El cajero digita el monto impreso en el comprobante de Caja para compararlo con el giro.
+            this.pago = null;
             this.fechaPago = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
             this.cargando.set(false);
           },
@@ -109,10 +123,14 @@ export class TramitesMunicipalesComponent implements OnInit {
       return;
     }
     let params = new HttpParams().set('pagina', this.pagina);
-    if (this.filtro === 'girados') params = params.set('girados', '1');
+    // En ventanilla, una búsqueda revisa todas las etapas para avisar si el trámite ya está pagado o anulado.
+    const buscaEnTodo = this.oficina() !== 'mop' && !!this.buscar.trim();
+    if (buscaEnTodo) { /* sin filtro de etapa */ }
+    else if (this.filtro === 'girados') params = params.set('girados', '1');
     else if (this.filtro !== 'todos' && this.filtro !== 'pagados') params = params.set('estado', this.filtro);
+    if (this.alerta) params = params.set('alerta', this.alerta);
     if (this.buscar.trim()) params = params.set('buscar', this.buscar.trim());
-    if (this.pagados) params = params.set('pagados', '1');
+    if (this.pagados && !buscaEnTodo) params = params.set('pagados', '1');
     if (this.materialId) params = params.set('materialId', this.materialId);
     this.consulta = this.http.get<{ filas: TramiteMunicipal[]; total: number }>(this.api, {params})
       .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
@@ -141,7 +159,7 @@ export class TramitesMunicipalesComponent implements OnInit {
       this.navegar({ pagados: this.filtro === 'pagados' ? 1 : null, estado: null, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null });
       return;
     }
-    this.navegar({ estado: this.filtro, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null });
+    this.navegar({ estado: this.filtro, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null, alerta: this.alerta || null });
   }
 
   creado(tramite: TramiteMunicipal): void {
@@ -150,8 +168,9 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   accionFila(t: TramiteMunicipal): string {
+    if (t.estado === 'anulado') return 'Ver trámite';
     if (t.estado === 'pendiente_giro' && this.oficina() === 'atencion') return 'Registrar giro';
-    if (this.oficina() === 'tesoreria') return t.comprobante ? 'Ver comprobante' : 'Registrar pago';
+    if (this.oficina() === 'tesoreria') return t.comprobante ? 'Ver comprobante' : t.estado === 'pendiente_pago' ? 'Registrar pago' : 'Ver trámite';
     if (t.estado === 'pendiente_visacion' && this.oficina() === 'mop') return 'Revisar retiro';
     return 'Ver trámite';
   }
@@ -160,10 +179,14 @@ export class TramitesMunicipalesComponent implements OnInit {
     const t = this.seleccion();
     if (this.enviando() || !t) return;
     if (accion === 'pago' && this.pago !== t.total) {
-      this.error.set('El monto del comprobante debe coincidir con el total del giro.'); return;
+      this.error.set('El monto del comprobante (' + clp.format(this.pago ?? 0) + ') no coincide con el giro (' + clp.format(t.total) + '). Revisa el comprobante antes de confirmar.'); return;
+    }
+    if (accion === 'anular' && t.giro && !this.giroSinEfecto) {
+      this.error.set('Confirma con la Municipalidad que el giro ' + t.giro + ' quedó sin efecto antes de anular.'); return;
     }
     const datos = accion === 'giro' ? { giro: this.giro.trim() } : accion === 'pago'
-      ? { comprobante: this.comprobante.trim(), fecha: this.fechaPago, monto: this.pago } : { motivo: this.motivo.trim() };
+      ? { comprobante: this.comprobante.trim(), fecha: this.fechaPago, monto: this.pago }
+      : { motivo: this.motivo.trim(), giroSinEfecto: this.giroSinEfecto };
     this.enviando.set(true);
     this.procesando.emit(true);
     this.error.set('');
@@ -175,7 +198,7 @@ export class TramitesMunicipalesComponent implements OnInit {
           this.enviando.set(false);
           this.procesando.emit(false);
           this.mostrandoAnulacion.set(false);
-          this.aviso.set(accion === 'pago' ? 'Pago registrado. El vecino puede presentar su comprobante en el MOP para autorizar el retiro.' : accion === 'giro' ? 'Giro ' + actualizado.giro + ' registrado. El vecino ya puede pagar en Tesorería municipal.' : 'Trámite anulado.');
+          this.aviso.set(accion === 'pago' ? 'Pago registrado. Indica al vecino que vaya al MOP con su cédula y el comprobante de Caja.' : accion === 'giro' ? 'Giro ' + actualizado.giro + ' registrado. Indica al vecino que pague ' + clp.format(actualizado.total) + ' en la Caja municipal.' : 'Trámite anulado.');
         },
         error: err => {
           this.procesando.emit(false);
@@ -186,4 +209,27 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   imprimir(): void { window.print(); }
+
+  saldo(t: TramiteMunicipal): string { return saldoEnPalabras(t.materiales); }
+
+  montoTexto(monto: number): string { return clp.format(monto); }
+
+  /** Fecha AAAA-MM-DD en hora de Rapa Nui, para limitar los calendarios. */
+  diaRapaNui(instante?: string | null): string | null {
+    return instante ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date(instante)) : null;
+  }
+
+  /** La tarea del funcionario en este momento, en una frase. */
+  tarea(t: TramiteMunicipal): string {
+    const oficina = this.oficina();
+    if (t.estado === 'anulado') return oficina === 'tesoreria' ? 'Este trámite está anulado. No cobres este giro.' : 'Este trámite está anulado. No requiere más pasos.';
+    if (oficina === 'atencion' && t.estado === 'pendiente_giro') return 'Emite el giro por ' + clp.format(t.total) + ' en el sistema municipal y escribe aquí su número.';
+    if (oficina === 'atencion') return t.estado === 'pendiente_pago' ? 'El giro ya está registrado. El vecino debe pagarlo en la Caja municipal.' : 'El giro ya está pagado. No hay nada pendiente en Atención municipal.';
+    if (oficina === 'tesoreria' && t.estado === 'pendiente_pago') return 'Recibe el pago de ' + clp.format(t.total) + ' y escribe el número, la fecha y el monto del comprobante de Caja.';
+    if (oficina === 'tesoreria') return t.comprobante ? 'Este giro ya está pagado con el comprobante ' + t.comprobante + '. No lo cobres de nuevo.' : 'Este trámite todavía no tiene giro. Envía al vecino a Atención municipal.';
+    if (t.estado === 'pendiente_visacion') return 'Revisa la cédula y el comprobante de Caja, y autoriza el retiro.';
+    if (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago') return 'Entrega esta autorización impresa al vecino. ' + indicaciones[t.estado];
+    if (t.estado === 'autorizado' || t.estado === 'parcial') return 'El vecino ya puede retirar en ' + t.planta + '. ' + this.saldo(t);
+    return indicaciones[t.estado];
+  }
 }

@@ -431,7 +431,7 @@ func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, st
 		linea := "Giro municipal " + r.caja.giro + " · Comprobante de Caja " + r.caja.comprobante
 		fmt.Fprintln(&texto, linea)
 		fmt.Fprintf(&pagina, "<p>%s</p>", html.EscapeString(linea))
-		siguiente = "Presenta tu cédula y el comprobante de Caja en el MOP para obtener el comprobante de retiro. Si ya lo recibiste, llévalo a la planta indicada."
+		siguiente = "Vas en el paso 4 de 5. Presenta tu cédula y el comprobante de Caja en el MOP para obtener el comprobante de retiro. Paso 5: lleva ese comprobante timbrado y tu cédula a la planta indicada."
 	}
 	if len(r.materiales) != 0 {
 		pagina.WriteString(`<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;text-align:left"><thead style="background:#eeecff"><tr><th scope="col">Material</th><th scope="col">Cantidad</th><th scope="col">Precio por m³</th><th scope="col">Subtotal</th></tr></thead><tbody>`)

@@ -46,3 +46,19 @@ dd { margin: .14rem 0 0; overflow-wrap: anywhere; font-weight: 650; }
   .documento { border: 0; box-shadow: none; padding: 0; }
   .tabla-scroll { overflow: visible; }
 }
+
+// Qué hacer ahora: la tarea de la oficina, en una frase grande, con la línea de 5 pasos.
+.siguiente-paso { border-left: 6px solid var(--primario); background: var(--primario-suave); }
+.siguiente-paso h2 { font-size: 1.3rem; line-height: 1.35; }
+.siguiente-paso > small { font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--primario-oscuro); }
+.siguiente-paso[data-estado="anulado"] { border-left-color: var(--peligro); background: var(--peligro-suave); }
+.siguiente-paso[data-estado="anulado"] > small { color: var(--peligro); }
+.monto-esperado { padding: .6rem .8rem; border-radius: var(--radio-control); background: var(--campo); }
+.monto-esperado strong { font-size: 1.15rem; }
+.coincide, .no-coincide { display: block; margin-top: .3rem; font-weight: 700; }
+.coincide { color: var(--exito); }
+.no-coincide { color: var(--peligro); }
+.confirmacion { display: flex; gap: .5rem; align-items: flex-start; font-weight: 600; }
+.dias-espera { display: block; margin-top: .25rem; color: var(--advertencia); font-weight: 650; }
+.filtro-activo--alerta { color: var(--peligro); font-weight: 650; }
+.etapa.no-cobrar { color: var(--peligro); background: var(--peligro-suave); }

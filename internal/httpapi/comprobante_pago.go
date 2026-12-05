@@ -229,7 +229,7 @@ func (r reciboPagoCompra) pdf(enlace string, qr []byte) ([]byte, error) {
 	pdf.SetFont("Helvetica", "", 11)
 	indicacion := "Lleva tu cédula de identidad. Allí te entregarán el comprobante de retiro impreso y con timbre en relieve."
 	if r.caja != nil {
-		indicacion = "Lleva tu cédula y el comprobante oficial de Caja. El MOP emitirá el comprobante de retiro que debes presentar en la planta."
+		indicacion = "Paso 4 de 5: lleva tu cédula y el comprobante oficial de Caja al MOP. Paso 5: presenta en la planta el comprobante de retiro timbrado que te entregará el MOP."
 	}
 	pdf.MultiCell(ancho-separacionQR, 5.6, traducir(indicacion), "", "L", false)
 	pdf.SetX(margen + separacionQR)

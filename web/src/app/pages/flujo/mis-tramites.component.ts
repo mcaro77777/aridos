@@ -4,11 +4,12 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { mensajeError } from '../../core/errores';
-import { EstadoTramite, nombresEstadoTramite, TramiteMunicipal } from '../../core/tramite-municipal';
+import { EstadoTramite, nombresEstadoTramite, saldoEnPalabras, TramiteMunicipal } from '../../core/tramite-municipal';
+import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
 
 const indicaciones: Record<EstadoTramite, string> = {
   pendiente_giro: 'Presenta tu autorización del MOP en la Municipalidad para obtener el giro.',
-  pendiente_pago: 'Paga el giro en Tesorería municipal y guarda el comprobante.',
+  pendiente_pago: 'Paga el giro en la Caja municipal y guarda el comprobante.',
   pendiente_visacion: 'Presenta el comprobante municipal y tu cédula en el MOP para autorizar el retiro.',
   autorizado: 'Lleva el comprobante de retiro timbrado y tu cédula a la planta.',
   parcial: 'Puedes volver a la planta con tu comprobante para retirar el saldo.',
@@ -18,7 +19,7 @@ const indicaciones: Record<EstadoTramite, string> = {
 
 @Component({
   selector: 'app-mis-tramites',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, PasosTramiteComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host, .tramites { display: grid; gap: .75rem; }
@@ -45,7 +46,11 @@ const indicaciones: Record<EstadoTramite, string> = {
             <h3>{{ tramite.folio }}</h3>
             <strong class="insignia">{{ estados[tramite.estado] }}</strong>
           </div>
-          <p>{{ pasos[tramite.estado] }}</p>
+          <app-pasos-tramite [estado]="tramite.estado" />
+          <p><strong>{{ pasos[tramite.estado] }}</strong></p>
+          @if (tramite.estado === 'autorizado' || tramite.estado === 'parcial') {
+            <p>Tu material te espera en {{ tramite.planta }}. {{ saldo(tramite) }}</p>
+          }
           <p class="fecha">{{ tramite.creadoEn | date:'dd/MM/yyyy' }} · {{ tramite.planta }}</p>
           <details>
             <summary>Ver material y documentos</summary>
@@ -83,6 +88,7 @@ export class MisTramitesComponent implements OnInit {
   readonly error = signal('');
   readonly estados = nombresEstadoTramite;
   readonly pasos = indicaciones;
+  readonly saldo = (t: TramiteMunicipal) => saldoEnPalabras(t.materiales);
   pagina = 1;
 
   ngOnInit(): void { this.cargar(); }

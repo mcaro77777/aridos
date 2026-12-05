@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 )
 
 type entradaEntregaRetiroQR struct {
@@ -64,6 +65,27 @@ func accesoPlantaEntregaQR(ctx context.Context, tx *sql.Tx, p perfil, planta int
 	return err
 }
 
+// validarFechaCargaQR exige una fecha de carga entre la emisión del comprobante de retiro y hoy, en hora de Rapa Nui.
+func validarFechaCargaQR(fecha string, emitido sql.NullTime, ahora time.Time) error {
+	hoy, err := fechaMinimaRetiroQR(ahora)
+	if err != nil {
+		return err
+	}
+	if fecha > hoy {
+		return conflicto("La fecha de carga no puede ser posterior a hoy en Rapa Nui")
+	}
+	if emitido.Valid {
+		desde, err := fechaMinimaRetiroQR(emitido.Time)
+		if err != nil {
+			return err
+		}
+		if fecha < desde {
+			return conflicto("La fecha de carga no puede ser anterior a la emisión del comprobante de retiro (" + fechaLegible(desde) + ")")
+		}
+	}
+	return nil
+}
+
 func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token string, datos entradaEntregaRetiroQR) error {
 	rut, valido := normalizarRUTRetiro(datos.RUT)
 	datos.FolioComprobante = strings.TrimSpace(datos.FolioComprobante)
@@ -111,11 +133,12 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	var orden int64
 	var retiro, planta sql.NullInt64
 	var folio sql.NullString
+	var emitido sql.NullTime
 	var rutComprador string
 	var simulado bool
-	if err = tx.QueryRowContext(ctx, `SELECT orden_id,retiro_id,planta_id,comprobante_folio,rut,simulado
+	if err = tx.QueryRowContext(ctx, `SELECT orden_id,retiro_id,planta_id,comprobante_folio,emitido_en,rut,simulado
 		FROM control_retiros_aridos q WHERE q.token=? AND `+modoRetiroQR, token, s.modoPruebas).
-		Scan(&orden, &retiro, &planta, &folio, &rutComprador, &simulado); err != nil {
+		Scan(&orden, &retiro, &planta, &folio, &emitido, &rutComprador, &simulado); err != nil {
 		if tablaMySQLNoExiste(err) {
 			return sql.ErrNoRows
 		}
@@ -135,6 +158,14 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	}
 	o, err := leerOrden(ctx, tx, orden)
 	if err != nil {
+		return err
+	}
+	// Una carga en contingencia o de una venta anterior puede traspasar una fecha previa;
+	// en un trámite municipal la carga ocurre después de emitir el comprobante de retiro.
+	if !o.cuentaMunicipal || datos.ReferenciaContingencia != "" {
+		emitido = sql.NullTime{}
+	}
+	if err = validarFechaCargaQR(datos.Fecha, emitido, time.Now()); err != nil {
 		return err
 	}
 	var referencia any

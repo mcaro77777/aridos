@@ -35,17 +35,20 @@
           <div><h1>Ficha de retiro</h1><p>Compra {{ compra.folio }}</p></div>
           <div class="acciones estado-retiro">
             @if (compra.simulado) { <span class="insignia insignia--parcial">Pago simulado</span> }
-            <span class="insignia" [class.insignia--confirmada]="compra.estado === 'autorizado'" [class.insignia--anulada]="compra.estado === 'revocado' || compra.estado === 'pago_no_vigente'">{{ estados[compra.estado] }}</span>
+            <span class="insignia" [class.insignia--confirmada]="compra.estado === 'autorizado'" [class.insignia--anulada]="compra.estado === 'revocado' || compra.estado === 'pago_no_vigente'">{{ estadoEnPalabras() }}</span>
             <button type="button" class="boton boton--secundario" (click)="cargar()"><app-icono nombre="actualizar" /> Actualizar ficha</button>
           </div>
         </header>
+      }
+      @if (compra.giroMunicipal && etapaTramite()) {
+        <app-pasos-tramite class="pasos-retiro" [estado]="etapaTramite()" />
       }
       @if (esCliente() && compra.estado !== 'revocado' && compra.estado !== 'pago_no_vigente') {
         <section class="tarjeta tarjeta__contenido siguiente-retiro" aria-labelledby="titulo-siguiente-retiro">
           <h2 id="titulo-siguiente-retiro">
             @switch (compra.estado) {
               @case ('pendiente_validacion') { Ve al MOP con tu cédula y muestra este QR }
-              @case ('autorizado') { Retira tus áridos en {{ compra.comprobante?.planta }} }
+              @case ('autorizado') { Tu material te espera en {{ compra.comprobante?.planta }} }
               @case ('cerrado') { Ya retiraste todo el material }
             }
           </h2>
@@ -88,6 +91,7 @@
       @if (compra.puedeEmitir) {
         <form class="validar" aria-labelledby="titulo-validacion" (ngSubmit)="emitir()">
           <h2 id="titulo-validacion">Autorizar retiro</h2>
+          <p class="tarea-mop">Pide la cédula a <strong>{{ compra.cliente }}</strong>, escribe el RUT que aparece en ella y revisa el comprobante de Caja{{ compra.comprobanteCaja ? ' ' : '' }}<strong>{{ compra.comprobanteCaja }}</strong>.</p>
           @if (!compra.rut) {
             <p class="alerta alerta--info" role="status">La compra no tiene un RUT registrado. Revisa los datos de la venta antes de autorizar el retiro.</p>
           } @else if (!compra.plantas?.length) {
@@ -96,8 +100,12 @@
           } @else {
             <div class="campos-validacion">
               <label class="campo">
-                <span class="campo__etiqueta">RUT del cliente</span>
-                <input name="rut" type="text" maxlength="16" placeholder="Ej. 13701161-1" required [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="guardando()" autocomplete="off">
+                <span class="campo__etiqueta">RUT leído en la cédula</span>
+                <input name="rut" type="text" maxlength="16" placeholder="Ej. 13701161-1" required [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="guardando()" autocomplete="off"
+                  [attr.aria-invalid]="rut().trim() && !rutCoincide() ? 'true' : null" aria-describedby="rut-cotejo">
+                @if (rut().trim()) {
+                  <small id="rut-cotejo" [class.coincide]="rutCoincide()" [class.error-campo]="!rutCoincide()">{{ rutCoincide() ? '✓ Coincide con el titular del trámite' : '✗ No coincide con el titular del trámite' }}</small>
+                }
               </label>
               <label class="campo">
                 <span class="campo__etiqueta">Planta de retiro</span>
@@ -123,7 +131,7 @@
                 <input name="identidadVerificada" type="checkbox" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
                 Verifiqué el nombre y el RUT con la cédula.
               </label>
-              <button type="submit" class="boton" [disabled]="guardando() || !rut().trim() || !planta() || !fechaRetiroValida() || !identidadVerificada()">
+              <button type="submit" class="boton" [disabled]="guardando() || !rutCoincide() || !planta() || !fechaRetiroValida() || !identidadVerificada()">
                 <app-icono nombre="solicitudes" /> {{ guardando() ? 'Emitiendo…' : 'Emitir comprobante de retiro' }}
               </button>
             </div>
@@ -132,7 +140,7 @@
       } @else if (compra.comprobante; as comprobante) {
         <section class="comprobante-pantalla" [class.tarjeta]="!vistaMop()" aria-labelledby="titulo-comprobante">
           <div>
-            <h2 id="titulo-comprobante">{{ estados[compra.estado] }}</h2>
+            <h2 id="titulo-comprobante">{{ estadoEnPalabras() }}</h2>
             <p><strong>{{ comprobante.planta }}</strong>
               @if (comprobante.fechaRetiro; as fecha) {
                 · Retiro el <time [attr.datetime]="fecha">{{ fecha | date:'dd/MM/yyyy' }}</time>
@@ -213,7 +221,7 @@
         <div><dt>Cliente</dt><dd>{{ compra.cliente }}</dd></div>
         <div><dt>RUT</dt><dd>{{ compra.rut }}</dd></div>
         <div><dt>Planta de retiro</dt><dd>{{ comprobante.planta }}@if (comprobante.ubicacion) { <br>{{ comprobante.ubicacion }} }</dd></div>
-        <div><dt>Estado al imprimir</dt><dd>{{ estados[compra.estado] }}</dd></div>
+        <div><dt>Estado al imprimir</dt><dd>{{ estadoEnPalabras() }}</dd></div>
       </dl>
       <table class="tabla materiales-impresion">
         <thead><tr><th scope="col">Material</th><th scope="col" class="numero">Autorizado</th><th scope="col" class="numero">Pendiente al imprimir</th></tr></thead>
@@ -230,7 +238,7 @@
       <div class="hoja__final">
         <div>
           <p><strong>Emitido en el MOP</strong><br>{{ comprobante.emitidoPor }}<br>{{ comprobante.emitidoEn | date:'dd/MM/yyyy HH:mm' }}</p>
-          <p>Presenta este comprobante timbrado y tu cédula. La planta debe verificar el saldo de retiro.</p>
+          <p>Paso 5 de 5: presenta este comprobante timbrado y tu cédula en la planta. La planta verifica el saldo de retiro.</p>
         </div>
         <div class="hoja__timbre"><span>Timbre seco en relieve</span></div>
       </div>

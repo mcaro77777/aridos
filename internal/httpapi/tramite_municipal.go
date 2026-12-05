@@ -40,6 +40,8 @@ type documentoMunicipal struct {
 	Fecha       string `json:"fecha"`
 	Monto       int64  `json:"monto"`
 	Motivo      string `json:"motivo"`
+	// GiroSinEfecto registra que la Municipalidad confirmó que el giro emitido ya no se cobrará.
+	GiroSinEfecto bool `json:"giroSinEfecto"`
 }
 
 func (s *Servidor) registrarRutasTramitesMunicipales(mux *http.ServeMux) {
@@ -183,6 +185,10 @@ func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e so
 	}
 	aprobadas, err := valorarCompraDirecta(ctx, tx, compra)
 	if err != nil {
+		var regla *conflictoError
+		if errors.As(err, &regla) && strings.HasPrefix(regla.mensaje, "El total cambió") {
+			return "", conflicto("Los precios cambiaron mientras completabas la solicitud. Actualiza la pantalla y revisa el monto antes de autorizar.")
+		}
 		return "", err
 	}
 	cliente, err := solicitantePresencialPorRUT(ctx, tx, e.RUT, e.Nombre+" "+e.Apellido)
@@ -269,12 +275,13 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 	var orden, planta, cuenta, total, retiro int64
 	var rut, correo, giro, comprobante, fecha, motivo string
 	var anulado, pagado bool
+	var girado sql.NullTime
 	err := tx.QueryRowContext(ctx, `SELECT o.id,t.planta_id,o.cuenta_recaudadora_id,o.monto_clp,re.id,t.rut,t.correo,
-		COALESCE(t.giro,''),t.pago_id IS NOT NULL,COALESCE(pg.referencia_caja,''),COALESCE(DATE_FORMAT(pg.pagado_en,'%Y-%m-%d'),''),
+		COALESCE(t.giro,''),t.girado_en,t.pago_id IS NOT NULL,COALESCE(pg.referencia_caja,''),COALESCE(DATE_FORMAT(pg.pagado_en,'%Y-%m-%d'),''),
 		t.anulado_en IS NOT NULL,COALESCE(t.motivo_anulacion,'')
 		FROM ordenes_pago_aridos o JOIN tramites_municipales_aridos t ON t.orden_id=o.id
 		JOIN retiros_aridos re ON re.orden_id=o.id LEFT JOIN pagos_aridos pg ON pg.id=t.pago_id
-		WHERE o.folio=? FOR UPDATE OF o,t`, folio).Scan(&orden, &planta, &cuenta, &total, &retiro, &rut, &correo, &giro, &pagado, &comprobante, &fecha, &anulado, &motivo)
+		WHERE o.folio=? FOR UPDATE OF o,t`, folio).Scan(&orden, &planta, &cuenta, &total, &retiro, &rut, &correo, &giro, &girado, &pagado, &comprobante, &fecha, &anulado, &motivo)
 	if err != nil {
 		return err
 	}
@@ -324,6 +331,15 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 		if e.Fecha > hoy {
 			return conflicto("La fecha del pago no puede ser posterior a hoy en Rapa Nui")
 		}
+		if girado.Valid {
+			diaGiro, errGiro := fechaMinimaRetiroQR(girado.Time)
+			if errGiro != nil {
+				return errGiro
+			}
+			if e.Fecha < diaGiro {
+				return conflicto("La fecha del pago no puede ser anterior al giro, registrado el " + fechaLegible(diaGiro))
+			}
+		}
 		var pago int64
 		pago, err = insertarID(ctx, tx, `INSERT INTO pagos_aridos(orden_id,cuenta_recaudadora_id,canal,medio,estado,monto_clp,referencia_caja,pagado_en,confirmado_en,confirmado_por,creado_por)
 			VALUES(?,?,'caja_municipal','caja_municipal','confirmado',?,?,?,UTC_TIMESTAMP(3),?,?)`, orden, cuenta, total, e.Comprobante, e.Fecha, p.ID, p.ID)
@@ -346,6 +362,10 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 		if pagado || !textoTramiteValido(e.Motivo, 255) {
 			return conflicto("Solo se puede anular un trámite sin pago e indicando el motivo")
 		}
+		// Pendiente de confirmar con la Municipalidad quién deja sin efecto un giro emitido.
+		if giro != "" && !e.GiroSinEfecto {
+			return conflicto("Este trámite ya tiene el giro " + giro + ". Confirma con la Municipalidad que quedó sin efecto antes de anular")
+		}
 		err = anularReservaMunicipal(ctx, tx, p, orden, retiro, planta, e.Motivo)
 	default:
 		return conflicto("Acción municipal desconocida")
@@ -353,7 +373,20 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 	if err != nil {
 		return err
 	}
-	return auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", accion, nil)
+	var detalle any
+	if accion == "anular" && giro != "" {
+		datos, _ := json.Marshal(map[string]any{"giro": giro, "giroSinEfecto": true})
+		detalle = string(datos)
+	}
+	return auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", accion, detalle)
+}
+
+// fechaLegible muestra una fecha AAAA-MM-DD como DD/MM/AAAA.
+func fechaLegible(fecha string) string {
+	if len(fecha) != 10 {
+		return fecha
+	}
+	return fecha[8:10] + "/" + fecha[5:7] + "/" + fecha[0:4]
 }
 
 func anularReservaMunicipal(ctx context.Context, tx *sql.Tx, p perfil, orden, retiro, planta int64, motivo string) error {

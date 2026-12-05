@@ -98,7 +98,7 @@ import { mensajeError } from '../../core/errores';
           </li>
           } @else {
             <li><h3>Solicita el material en el MOP</h3><p>Indica el árido y los metros cúbicos que necesitas. Guarda el folio de autorización.</p></li>
-            <li><h3>Paga en la Municipalidad</h3><p>Presenta tu autorización, solicita el giro y paga en Tesorería. Guarda el comprobante municipal.</p></li>
+            <li><h3>Paga en la Municipalidad</h3><p>Presenta tu autorización, solicita el giro y paga en la Caja municipal. Guarda el comprobante municipal.</p></li>
             <li><h3>Autoriza el retiro y ve a la planta</h3><p>Presenta el comprobante en el MOP. Cuando tengas la autorización de retiro, lleva tu cédula y el comprobante timbrado a la chancadora.</p></li>
           }
         </ol>

@@ -12,7 +12,7 @@ type AvanceRetiro = { compradoM3: number; entregadoM3: number; porcentaje: numbe
 type Etapa = 'pendiente_giro' | 'pendiente_pago' | 'pendiente_visacion' | 'autorizado' | 'parcial' | 'entregado';
 const etapas: { clave: Etapa; nombre: string; icono: string }[] = [
   { clave: 'pendiente_giro', nombre: 'Por girar en la Municipalidad', icono: 'solicitudes' },
-  { clave: 'pendiente_pago', nombre: 'Por pagar en Tesorería', icono: 'tesoreria' },
+  { clave: 'pendiente_pago', nombre: 'Por pagar en Caja municipal', icono: 'tesoreria' },
   { clave: 'pendiente_visacion', nombre: 'Por visar en el MOP', icono: 'solicitudes' },
   { clave: 'autorizado', nombre: 'Listos para retirar', icono: 'camion' },
   { clave: 'parcial', nombre: 'Retiro parcial', icono: 'camion' },
@@ -25,6 +25,9 @@ type ResumenVentasMop = {
   materiales: (AvanceRetiro & { materialId: number; material: string; pendienteM3: number })[];
   cobros: { realClp: number };
   stock: { fisicoM3: number; disponibleM3: number; reservadoM3: number };
+  disponibles?: { materialId: number; material: string; fisicoM3: number; reservadoM3: number; disponibleM3: number }[];
+  esperando?: { etapa: Etapa; cantidad: number; diasMaximo: number }[];
+  alertas?: { diasAlerta: number; antiguos: number; anuladosConGiro: number };
 };
 
 @Component({
@@ -41,6 +44,10 @@ export class ResumenVentasMopComponent implements OnInit {
   readonly cargando = signal(false);
   readonly error = signal('');
   readonly etapas = etapas;
+  readonly esperando = computed(() => {
+    const orden = etapas.map((e) => e.clave);
+    return [...(this.resumen()?.esperando ?? [])].sort((a, b) => orden.indexOf(a.etapa) - orden.indexOf(b.etapa));
+  });
   readonly materiales = computed(() => [...(this.resumen()?.materiales ?? [])]
     .sort((a, b) => b.pendienteM3 - a.pendienteM3 || a.material.localeCompare(b.material, 'es-CL')));
 
@@ -57,6 +64,10 @@ export class ResumenVentasMopComponent implements OnInit {
       next: (resumen) => this.resumen.set(resumen),
       error: (error) => this.error.set(mensajeError(error, 'No pudimos cargar el resumen de trámites.')),
     });
+  }
+
+  nombreEtapa(clave: Etapa): string {
+    return etapas.find((e) => e.clave === clave)?.nombre ?? clave;
   }
 
   proporcion(parte: number, total: number): number {

@@ -312,8 +312,22 @@ func TestVentaPresencialMySQL(t *testing.T) {
 	if completa.Estado != "cerrado" || completa.PuedeEntregar || len(completa.Materiales) != 1 || completa.Materiales[0].Pendiente != 0 {
 		t.Fatalf("entrega completa en chancadora: %+v", completa)
 	}
-	verificarCola(operador, confirmada.Token, http.StatusOK, 0, 0)
-	verificarFichaChancadora(operador, http.StatusNotFound)
+	verificarCola(operador, "", http.StatusOK, 0, 0)
+	// Al buscar el folio, la planta encuentra el retiro completo para corregir una carga mal registrada.
+	peticionCerrada := httptest.NewRequestWithContext(context.WithValue(ctx, clavePerfil, operador), http.MethodGet,
+		"/api/flujo/retiro-qr?ambito=chancadora&buscar="+confirmada.Token, nil)
+	respuestaCerrada := httptest.NewRecorder()
+	s.listarRetirosQR(respuestaCerrada, peticionCerrada)
+	var cerradas struct{ Filas []filaRetiroQR }
+	if err := json.Unmarshal(respuestaCerrada.Body.Bytes(), &cerradas); err != nil || len(cerradas.Filas) != 1 ||
+		cerradas.Filas[0].Estado != "cerrado" || cerradas.Filas[0].PendienteM3 == nil || *cerradas.Filas[0].PendienteM3 != 0 {
+		t.Fatalf("búsqueda de un retiro completo en chancadora: %s", respuestaCerrada.Body.String())
+	}
+	verificarFichaChancadora(operador, http.StatusOK)
+	if cerrada, err := s.cargarFichaRetiroQR(ctx, confirmada.Token, operador); err != nil || cerrada.PuedeEntregar || !cerrada.PuedeCorregir || len(cerrada.Cargas) != 2 {
+		t.Fatalf("un retiro completo solo permite corregir sus cargas: %+v (%v)", cerrada, err)
+	}
+	verificarFichaChancadora(otroOperador, http.StatusNotFound)
 	var registradas int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM entregas_retiro_qr_aridos qr JOIN auditoria_aridos a ON a.entidad_id=qr.viaje_id
 		WHERE qr.retiro_id=? AND a.entidad='retiro_qr' AND a.accion='entregar' AND a.usuario_id=?`, ficha.Comprobante.RetiroID, operador.ID).Scan(&registradas); err != nil || registradas != 2 {

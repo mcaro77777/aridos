@@ -56,9 +56,48 @@ type fichaRetiroQR struct {
 	PuedeEmitir       bool                 `json:"puedeEmitir"`
 	FechaMinimaRetiro string               `json:"fechaMinimaRetiro,omitempty"`
 	PuedeEntregar     bool                 `json:"puedeEntregar"`
+	PuedeCorregir     bool                 `json:"puedeCorregir"`
+	Cargas            []cargaRetiroQR      `json:"cargas"`
 	Plantas           []plantaRetiroQR     `json:"plantas"`
 	Comprobante       *comprobanteRetiroQR `json:"comprobante"`
 	Materiales        []materialRetiroQR   `json:"materiales"`
+}
+
+// cargaRetiroQR resume cada viaje registrado en la planta para este comprobante.
+type cargaRetiroQR struct {
+	Viaje      int64   `json:"viaje"`
+	Fecha      string  `json:"fecha"`
+	CantidadM3 float64 `json:"cantidadM3"`
+	Detalle    string  `json:"detalle"`
+	Chofer     string  `json:"chofer"`
+	Patente    string  `json:"patente"`
+	Corregida  bool    `json:"corregida"`
+}
+
+func cargasDeRetiroQR(ctx context.Context, tx *sql.Tx, retiro int64) ([]cargaRetiroQR, error) {
+	cargas := []cargaRetiroQR{}
+	rows, err := tx.QueryContext(ctx, `SELECT v.id,DATE_FORMAT(e.fecha_entrega,'%Y-%m-%d'),COALESCE(SUM(em.cantidad_entregada),0),
+		COALESCE(GROUP_CONCAT(CONCAT(m.nombre,' ',TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM em.cantidad_entregada)),' m³') ORDER BY m.nombre SEPARATOR ' · '),''),
+		c.nombre,vh.patente,v.estado='cancelado'
+		FROM viajes_aridos v JOIN entregas e ON e.id=v.entrega_id
+		JOIN choferes c ON c.id=e.chofer_id JOIN vehiculos vh ON vh.id=e.vehiculo_id
+		LEFT JOIN entregas_materiales em ON em.entrega_id=e.id
+		LEFT JOIN solicitudes_materiales sm ON sm.id=em.solicitud_material_id
+		LEFT JOIN materiales m ON m.id=sm.material_id
+		WHERE v.retiro_id=? AND v.estado IN ('despachado','cancelado')
+		GROUP BY v.id,e.fecha_entrega,c.nombre,vh.patente,v.estado ORDER BY v.id DESC`, retiro)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c cargaRetiroQR
+		if err = rows.Scan(&c.Viaje, &c.Fecha, &c.CantidadM3, &c.Detalle, &c.Chofer, &c.Patente, &c.Corregida); err != nil {
+			return nil, err
+		}
+		cargas = append(cargas, c)
+	}
+	return cargas, rows.Err()
 }
 
 type filaRetiroQR struct {
@@ -222,7 +261,7 @@ func columnaFechaRetiroFalta(err error) bool {
 }
 
 func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perfil) (fichaRetiroQR, error) {
-	ficha := fichaRetiroQR{Materiales: []materialRetiroQR{}, Plantas: []plantaRetiroQR{}}
+	ficha := fichaRetiroQR{Materiales: []materialRetiroQR{}, Plantas: []plantaRetiroQR{}, Cargas: []cargaRetiroQR{}}
 	if !tokenValidoRetiroQR(token) {
 		return ficha, sql.ErrNoRows
 	}
@@ -285,12 +324,21 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 		return ficha, err
 	}
 	ficha.PuedeEmitir = p.ID > 0 && p.permite("mop") && ficha.Estado == "pendiente_validacion" && ficha.Comprobante == nil
-	if ficha.Estado == "autorizado" && ficha.Comprobante != nil {
+	if retiro.Valid {
+		if ficha.Cargas, err = cargasDeRetiroQR(ctx, tx, retiro.Int64); err != nil {
+			return ficha, err
+		}
+	}
+	if (ficha.Estado == "autorizado" || ficha.Estado == "cerrado") && ficha.Comprobante != nil {
 		err = accesoPlantaEntregaQR(ctx, tx, p, ficha.Comprobante.PlantaID)
 		if err != nil && !errors.Is(err, errSinPermiso) {
 			return ficha, err
 		}
-		ficha.PuedeEntregar = err == nil && slices.ContainsFunc(ficha.Materiales, func(m materialRetiroQR) bool { return m.Pendiente > 0 })
+		habilitada := err == nil
+		ficha.PuedeEntregar = habilitada && ficha.Estado == "autorizado" &&
+			slices.ContainsFunc(ficha.Materiales, func(m materialRetiroQR) bool { return m.Pendiente > 0 })
+		// Pendiente de confirmar con el MOP quién autoriza la corrección de una carga.
+		ficha.PuedeCorregir = habilitada && slices.ContainsFunc(ficha.Cargas, func(c cargaRetiroQR) bool { return !c.Corregida })
 	}
 	if ficha.PuedeEmitir {
 		ficha.FechaMinimaRetiro, err = fechaMinimaRetiroQR(time.Now())
@@ -371,7 +419,7 @@ func (s *Servidor) obtenerRetiroQR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ficha, err := s.cargarFichaRetiroQR(r.Context(), r.PathValue("token"), p)
-	if enChancadora && (errors.Is(err, sql.ErrNoRows) || err == nil && !ficha.PuedeEntregar) {
+	if enChancadora && (errors.Is(err, sql.ErrNoRows) || err == nil && !ficha.PuedeEntregar && !ficha.PuedeCorregir) {
 		escribirError(w, http.StatusNotFound, "retiro_no_pendiente", "Este retiro no está pendiente de entrega en tus plantas", nil)
 		return
 	}
@@ -400,7 +448,12 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 		reservas = ` JOIN LATERAL (SELECT SUM(a.cantidad_m3-a.entregado_m3-a.liberado_m3) AS pendiente
 			FROM reservas_aridos a WHERE a.retiro_id=q.retiro_id AND a.planta_id=q.planta_id) reserva ON TRUE`
 		saldo = "reserva.pendiente"
-		alcance += " AND p.activa=1 AND (" + estadoRetiroQR + ")='autorizado' AND reserva.pendiente>0"
+		if buscar != "" {
+			// Al buscar un folio también aparecen los retiros completos, para corregir una carga mal registrada.
+			alcance += " AND p.activa=1 AND (" + estadoRetiroQR + ") IN ('autorizado','cerrado')"
+		} else {
+			alcance += " AND p.activa=1 AND (" + estadoRetiroQR + ")='autorizado' AND reserva.pendiente>0"
+		}
 	}
 	if enChancadora && tokenValidoRetiroQR(buscar) {
 		alcance += " AND q.token=?"

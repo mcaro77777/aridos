@@ -82,16 +82,18 @@ La compra directa está desactivada por defecto. Con esa configuración el porta
 |---|---|---|
 | MOP | `/mop` → Trámites → Nueva solicitud | Registra al titular, selecciona planta y materiales, revisa los m³ solicitados y aprueba los disponibles. Entrega la autorización impresa con el folio del trámite. |
 | Atención municipal | `/atencion` → Giros municipales | Abre la autorización y registra el número del giro emitido por el sistema municipal. El monto corresponde a los m³ aprobados y a la tarifa guardada al autorizar. |
-| Tesorería municipal | `/tesoreria` → Pagos municipales | Busca el giro, coteja el monto y registra el folio y la fecha del comprobante oficial de Caja. Si el titular informó un correo, recibe una constancia con las copias configuradas en Administración. |
-| MOP | `/mop` → Trámites | Después de acreditado el pago, coteja la identidad, confirma la fecha y emite el comprobante de retiro en la planta autorizada. |
-| Chancadora | `/chancadora` → Entregas | Revisa los documentos, elige entrega total o parcial y registra fecha efectiva, chofer, patente y volumen cargado. |
+| Tesorería municipal | `/tesoreria` → Pagos municipales | Busca el giro y digita el número, la fecha y el monto del comprobante oficial de Caja. La pantalla compara el monto con el giro y rechaza fechas anteriores al giro. Si el titular informó un correo, recibe una constancia con las copias configuradas en Administración. |
+| MOP | `/mop` → Trámites | Después de acreditado el pago, digita el RUT leído en la cédula, confirma la fecha y emite el comprobante de retiro en la planta autorizada. |
+| Chancadora | `/chancadora` → Entregas | Compara la cédula con el titular, digita el folio del comprobante timbrado, elige entrega total o parcial y revisa el resumen de la carga antes de registrarla. Si una carga quedó mal registrada, busca el folio y usa **Me equivoqué, corregir esta carga**. |
 | Administración | `/administracion` | Administra usuarios y perfiles, plantas, tarifas y correos de copia. Asigna las plantas correspondientes a los usuarios MOP y de Chancadora. |
 
-En Tesorería, **Pendientes** muestra los giros por cobrar y **Pagados** permite consultar el comprobante de Caja. El acceso separado para el cierre del período es `/tesoreria?seccion=rendiciones&cierre=1`, con las opciones de conciliación y rendiciones para el personal autorizado.
+En Tesorería, **Pendientes** muestra los giros por cobrar y **Pagados** permite consultar el comprobante de Caja. Una búsqueda revisa todas las etapas y marca los trámites anulados con **Anulado · no cobrar**. El acceso separado para el cierre del período es `/tesoreria?seccion=rendiciones&cierre=1`, con las opciones de conciliación y rendiciones para el personal autorizado.
 
-El mismo folio permite seguir los documentos y el saldo hasta la última carga. Al aprobar la disponibilidad se reservan los m³. Una anulación del MOP con motivo libera la reserva de un trámite impago. La visación posterior al pago conserva esa reserva. Cada carga descuenta del stock físico únicamente el volumen entregado.
+El mismo folio permite seguir los documentos y el saldo hasta la última carga. Cada ficha muestra **Qué hacer ahora** y la línea de 5 pasos: MOP, Giro, Caja, MOP y Planta. Al aprobar la disponibilidad se reservan los m³. Una anulación del MOP con motivo libera la reserva de un trámite impago. Si el trámite ya tiene giro, el MOP debe confirmar que la Municipalidad lo dejó sin efecto. La visación posterior al pago conserva esa reserva. Cada carga descuenta del stock físico únicamente el volumen entregado.
 
-**Resumen** muestra trámites por etapa, pagos acreditados por Caja y m³ entregados por material. Cada indicador abre su detalle. Para consultar documentos anteriores se conserva el acceso al historial.
+**Resumen** es la pantalla inicial del MOP. Un semáforo indica lo que se puede autorizar por material, los trámites que esperan al vecino con sus días sin movimiento y lo que hay que revisar: trámites sin movimiento hace 30 días o más y anulaciones con giro emitido. También muestra trámites por etapa, pagos acreditados por Caja y m³ entregados por material. Cada indicador abre su detalle.
+
+Reglas provisionales que requieren confirmación del MOP o de la Municipalidad: el plazo de 30 días para revisar reservas (`diasAlertaTramite`), quién deja sin efecto un giro emitido, quién autoriza la corrección de una carga y si un tercero con poder puede retirar en planta. Para consultar documentos anteriores se conserva el acceso al historial.
 
 El personal también puede ingresar por `/acceso`. El vecino puede tramitar presencialmente sin tener cuenta en el portal. Un administrador puede vincular la ficha desde **Administración → Clientes** para que el vecino consulte sus antecedentes.
 

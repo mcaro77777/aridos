@@ -7,6 +7,66 @@
       <button type="button" class="boton boton--secundario" (click)="cargar()">Reintentar</button>
     </div>
   } @else if (resumen(); as datos) {
+    <section class="semaforo" aria-label="Qué requiere tu atención hoy">
+      <article class="tarjeta luz luz--verde" aria-labelledby="titulo-verde">
+        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-verde">Puedes autorizar</h2></header>
+        @if (datos.disponibles?.length) {
+          <ul class="disponibles">
+            @for (d of datos.disponibles; track d.materialId) {
+              <li>
+                <div class="fila"><strong>{{ d.material }}</strong><span><strong>{{ d.disponibleM3 | number:'1.0-3' }} m³</strong> libres</span></div>
+                <div class="barra barra--stock" aria-hidden="true">
+                  <span class="disponible" [style.width.%]="proporcion(d.disponibleM3, d.fisicoM3)"></span>
+                  <span class="reservado" [style.width.%]="proporcion(d.reservadoM3, d.fisicoM3)"></span>
+                </div>
+                <small>{{ d.fisicoM3 | number:'1.0-3' }} m³ en planta · {{ d.reservadoM3 | number:'1.0-3' }} m³ ya comprometidos</small>
+              </li>
+            }
+          </ul>
+        } @else { <p>No hay material registrado en tus plantas.</p> }
+        <a class="enlace pie" routerLink="/mop" [queryParams]="{ seccion: 'tramites', nueva: 1 }">Nueva solicitud <app-icono class="flecha" nombre="volver" /></a>
+      </article>
+
+      <article class="tarjeta luz luz--amarilla" aria-labelledby="titulo-amarillo">
+        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-amarillo">Esperando al vecino</h2></header>
+        @if (esperando().length) {
+          <ul class="esperas">
+            @for (e of esperando(); track e.etapa) {
+              <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', estado: e.etapa }">
+                <strong>{{ e.cantidad }}</strong>
+                <span>{{ nombreEtapa(e.etapa) }}<small>@if (e.diasMaximo === 0) { Todos tuvieron movimiento hoy } @else { El más antiguo lleva {{ e.diasMaximo }} {{ e.diasMaximo === 1 ? 'día' : 'días' }} sin moverse }</small></span>
+                <app-icono class="flecha" nombre="volver" />
+              </a></li>
+            }
+          </ul>
+        } @else { <p>Ningún trámite está esperando al vecino.</p> }
+      </article>
+
+      <article class="tarjeta luz luz--roja" aria-labelledby="titulo-rojo">
+        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-rojo">Revisar</h2></header>
+        @if (datos.alertas; as alertas) {
+          @if (alertas.antiguos || alertas.anuladosConGiro) {
+            <ul class="esperas">
+              @if (alertas.antiguos) {
+                <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'antiguos', estado: 'todos' }">
+                  <strong>{{ alertas.antiguos }}</strong>
+                  <span>Sin movimiento hace {{ alertas.diasAlerta }} días o más<small>Material reservado que nadie viene a pagar o retirar</small></span>
+                  <app-icono class="flecha" nombre="volver" />
+                </a></li>
+              }
+              @if (alertas.anuladosConGiro) {
+                <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'anulados_giro', estado: 'todos' }">
+                  <strong>{{ alertas.anuladosConGiro }}</strong>
+                  <span>Anulados con giro emitido<small>Confirma con Tesorería que no se cobraron</small></span>
+                  <app-icono class="flecha" nombre="volver" />
+                </a></li>
+              }
+            </ul>
+          } @else { <p>Todo en orden: no hay trámites para revisar.</p> }
+        }
+      </article>
+    </section>
+
     <section class="tarjeta panel-etapas" aria-labelledby="titulo-etapas">
       <header class="cabecera">
         <h2 id="titulo-etapas">Trámites presenciales por etapa</h2>
@@ -30,23 +90,6 @@
     </section>
 
     <div class="indicadores">
-      <section class="tarjeta indicador" aria-labelledby="titulo-entregas">
-        <h2 id="titulo-entregas">Avance de entregas</h2>
-        @let avance = datos.avanceGeneral;
-        <div class="entregas">
-          <div class="anillo" [style.--entregado]="proporcion(avance.entregadoM3, avance.compradoM3) + '%'">
-            <strong [attr.aria-label]="avance.porcentaje + '% entregado'">{{ avance.porcentaje | number }}%</strong>
-          </div>
-          <dl class="leyenda">
-            <div><dt><i class="muestra entregado"></i>Entregado</dt><dd>{{ avance.entregadoM3 | number:'1.0-3' }} m³</dd></div>
-            <div><dt><i class="muestra pendiente"></i>Por entregar</dt><dd>{{ (avance.compradoM3 - avance.entregadoM3) | number:'1.0-3' }} m³</dd></div>
-          </dl>
-        </div>
-        <a class="enlace pie" routerLink="/mop" [queryParams]="{ seccion: 'tramites', pagados: 1 }">
-          Ver trámites pagados <app-icono class="flecha" nombre="volver" />
-        </a>
-      </section>
-
       <section class="tarjeta indicador" aria-labelledby="titulo-stock">
         <h2 id="titulo-stock">Stock en planta</h2>
         <div class="volumen"><strong>{{ datos.stock.fisicoM3 | number:'1.0-3' }} <small>m³ en total</small></strong>
@@ -74,7 +117,7 @@
     </div>
 
     <section class="tarjeta materiales" aria-labelledby="titulo-materiales">
-      <header class="cabecera"><h2 id="titulo-materiales">Avance por material</h2></header>
+      <header class="cabecera"><h2 id="titulo-materiales">Avance de entregas por material</h2></header>
       @if (materiales().length) {
         <ul class="materiales__lista">
           @for (material of materiales(); track material.materialId) {

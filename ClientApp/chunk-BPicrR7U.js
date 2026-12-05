@@ -1,1 +1,0 @@
-var o=/^[a-zA-Z0-9_-]{43}$/;var e=/^\/retiro\/[a-zA-Z0-9_-]{43}$/;var t={pendiente_validacion:`Pendiente de validación en el MOP`,autorizado:`Autorizado para retirar`,cerrado:`Retiro completado`,revocado:`Comprobante revocado`,pago_no_vigente:`Pago no vigente`};export{o as n,t as r,e as t};

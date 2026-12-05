@@ -25,7 +25,7 @@ a.enlace:hover, a:hover .material__ver { text-decoration: underline; }
 .etapa__texto { display: grid; gap: .12rem; color: var(--texto-suave); font-size: .85rem; font-weight: 600; line-height: 1.3; }
 .etapa__texto strong { color: var(--texto); font-size: 1.65rem; line-height: 1.1; }
 .etapa .flecha, .importe .flecha { margin-left: auto; color: var(--primario-oscuro); }
-.indicadores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.indicadores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .indicador { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; }
 .indicador h2 small { font-size: .74rem; color: var(--texto-suave); font-weight: 600; }
 .entregas { display: flex; align-items: center; gap: clamp(.75rem, 2vw, 1.6rem); flex: 1; }
@@ -63,12 +63,32 @@ a.enlace:hover, a:hover .material__ver { text-decoration: underline; }
 .material__cantidades { display: flex; justify-content: space-around; gap: .6rem; }
 .alerta { align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .alerta p { margin: 0; }
+// Semáforo: verde lo que se puede autorizar, amarillo lo que espera al vecino, rojo lo que hay que revisar.
+.semaforo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.luz { --luz: var(--exito); --luz-suave: var(--exito-suave); display: flex; flex-direction: column; gap: .7rem; padding: 1rem 1.1rem; border-top: 6px solid var(--luz); }
+.luz--amarilla { --luz: #d89a1c; --luz-suave: var(--advertencia-suave); }
+.luz--roja { --luz: var(--peligro); --luz-suave: var(--peligro-suave); }
+.luz header { display: flex; align-items: center; gap: .55rem; }
+.luz p { margin: 0; color: var(--texto-suave); }
+.foco { width: 1.05rem; height: 1.05rem; border-radius: 50%; background: var(--luz); box-shadow: 0 0 0 4px var(--luz-suave); flex: none; }
+.disponibles { display: grid; gap: .7rem; }
+.disponibles li { display: grid; gap: .3rem; }
+.disponibles .fila { display: flex; justify-content: space-between; gap: .5rem; font-size: .92rem; }
+.disponibles small { font-size: .78rem; color: var(--texto-suave); }
+.esperas { display: grid; gap: .45rem; }
+.esperas a { display: flex; align-items: center; gap: .65rem; padding: .55rem .6rem; color: var(--texto); border: 1px solid var(--borde); border-radius: var(--radio-control); }
+.esperas a:hover { border-color: var(--luz); background: var(--luz-suave); }
+.esperas a > strong { min-width: 2.2rem; font-size: 1.5rem; line-height: 1; text-align: center; color: var(--luz); }
+.esperas span { display: grid; gap: .1rem; font-weight: 650; font-size: .9rem; }
+.esperas small { font-weight: 500; font-size: .78rem; color: var(--texto-suave); }
+.esperas .flecha { margin-left: auto; color: var(--primario-oscuro); }
 @container (max-width: 64rem) {
   .etapa { gap: .4rem; padding: .65rem .5rem; }
   .simbolo { width: 1.85rem; height: 1.85rem; }
   .material { grid-template-columns: minmax(7rem, 1fr) minmax(6rem, 1fr) minmax(9rem, .9fr) auto; }
 }
 @container (max-width: 49rem) {
+  .semaforo { grid-template-columns: 1fr; }
   .etapas, .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cobros { grid-column: 1 / -1; }
   .material { grid-template-columns: 1fr 1fr; gap: .5rem 1rem; }

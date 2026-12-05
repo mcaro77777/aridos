@@ -36,3 +36,10 @@
   .opciones-entrega, .campos, .campos--viaje { grid-template-columns: minmax(0, 1fr); }
   .acciones > .boton { flex: 1 1 auto; }
 }
+
+.titular { margin: 0 0 .6rem; }
+.coincide { display: block; margin-top: .3rem; color: var(--exito); font-weight: 700; }
+.confirmar-carga { padding: .9rem 1rem; border: 2px solid var(--advertencia); border-radius: var(--radio-control); background: var(--advertencia-suave); }
+.confirmar-carga h3 { margin: 0 0 .4rem; font-size: 1.15rem; }
+.confirmar-carga ul { margin: 0 0 .4rem; padding-inline-start: 1.2rem; }
+.confirmar-carga p { margin: 0; font-weight: 700; }

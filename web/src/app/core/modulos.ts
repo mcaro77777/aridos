@@ -10,7 +10,8 @@ export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', '
 export const seccionesTesoreria = new Set(['tramites', 'abonos', 'rendiciones']);
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes', 'pagos', 'inventario']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
-export const seccionesMop = ['inventario', 'tramites', 'resumen-ventas'];
+// El MOP parte en el resumen del día, que muestra lo que requiere su acción.
+export const seccionesMop = ['resumen-ventas', 'tramites', 'inventario'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
@@ -23,11 +24,11 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
     descripcion: 'Acredita los pagos de Caja municipal y consulta sus comprobantes.',
   },
   {
-    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'inventario',
+    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'comprobantes-retiro',
     descripcion: 'Consulta el stock de la planta y registra las entregas de áridos.',
   },
   {
-    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'inventario',
+    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'resumen-ventas',
     descripcion: 'Autoriza la disponibilidad de material y habilita los retiros pagados.',
   },
   {

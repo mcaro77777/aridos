@@ -7,13 +7,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, Subscription } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
-import { estadosRetiroQr, FichaRetiroQr, patronTokenRetiro } from '../../core/retiro-qr';
+import { estadoRetiroEnPalabras, estadosRetiroQr, FichaRetiroQr, mismoRut, patronTokenRetiro } from '../../core/retiro-qr';
+import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { ComprobanteCompraComponent } from '../flujo/comprobante-compra.component';
 
 @Component({
   selector: 'app-ficha-retiro',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent, PasosTramiteComponent],
   templateUrl: './ficha-retiro.component.html',
   styleUrl: './ficha-retiro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,6 +55,24 @@ export class FichaRetiroComponent {
     return /^\d{4}-\d{2}-\d{2}$/.test(fecha) && (!minima || fecha >= minima);
   });
   readonly rut = signal('');
+  /** El MOP digita el RUT leído en la cédula; la pantalla indica si coincide con el trámite. */
+  readonly rutCoincide = computed(() => {
+    const ficha = this.ficha();
+    return !!ficha && mismoRut(this.rut(), ficha.rut);
+  });
+  readonly estadoEnPalabras = computed(() => {
+    const ficha = this.ficha();
+    return ficha ? estadoRetiroEnPalabras(ficha) : '';
+  });
+  /** Equivalencia con las etapas del trámite municipal, para la línea de 5 pasos. */
+  readonly etapaTramite = computed(() => {
+    const ficha = this.ficha();
+    if (!ficha) return '';
+    if (ficha.estado === 'pendiente_validacion') return 'pendiente_visacion';
+    if (ficha.estado === 'cerrado') return 'entregado';
+    if (ficha.estado === 'autorizado') return ficha.materiales.some((m) => m.entregadoM3 > 0) ? 'parcial' : 'autorizado';
+    return '';
+  });
   readonly identidadVerificada = signal(false);
   readonly qr = computed(() => this.api + encodeURIComponent(this.token()) + '/imagen');
   readonly esCliente = this.auth.esCliente;
@@ -110,7 +129,8 @@ export class FichaRetiroComponent {
       next: (ficha) => {
         this.ficha.set(ficha);
         if (ficha.puedeEmitir) {
-          this.rut.set(ficha.rut || '');
+          // El RUT se digita desde la cédula para que el cotejo sea real.
+          this.rut.set('');
           this.fechaRetiro.set(ficha.fechaMinimaRetiro ?? '');
         }
         this.planta.set(ficha.plantas?.length === 1 ? ficha.plantas[0].id : null);
@@ -129,7 +149,7 @@ export class FichaRetiroComponent {
     const planta = this.planta();
     const fechaRetiro = this.fechaRetiro();
     const rut = this.rut().trim();
-    if (!this.ficha()?.puedeEmitir || this.guardando() || !this.identidadVerificada() || !planta || !rut || !this.fechaRetiroValida()) return;
+    if (!this.ficha()?.puedeEmitir || this.guardando() || !this.identidadVerificada() || !planta || !rut || !this.rutCoincide() || !this.fechaRetiroValida()) return;
     this.errorEmision.set('');
     this.guardando.set(true);
     this.emitiendo.emit(true);

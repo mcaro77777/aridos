@@ -76,3 +76,7 @@
   .hoja__final { display: grid; grid-template-columns: 1fr 55mm; gap: 8mm; margin-top: 8mm; break-inside: avoid; }
   .hoja__timbre { min-height: 38mm; border: .6pt dashed #444; padding: 2mm; display: flex; align-items: end; justify-content: center; font-size: 8pt; }
 }
+
+.pasos-retiro { margin-bottom: .5rem; }
+.tarea-mop { margin: 0 0 .75rem; font-size: 1.05rem; }
+.coincide { display: block; margin-top: .3rem; color: var(--exito); font-weight: 700; }

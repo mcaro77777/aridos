@@ -141,6 +141,23 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 	if detalle(cancelado).Estado != "anulado" {
 		t.Fatal("Falta el estado de anulación")
 	}
+	conGiro, err := crear(6, "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = documento(atencion, conGiro, "giro", documentoMunicipal{Giro: "GIRO-A-" + sufijo}); err != nil {
+		t.Fatal(err)
+	}
+	if err = documento(mop, conGiro, "anular", documentoMunicipal{Motivo: "Desistimiento"}); err == nil {
+		t.Fatal("Se anuló un giro emitido sin confirmar que quedó sin efecto")
+	}
+	if err = documento(mop, conGiro, "anular", documentoMunicipal{Motivo: "Desistimiento", GiroSinEfecto: true}); err != nil {
+		t.Fatal(err)
+	}
+	stock(6, 0)
+	if f := detalle(conGiro); f.Estado != "anulado" || f.AnuladoEn == nil || f.Giro == "" {
+		t.Fatalf("anulación con giro: %+v", f)
+	}
 	folio, err := crear(2, "Ana")
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +187,12 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 	}
 	if detalle(folio).Estado != "pendiente_pago" {
 		t.Fatal("Falta giro")
+	}
+	diaHoy, _ := time.Parse(time.DateOnly, hoy)
+	anterior := pago
+	anterior.Fecha = diaHoy.AddDate(0, 0, -1).Format(time.DateOnly)
+	if err = documento(caja, folio, "pago", anterior); err == nil {
+		t.Fatal("Se acreditó un pago con fecha anterior al giro")
 	}
 	incorrecto := pago
 	incorrecto.Monto--
@@ -222,12 +245,43 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 	chofer := insertar("INSERT INTO choferes(nombre) VALUES(?)", "Chofer "+sufijo)
 	vehiculo := insertar("INSERT INTO vehiculos(patente) VALUES(?)", sufijo[len(sufijo)-7:])
 	viaje := entradaEntregaRetiroQR{RUT: f.RUT, FolioComprobante: f.FolioRetiro, IdentidadVerificada: true, Operacion: "00000000-0000-4000-8000-000000000010", Fecha: hoy, Chofer: chofer, Vehiculo: vehiculo, Lineas: []lineaFlujo{{Material: material, Cantidad: 2}}}
+	futura := viaje
+	futura.Operacion = "00000000-0000-4000-8000-000000000009"
+	futura.Fecha = diaHoy.AddDate(0, 0, 1).Format(time.DateOnly)
+	if err = s.registrarEntregaRetiroQR(ctx, operador, f.Token, futura); err == nil {
+		t.Fatal("Se registró una carga con fecha futura")
+	}
+	sinFolio := viaje
+	sinFolio.FolioComprobante = "RET-OTRO"
+	if err = s.registrarEntregaRetiroQR(ctx, operador, f.Token, sinFolio); err == nil {
+		t.Fatal("Se registró una carga con un folio distinto al timbrado")
+	}
 	for _, servidor := range []*Servidor{ensayo, s} {
 		if err = servidor.registrarEntregaRetiroQR(ctx, operador, f.Token, viaje); err != nil {
 			t.Fatal(err)
 		}
 	}
 	stock(4, 4)
+	if ficha, e := s.cargarFichaRetiroQR(ctx, f.Token, operador); e != nil || len(ficha.Cargas) != 1 || ficha.Cargas[0].CantidadM3 != 2 || !ficha.PuedeCorregir || !ficha.PuedeEntregar {
+		t.Fatalf("La ficha debe listar la carga para corregirla: %+v %v", ficha, e)
+	} else {
+		if err = transaccion(func(tx *sql.Tx) error {
+			_, err := revertirDespachoFlujo(ctx, tx, operador, entradaFlujo{ID: ficha.Cargas[0].Viaje, Nota: "Carga registrada dos veces"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		stock(6, 6)
+		corregida, e := s.cargarFichaRetiroQR(ctx, f.Token, operador)
+		if e != nil || !corregida.Cargas[0].Corregida || corregida.PuedeCorregir || detalle(folio).Estado != "autorizado" {
+			t.Fatalf("La corrección debe reintegrar el stock y marcar la carga: %+v %v", corregida, e)
+		}
+		viaje.Operacion = "00000000-0000-4000-8000-000000000012"
+		if err = s.registrarEntregaRetiroQR(ctx, operador, f.Token, viaje); err != nil {
+			t.Fatal(err)
+		}
+		stock(4, 4)
+	}
 	if f := detalle(folio); f.Estado != "parcial" || f.Materiales[0].Entregado != 2 {
 		t.Fatalf("entrega parcial: %+v", f)
 	}
@@ -237,6 +291,10 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 		resumen, err = consultarResumenMunicipal(ctx, tx, mop)
 		return err
 	})
+	if err != nil || resumen.Alertas == nil || resumen.Alertas.AnuladosConGiro != 1 || resumen.Alertas.Antiguos != 0 ||
+		len(resumen.Esperando) != 1 || resumen.Esperando[0].Etapa != "parcial" || len(resumen.Disponibles) != 1 || resumen.Disponibles[0].DisponibleM3 != 0 {
+		t.Fatalf("El semáforo debe mostrar la anulación con giro y el trámite en espera: %+v %v", resumen, err)
+	}
 	if err != nil || resumen.EtapasMunicipales["parcial"] != 1 || resumen.Cobros.RealClp != 600 || resumen.AvanceGeneral.EntregadoM3 != 2 || len(resumen.Materiales) != 1 || resumen.Materiales[0].PendienteM3 != 4 {
 		t.Fatalf("El resumen debe reflejar la entrega parcial y el cobro de Caja de esta planta: %+v %v", resumen, err)
 	}
@@ -313,5 +371,21 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 	}
 	if f := detalle(exitoso); f.Estado != "pendiente_pago" || f.Token != "" {
 		t.Fatalf("No se revirtió el intento de pago duplicado: %+v", f)
+	}
+}
+
+func TestValidarFechaCargaQR(t *testing.T) {
+	ahora := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	emitido := sql.NullTime{Time: time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC), Valid: true}
+	for _, prueba := range []struct {
+		fecha  string
+		valida bool
+	}{{"2026-12-05", true}, {"2026-12-03", true}, {"2026-12-02", false}, {"2026-12-06", false}} {
+		if err := validarFechaCargaQR(prueba.fecha, emitido, ahora); (err == nil) != prueba.valida {
+			t.Fatalf("%s: %v", prueba.fecha, err)
+		}
+	}
+	if err := validarFechaCargaQR("2020-01-01", sql.NullTime{}, ahora); err != nil {
+		t.Fatal(err)
 	}
 }

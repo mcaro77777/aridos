@@ -1,31 +1,32 @@
-<form class="formulario-dialogo" (ngSubmit)="registrar()" aria-labelledby="titulo-dialogo-entrega-venta">
-  <fieldset class="paso">
+<form class="formulario-dialogo" (ngSubmit)="revisando() ? registrar() : revisar()" aria-labelledby="titulo-dialogo-entrega-venta">
+  <fieldset class="paso" [disabled]="revisando()">
     <legend>1. Verifica los documentos</legend>
     @if (compra().comprobanteCaja) {
       <p>Giro municipal <strong>{{ compra().giroMunicipal }}</strong> · Comprobante de Caja <strong>{{ compra().comprobanteCaja }}</strong></p>
     }
+    <p class="titular">Titular <strong>{{ compra().cliente }}</strong> · RUT <strong>{{ rut() }}</strong><br><small>Compara este nombre y RUT con la cédula que te muestran.</small></p>
     <div class="campos">
       <label class="campo">
-        <span class="campo__etiqueta">RUT de la compra</span>
-        <input type="text" name="rut" [ngModel]="rut()" (ngModelChange)="rut.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="16" autocomplete="off" required>
-      </label>
-      <label class="campo">
-        <span class="campo__etiqueta">Folio del comprobante timbrado</span>
-        <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="32" autocomplete="off" required>
+        <span class="campo__etiqueta">Folio escrito en el comprobante timbrado</span>
+        <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="32" autocomplete="off" required
+          placeholder="Ej. RET-…" [attr.aria-invalid]="folio().trim() && !folioCoincide() ? 'true' : null" aria-describedby="folio-cotejo">
+        @if (folio().trim()) {
+          <small id="folio-cotejo" [class.coincide]="folioCoincide()" [class.error-campo]="!folioCoincide()">{{ folioCoincide() ? '✓ Coincide con este retiro' : '✗ No coincide con este retiro' }}</small>
+        }
       </label>
     </div>
     <label class="verificacion">
       <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
-      {{ compra().comprobanteCaja ? 'Revisé la cédula, la autorización de retiro y el comprobante de Caja.' : 'Cotejé el RUT con la cédula y el folio con el comprobante timbrado.' }}
+      La cédula corresponde al titular y el comprobante tiene timbre seco.
     </label>
   </fieldset>
 
-  <fieldset class="paso">
+  <fieldset class="paso" [disabled]="revisando()">
     <legend>2. Elige cuánto vas a entregar</legend>
     <div class="opciones-entrega">
       <label class="opcion-entrega" [class.opcion-entrega--activa]="modo() === 'total'">
         <input type="radio" name="modo" value="total" [ngModel]="modo()" (ngModelChange)="modo.set($event)" [disabled]="guardando()">
-        Entregar todo lo pendiente
+        Entregar todo lo pendiente ({{ totalPendiente() | number:'1.0-3' }} m³)
       </label>
       <label class="opcion-entrega" [class.opcion-entrega--activa]="modo() === 'parcial'">
         <input type="radio" name="modo" value="parcial" [ngModel]="modo()" (ngModelChange)="modo.set($event)" [disabled]="guardando()">
@@ -61,12 +62,14 @@
   </fieldset>
 
   @if (modo()) {
-    <fieldset class="paso">
+    <fieldset class="paso" [disabled]="revisando()">
       <legend>3. Registra el viaje</legend>
       <div class="campos campos--viaje">
         <label class="campo">
           <span class="campo__etiqueta">Fecha de carga</span>
-          <input type="date" name="fecha" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="guardando()" required>
+          <input type="date" name="fecha" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="guardando()" required
+            [attr.min]="fechaMinima()" [attr.max]="hoy" [attr.aria-invalid]="!fechaValida() ? 'true' : null">
+          @if (compra().comprobante?.fechaRetiro; as acordada) { <small>Fecha acordada en el MOP: {{ acordada.split('-').reverse().join('/') }}</small> }
         </label>
         <label class="campo">
           <span class="campo__etiqueta">Chofer</span>
@@ -93,6 +96,17 @@
     </fieldset>
   }
 
+  @if (revisando()) {
+    <section class="confirmar-carga" role="alertdialog" aria-labelledby="titulo-confirmar-carga" aria-describedby="detalle-confirmar-carga">
+      <h3 id="titulo-confirmar-carga">Vas a registrar {{ volumenCarga() | number:'1.0-3' }} m³ en esta carga</h3>
+      <ul id="detalle-confirmar-carga">
+        @for (linea of detalleCarga(); track linea.nombre) { <li><strong>{{ linea.cantidad | number:'1.0-3' }} m³</strong> de {{ linea.nombre }}</li> }
+        <li>Camión <strong>{{ patente() }}</strong> · fecha {{ fecha().split('-').reverse().join('/') }}</li>
+        <li>Después de esta carga quedan <strong>{{ saldoTrasCarga() | number:'1.0-3' }} m³</strong> por retirar.</li>
+      </ul>
+      <p>¿Es lo que va en el camión?</p>
+    </section>
+  }
   @if (errorEntrega()) { <p class="alerta alerta--error" role="alert">{{ errorEntrega() }}</p> }
   @if (modo() && indicacion() && !guardando() && !errorCatalogos() && cantidadesValidas()) {
     <p class="indicacion" id="indicacion-entrega" role="status">{{ indicacion() }}</p>
@@ -101,9 +115,13 @@
     @if (modo()) {
       <button type="submit" class="boton" [disabled]="!puedeGuardar()"
         [attr.aria-describedby]="indicacion() && !guardando() && !errorCatalogos() && cantidadesValidas() ? 'indicacion-entrega' : null">
-        <app-icono nombre="cheque" /> {{ guardando() ? 'Registrando…' : 'Confirmar entrega' }}
+        <app-icono nombre="cheque" /> {{ guardando() ? 'Registrando…' : revisando() ? 'Sí, registrar ' + (volumenCarga() | number:'1.0-3') + ' m³' : 'Revisar carga' }}
       </button>
     }
-    <button type="button" class="boton boton--secundario" [disabled]="guardando()" (click)="cancelar.emit()">Cancelar</button>
+    @if (revisando()) {
+      <button type="button" class="boton boton--secundario" [disabled]="guardando()" (click)="revisando.set(false)">No, corregir</button>
+    } @else {
+      <button type="button" class="boton boton--secundario" [disabled]="guardando()" (click)="cancelar.emit()">Cancelar</button>
+    }
   </div>
 </form>

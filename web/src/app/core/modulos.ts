@@ -7,8 +7,8 @@ export interface ModuloPersonal {
 }
 
 export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes', 'tramites-anteriores']);
-export const seccionesTesoreria = new Set(['tramites', 'pagos', 'abonos', 'rendiciones', 'inventario']);
-export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes']);
+export const seccionesTesoreria = new Set(['tramites', 'abonos', 'rendiciones']);
+export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes', 'pagos', 'inventario']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
 export const seccionesMop = ['inventario', 'tramites', 'resumen-ventas'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);

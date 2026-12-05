@@ -4,24 +4,34 @@
 } @else if (modo === 'lista') {
   <section class="tarjeta ficha">
     <form class="herramientas" role="search" (ngSubmit)="filtrar()">
-      <label class="campo"><span>Buscar trámite</span><input name="buscar" type="search" maxlength="120" placeholder="Folio, RUT o nombre" [(ngModel)]="buscar" /></label>
+      <label class="campo"><span>{{ oficina() === 'tesoreria' ? 'Buscar giro' : 'Buscar trámite' }}</span><input name="buscar" type="search" maxlength="120" [placeholder]="oficina() === 'tesoreria' ? 'N.º de giro, folio MOP o RUT' : oficina() === 'atencion' && filtro === 'girados' ? 'N.º de giro, folio MOP, RUT o nombre' : 'Folio MOP, RUT o nombre'" [(ngModel)]="buscar" /></label>
+      @if (oficina() === 'tesoreria') {
+        <label class="campo"><span>Mostrar pagos</span><select name="pagos" [ngModel]="filtro" (ngModelChange)="filtro = $event; filtrar()">
+          <option value="pendiente_pago">Pendientes</option><option value="pagados">Pagados</option>
+        </select></label>
+      } @else if (oficina() === 'atencion') {
+        <label class="campo"><span>Mostrar giros</span><select name="giros" [ngModel]="filtro" (ngModelChange)="filtro = $event; filtrar()">
+          <option value="pendiente_giro">Pendientes de giro</option><option value="girados">Giros registrados</option>
+        </select></label>
+      } @else {
       <label class="campo"><span>Etapa</span><select name="estado" [(ngModel)]="filtro" (ngModelChange)="filtrar()">
         <option value="todos">Todas las etapas</option>@for (e of claves; track e) { <option [value]="e">{{ estados[e] }}</option> }
       </select></label>
+      }
       <button type="submit" class="boton boton--secundario"><app-icono nombre="buscar" /> Buscar</button>
       @if (oficina() === 'mop') { <button type="button" class="boton nueva" (click)="navegar({nueva: 1})"><app-icono nombre="mas" /> Nueva solicitud</button> }
     </form>
-    @if (materialId || pagados) { <p class="filtro-activo">Mostrando {{ pagados ? 'trámites pagados' : 'trámites' }}{{ materialId ? ' del material seleccionado' : '' }}. <button class="boton boton--texto" type="button" (click)="navegar({materialId: null, pagados: null, estado: 'todos', pagina: 1})">Quitar filtro</button></p> }
+    @if (oficina() !== 'tesoreria' && (materialId || pagados)) { <p class="filtro-activo">Mostrando {{ pagados ? 'trámites pagados' : 'trámites' }}{{ materialId ? ' del material seleccionado' : '' }}. <button class="boton boton--texto" type="button" (click)="navegar({materialId: null, pagados: null, estado: 'todos', pagina: 1})">Quitar filtro</button></p> }
     @if (error()) {
       <p class="alerta alerta--error" role="alert">{{ error() }} <button type="button" class="boton boton--texto" (click)="actualizar()">Reintentar</button></p>
     } @else if (cargando()) {
       <p role="status" class="mensaje">Consultando trámites…</p>
     } @else if (filas().length) {
       <div class="tabla-scroll"><table>
-        <thead><tr><th>Folio</th><th>Solicitante</th><th>Planta</th><th>Etapa</th><th>Monto</th><th><span class="solo-lector">Acción</span></th></tr></thead>
+        <thead><tr><th>Folio MOP</th><th>Solicitante</th>@if (oficina() === 'tesoreria') { <th>Giro municipal</th><th>Comprobante de Caja</th> } @else if (oficina() === 'atencion' && filtro === 'girados') { <th>Giro municipal</th><th>Pago</th> } @else { <th>Planta</th><th>Etapa</th> }<th>Monto</th><th><span class="solo-lector">Acción</span></th></tr></thead>
         <tbody>@for (t of filas(); track t.folio) {
-          <tr><td><strong>{{ t.folio }}</strong><small>{{ t.creadoEn | date:'dd/MM/yyyy' }}</small></td><td>{{ t.cliente }}<small>{{ t.rut }}</small></td><td>{{ t.planta }}</td>
-            <td><span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span></td>
+          <tr><td><strong>{{ t.folio }}</strong><small>{{ t.creadoEn | date:'dd/MM/yyyy' }}</small></td><td>{{ t.cliente }}<small>{{ t.rut }}</small></td>
+            @if (oficina() === 'tesoreria') { <td>{{ t.giro }}</td><td>{{ t.comprobante || 'Por pagar' }}</td> } @else if (oficina() === 'atencion' && filtro === 'girados') { <td>{{ t.giro }}</td><td>{{ t.estado === 'anulado' ? 'Anulado' : t.comprobante ? 'Pagado' : 'Pendiente de pago' }}</td> } @else { <td>{{ t.planta }}</td><td><span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span></td> }
             <td>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
             <td><button type="button" class="boton boton--secundario" (click)="navegar({folio: t.folio})">{{ accionFila(t) }}</button></td></tr>
         }</tbody>
@@ -33,8 +43,9 @@
         </div></nav>
       }
     } @else {
-      <p class="mensaje" role="status">{{ buscar ? 'No encontramos trámites con esos datos.' : filtro === 'pendiente_giro' ? 'No hay autorizaciones pendientes de giro.' : filtro === 'pendiente_pago' ? 'No hay giros pendientes de pago.' : 'No hay trámites para esta selección.' }}
-        @if (filtro !== 'todos' || buscar) { <button class="boton boton--texto" type="button" (click)="navegar({estado: 'todos', buscar: null, pagina: 1, materialId: null, pagados: null})">Ver todos los trámites</button> }
+      <p class="mensaje" role="status">{{ buscar ? 'No encontramos trámites con esos datos.' : filtro === 'pendiente_giro' ? 'No hay autorizaciones pendientes de giro.' : filtro === 'pendiente_pago' ? 'No hay giros pendientes de pago.' : filtro === 'girados' ? 'Aún no hay giros registrados.' : 'No hay trámites para esta selección.' }}
+        @if (oficina() !== 'mop' && buscar) { <button class="boton boton--texto" type="button" (click)="buscar = ''; filtrar()">Limpiar búsqueda</button> }
+        @if (oficina() === 'mop' && (filtro !== 'todos' || buscar)) { <button class="boton boton--texto" type="button" (click)="navegar({estado: 'todos', buscar: null, pagina: 1, materialId: null, pagados: null})">Ver todos los trámites</button> }
       </p>
     }
   </section>
@@ -42,11 +53,18 @@
 } @else {
   <div class="banda solo-pantalla">
     <button class="boton boton--secundario" type="button" (click)="navegar({folio: null, nueva: null})" [disabled]="enviando()"><app-icono nombre="volver" /> Volver a trámites</button>
-    @if (seleccion(); as t) { <button class="boton boton--secundario" type="button" (click)="imprimir()"><app-icono nombre="imprimir" /> {{ t.estado === 'anulado' ? 'Imprimir constancia de anulación' : 'Imprimir autorización' }}</button> }
+    @if (seleccion(); as t) { @if (oficina() !== 'tesoreria') { <button class="boton boton--secundario" type="button" (click)="imprimir()"><app-icono nombre="imprimir" /> {{ t.estado === 'anulado' ? 'Imprimir constancia de anulación' : 'Imprimir autorización' }}</button> } }
   </div>
   @if (cargando()) { <p class="mensaje" role="status">Abriendo el trámite…</p> }
   @if (error()) { <div class="alerta alerta--error solo-pantalla" role="alert">{{ error() }} <button class="boton boton--texto" type="button" (click)="actualizar()" [disabled]="enviando()">Actualizar ficha</button></div> }
   @if (seleccion(); as t) {
+    @if (oficina() === 'tesoreria') {
+      <article class="tarjeta ficha"><h2>Giro municipal {{ t.giro }}</h2>
+        <p>{{ t.cliente }} · RUT {{ t.rut }} · Folio {{ t.folio }}</p>
+        <strong>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>
+        @if (t.comprobante) { <p>Comprobante de Caja <strong>{{ t.comprobante }}</strong> · Pagado el {{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</p> }
+      </article>
+    } @else {
     <article class="tarjeta ficha documento">
       <header class="banda">
         <div><small class="solo-impresion">Ministerio de Obras Públicas · Rapa Nui</small><h2>{{ t.estado === 'anulado' ? 'Constancia de solicitud anulada' : 'Autorización de disponibilidad' }}</h2><strong>{{ t.folio }}</strong></div>
@@ -72,6 +90,7 @@
       <div class="banda pie"><p>{{ indicaciones[t.estado] }}</p><div><small>Total del trámite</small><strong class="total">{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div></div>
       @if (t.motivoAnulacion) { <p><strong>Motivo de anulación</strong> · {{ t.motivoAnulacion }}</p> }
     </article>
+    }
     @if (t.estado === 'pendiente_giro' && oficina() === 'atencion') {
       <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('giro')">
         <h2>Registrar giro municipal</h2>
@@ -81,12 +100,12 @@
     }
     @if (t.estado === 'pendiente_pago' && oficina() === 'tesoreria') {
       <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('pago')">
-        <h2>Acreditar pago de Caja</h2>
+        <h2>Registrar pago</h2>
         <div class="herramientas">
           <label class="campo"><span>Número del comprobante municipal</span><input name="recibo" [(ngModel)]="comprobante" required maxlength="100" /></label>
           <label class="campo"><span>Fecha del pago</span><input type="date" name="fechaPago" [(ngModel)]="fechaPago" required /></label>
           <label class="campo"><span>Monto del comprobante ($)</span><input type="number" name="monto" [(ngModel)]="pago" required min="1" step="1" /></label>
-          <button type="submit" class="boton" [disabled]="enviando() || !comprobante.trim()"><app-icono nombre="cheque" /> Acreditar pago</button>
+          <button type="submit" class="boton" [disabled]="enviando() || !comprobante.trim()"><app-icono nombre="cheque" /> Confirmar pago</button>
         </div>
       </form>
     }

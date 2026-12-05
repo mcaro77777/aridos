@@ -1,0 +1,1 @@
+import{t as Gt}from"./chunk-s8GtIbHR.js";import"./main-YQIGPSA7.js";import"./chunk-BKnD1MrQ.js";import"./chunk-BTAByL1Y.js";import"./chunk-BSEM2SuY.js";import"./chunk-D-d7f7av.js";export{Gt as FichaRetiroComponent};

@@ -108,6 +108,9 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 			where += " AND (" + estadoTramiteMunicipalSQL + ")=?"
 			args = append(args, estado)
 		}
+		if params.Get("girados") == "1" {
+			where += " AND t.giro IS NOT NULL"
+		}
 		if params.Get("pagados") == "1" {
 			where += " AND t.pago_id IS NOT NULL"
 		}

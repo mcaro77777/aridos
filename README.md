@@ -87,11 +87,13 @@ La compra directa está desactivada por defecto. Con esa configuración el porta
 | Chancadora | `/chancadora` → Entregas | Revisa los documentos, elige entrega total o parcial y registra fecha efectiva, chofer, patente y volumen cargado. |
 | Administración | `/administracion` | Administra usuarios y perfiles, plantas, tarifas y correos de copia. Asigna las plantas correspondientes a los usuarios MOP y de Chancadora. |
 
+En Tesorería, **Pendientes** muestra los giros por cobrar y **Pagados** permite consultar el comprobante de Caja. El acceso separado para el cierre del período es `/tesoreria?seccion=rendiciones&cierre=1`, con las opciones de conciliación y rendiciones para el personal autorizado.
+
 El mismo folio permite seguir los documentos y el saldo hasta la última carga. Al aprobar la disponibilidad se reservan los m³. Una anulación del MOP con motivo libera la reserva de un trámite impago. La visación posterior al pago conserva esa reserva. Cada carga descuenta del stock físico únicamente el volumen entregado.
 
 **Resumen** muestra trámites por etapa, pagos acreditados por Caja y m³ entregados por material. Cada indicador abre su detalle. Para consultar documentos anteriores se conserva el acceso al historial.
 
-El personal también puede ingresar por `/acceso`. El vecino puede tramitar presencialmente sin tener cuenta en el portal. Un administrador puede vincular la ficha desde **Atención municipal → Clientes** para que el vecino consulte sus antecedentes.
+El personal también puede ingresar por `/acceso`. El vecino puede tramitar presencialmente sin tener cuenta en el portal. Un administrador puede vincular la ficha desde **Administración → Clientes** para que el vecino consulte sus antecedentes.
 
 ### Venta directa en el MOP (canal opcional)
 
@@ -109,7 +111,7 @@ Los clientes inician sesión en `/portal` para consultar los trámites vinculado
 
 1. En Easypanel, configura `APP_BASE_URL` con el dominio HTTPS que usan los clientes y `ARIDOS_REGISTRO_PUBLICO=1`. El modo `directo` es el predeterminado y utiliza las tablas del flujo comercial.
 2. En `/portal`, el cliente elige crear una cuenta y escribe su nombre, correo y contraseña. La cuenta y su ficha se guardan al enviar el formulario y puede iniciar sesión de inmediato.
-3. Para vincular **Compras anteriores**, un administrador verifica a quién pertenece la ficha desde **Atención municipal → Clientes**. La vinculación queda disponible para cuentas habilitadas por el personal o confirmadas mediante enlace.
+3. Para vincular **Compras anteriores**, un administrador verifica a quién pertenece la ficha desde **Administración → Clientes**. La vinculación queda disponible para cuentas habilitadas por el personal o confirmadas mediante enlace.
 
 Para solicitar confirmación por correo a los nuevos clientes, cambia `ARIDOS_REGISTRO_MODO` a `correo`. Aplica `documentacion/migracion_registro_publico.sql` y configura `ARIDOS_SMTP_HOST`, `ARIDOS_SMTP_USUARIO`, `ARIDOS_SMTP_CLAVE` y `ARIDOS_SMTP_REMITENTE`. Usa `ARIDOS_SMTP_PUERTO=587` con `ARIDOS_SMTP_TLS=starttls`, o `465` con `implicito`, según el proveedor. El enlace vence a los 30 minutos.
 

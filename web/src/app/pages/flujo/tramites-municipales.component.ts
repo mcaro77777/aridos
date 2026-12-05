@@ -69,6 +69,15 @@ export class TramitesMunicipalesComponent implements OnInit {
       this.buscar = q.get('buscar') || '';
       this.materialId = q.get('materialId') || '';
       this.pagados = q.get('pagados') === '1';
+      if (this.oficina() === 'tesoreria') {
+        this.filtro = this.pagados ? 'pagados' : 'pendiente_pago';
+        this.materialId = '';
+      }
+      if (this.oficina() === 'atencion') {
+        this.filtro = q.get('girados') === '1' ? 'girados' : 'pendiente_giro';
+        this.materialId = '';
+        this.pagados = false;
+      }
       this.pagina = Math.max(1, Number(q.get('pagina')) || 1);
       this.modo = q.has('folio') ? 'detalle' : this.oficina() === 'mop' && q.get('nueva') === '1' ? 'nueva' : 'lista';
       this.mostrandoAnulacion.set(false);
@@ -91,6 +100,7 @@ export class TramitesMunicipalesComponent implements OnInit {
         .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
           next: datos => {
             this.seleccion.set(datos);
+            this.pago = datos.total;
             this.fechaPago = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
             this.cargando.set(false);
           },
@@ -99,7 +109,8 @@ export class TramitesMunicipalesComponent implements OnInit {
       return;
     }
     let params = new HttpParams().set('pagina', this.pagina);
-    if (this.filtro !== 'todos') params = params.set('estado', this.filtro);
+    if (this.filtro === 'girados') params = params.set('girados', '1');
+    else if (this.filtro !== 'todos' && this.filtro !== 'pagados') params = params.set('estado', this.filtro);
     if (this.buscar.trim()) params = params.set('buscar', this.buscar.trim());
     if (this.pagados) params = params.set('pagados', '1');
     if (this.materialId) params = params.set('materialId', this.materialId);
@@ -122,6 +133,14 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   filtrar(pagina = 1): void {
+    if (this.oficina() === 'atencion') {
+      this.navegar({ girados: this.filtro === 'girados' ? 1 : null, estado: null, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null });
+      return;
+    }
+    if (this.oficina() === 'tesoreria') {
+      this.navegar({ pagados: this.filtro === 'pagados' ? 1 : null, estado: null, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null });
+      return;
+    }
     this.navegar({ estado: this.filtro, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null });
   }
 
@@ -132,7 +151,7 @@ export class TramitesMunicipalesComponent implements OnInit {
 
   accionFila(t: TramiteMunicipal): string {
     if (t.estado === 'pendiente_giro' && this.oficina() === 'atencion') return 'Registrar giro';
-    if (t.estado === 'pendiente_pago' && this.oficina() === 'tesoreria') return 'Acreditar pago';
+    if (this.oficina() === 'tesoreria') return t.comprobante ? 'Ver comprobante' : 'Registrar pago';
     if (t.estado === 'pendiente_visacion' && this.oficina() === 'mop') return 'Revisar retiro';
     return 'Ver trámite';
   }
@@ -156,7 +175,7 @@ export class TramitesMunicipalesComponent implements OnInit {
           this.enviando.set(false);
           this.procesando.emit(false);
           this.mostrandoAnulacion.set(false);
-          this.aviso.set(accion === 'pago' ? 'Pago municipal acreditado.' : accion === 'giro' ? 'Giro municipal registrado.' : 'Trámite anulado.');
+          this.aviso.set(accion === 'pago' ? 'Pago registrado. El vecino puede presentar su comprobante en el MOP para autorizar el retiro.' : accion === 'giro' ? 'Giro ' + actualizado.giro + ' registrado. El vecino ya puede pagar en Tesorería municipal.' : 'Trámite anulado.');
         },
         error: err => {
           this.procesando.emit(false);

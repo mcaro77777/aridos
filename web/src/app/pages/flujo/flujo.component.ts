@@ -8,7 +8,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { ErrorApi } from '../../core/modelos';
-import { ModuloPersonal, modulosPersonal, seccionesAnterioresAtencion, seccionesAnterioresMop, seccionesAnterioresTesoreria, seccionesMop, seccionesTesoreria } from '../../core/modulos';
+import { ModuloPersonal, modulosPersonal, seccionesAnterioresMop, seccionesAnterioresTesoreria, seccionesMop, seccionesTesoreria } from '../../core/modulos';
 import { patronTokenRetiro } from '../../core/retiro-qr';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
@@ -129,7 +129,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
           </div>
         }
       </header>
-      <nav class="secciones" [hidden]="detalleDeVenta()" [class.secciones--portal]="enPortal" [class.secciones--operacion]="enMop || enChancadora" [class.secciones--visibles]="enAtencion || enTesoreria || enMop || enChancadora"
+      <nav class="secciones" [hidden]="detalleDeVenta() || ((enTesoreria || enAtencion) && seccion() === 'tramites')" [class.secciones--portal]="enPortal" [class.secciones--operacion]="enMop || enChancadora" [class.secciones--visibles]="enAtencion || enTesoreria || enMop || enChancadora"
         [attr.aria-label]="enPortal ? 'Opciones de tu portal' : modulo ? 'Opciones de ' + modulo.nombre : 'Secciones del módulo'">
         <div class="secciones__opciones">
           @for (item of disponibles(); track item.clave) {
@@ -610,15 +610,11 @@ export class FlujoComponent {
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0))
       .filter((s) => rol !== 'administrador' || !seccionesOcultasAdministracion.has(s.clave))
       .filter((s) => !this.enChancadora || s.clave === 'inventario' || s.clave === 'comprobantes-retiro')
-      .filter((s) => !this.enAtencion || !seccionesAnterioresAtencion.has(s.clave))
+      .filter((s) => !this.enAtencion || s.clave === 'tramites')
       .filter((s) => !this.enTesoreria || seccionesTesoreria.has(s.clave))
       .map((s) => this.enTesoreria ? { ...s, ...encabezadosTesoreria[s.clave] }
         : this.enAtencion && s.clave === 'tramites'
         ? { ...s, titulo: 'Giros municipales', ayuda: 'Busca la autorización del MOP y registra el número del giro municipal.' }
-        : this.enAtencion && s.clave === 'seguimiento'
-        ? { ...s, titulo: 'Compras anteriores', ayuda: 'Consulta el estado de compras directas ya registradas.' }
-        : this.enAtencion && s.clave === 'inventario'
-        ? { ...s, titulo: 'Disponibilidad', ayuda: 'Consulta cuánto material hay disponible en cada planta.' }
         : this.enChancadora && s.clave === 'inventario'
         ? { ...s, titulo: 'Stock', ayuda: 'Consulta cuánto árido hay en planta, cuánto está disponible y cuánto está reservado.' }
         : s);
@@ -720,8 +716,14 @@ export class FlujoComponent {
         void this.router.navigate(['/administracion'], { queryParams: { seccion: pedida }, replaceUrl: true });
         return;
       }
-      const accesoAnteriorAtencion = this.enAtencion && pedida !== null && seccionesAnterioresAtencion.has(pedida);
-      const accesoAnteriorTesoreria = this.enTesoreria && pedida !== null && seccionesAnterioresTesoreria.has(pedida);
+      if (this.enAtencion && pedida === 'clientes' && this.puedeAdministrar()) {
+        void this.router.navigate(['/administracion'], { queryParams: { seccion: 'clientes' }, replaceUrl: true });
+        return;
+      }
+      const accesoAnteriorAtencion = this.enAtencion && pedida !== null && pedida !== 'tramites';
+      const esCierre = pedida === 'abonos' || pedida === 'rendiciones';
+      const accesoAnteriorTesoreria = this.enTesoreria && pedida !== null
+        && (seccionesAnterioresTesoreria.has(pedida) || esCierre && this.parametros().get('cierre') !== '1');
       const accesoAnteriorMop = this.enMop && pedida !== null && seccionesAnterioresMop.has(pedida);
       const accesoAnteriorChancadora = this.enChancadora && (pedida === 'retiros' || pedida === 'viajes');
       const accesoOcultoAdministracion = this.modulo?.rol === 'administrador' && pedida !== null && seccionesOcultasAdministracion.has(pedida);
@@ -816,7 +818,8 @@ export class FlujoComponent {
       return;
     }
     if (this.guardando() || id === this.seccion()) return;
-    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id }, replaceUrl: true });
+    const cierre = this.enTesoreria && (id === 'abonos' || id === 'rendiciones');
+    void this.router.navigate([], { relativeTo: this.ruta, queryParams: { seccion: id, cierre: cierre ? 1 : null }, replaceUrl: true });
   }
 
   abrirVentaPresencial(folio?: string): void {

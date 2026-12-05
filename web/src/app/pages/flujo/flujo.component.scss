@@ -13,6 +13,7 @@
 .cabecera-flujo--detalle h1 { margin: 0; }
 
 .secciones { margin-bottom: 1rem; }
+.secciones[hidden] { display: none; }
 .secciones__opciones { display: flex; flex-wrap: wrap; gap: .35rem; }
 .secciones__selector { display: none; }
 .secciones--operacion button.seccion { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }

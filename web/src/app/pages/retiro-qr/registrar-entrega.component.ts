@@ -41,8 +41,6 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly identidadVerificada = signal(false);
   readonly chofer = signal<number | null>(null);
   readonly vehiculo = signal<number | null>(null);
-  readonly contingencia = signal(false);
-  readonly referenciaContingencia = signal('');
   readonly fecha = signal(this.fechaLocal());
   readonly materiales = computed(() => this.compra().materiales.filter((material) => material.pendienteM3 > 0));
   readonly lineas = computed(() => this.materiales().map((material) => ({
@@ -62,7 +60,6 @@ export class RegistrarEntregaComponent implements OnInit {
     if (!this.cantidadesValidas()) return 'Corrige las cantidades de la carga.';
     if (!this.lineas().length) return 'Escribe la cantidad que cargas de al menos un material.';
     if (!this.fecha() || !this.chofer() || !this.vehiculo()) return 'Completa la fecha, el chofer y el vehículo.';
-    if (this.contingencia() && !this.referenciaContingencia().trim()) return 'Escribe la referencia del registro en papel.';
     if (!this.rut().trim() || !this.folio().trim()) return 'Completa el RUT y el folio del comprobante.';
     if (!this.identidadVerificada()) return 'Marca la casilla cuando hayas revisado ambos documentos.';
     return '';
@@ -110,7 +107,6 @@ export class RegistrarEntregaComponent implements OnInit {
       chofer: this.chofer(),
       vehiculo: this.vehiculo(),
       lineas: this.lineas(),
-      referenciaContingencia: this.contingencia() ? this.referenciaContingencia().trim() : '',
     }).pipe(takeUntilDestroyed(this.destruccion), finalize(() => {
       this.guardando.set(false);
       this.procesando.emit(false);

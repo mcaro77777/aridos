@@ -87,16 +87,6 @@
       } @else if (!choferes().length || !vehiculos().length) {
         <p class="alerta alerta--info" role="status">Pide que registren en Catálogos el chofer o el vehículo que falta para esta carga.</p>
       }
-      <label class="verificacion">
-        <input type="checkbox" name="contingencia" [ngModel]="contingencia()" (ngModelChange)="contingencia.set($event)" [disabled]="guardando()">
-        Anoté esta entrega en papel durante una caída del sistema.
-      </label>
-      @if (contingencia()) {
-        <label class="campo">
-          <span class="campo__etiqueta">Referencia del registro en papel</span>
-          <input type="text" name="referenciaContingencia" [ngModel]="referenciaContingencia()" (ngModelChange)="referenciaContingencia.set($event)" [disabled]="guardando()" maxlength="80" required>
-        </label>
-      }
     </fieldset>
   }
 

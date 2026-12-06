@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const clavePerfil claveContexto = "perfil"
@@ -88,7 +89,17 @@ func validarClave(clave, guardada string) bool {
 
 func correoValido(correo string) bool {
 	direccion, err := mail.ParseAddress(correo)
-	return err == nil && direccion.Address == correo && len(correo) <= 254
+	if err != nil || direccion.Address != correo || len(correo) > 254 {
+		return false
+	}
+	// El dominio debe tener un punto y terminar en letras (por ejemplo gmail.com):
+	// así «ana@gmail» o «ana@gmail.» se rechazan antes de que el correo rebote.
+	_, dominio, _ := strings.Cut(correo, "@")
+	punto := strings.LastIndexByte(dominio, '.')
+	if punto <= 0 || len(dominio)-punto-1 < 2 || strings.Contains(dominio, "..") {
+		return false
+	}
+	return !strings.ContainsFunc(dominio[punto+1:], func(c rune) bool { return !unicode.IsLetter(c) })
 }
 
 func tokenAleatorio() (string, error) {

@@ -485,7 +485,11 @@ func (s *Servidor) crearChofer(w http.ResponseWriter, r *http.Request) {
 	if !leerJSON(w, r, &e) {
 		return
 	}
-	nombre := recortar(e.Nombre)
+	nombre := strings.Join(strings.Fields(e.Nombre), " ")
+	if !nombrePersonaValido(nombre, 255) {
+		escribirValidacion(w, &validacionError{"Escribe el nombre del chofer solo con letras"})
+		return
+	}
 	if err := validarLargo("nombre", nombre, 1, 255); err != nil {
 		escribirValidacion(w, err)
 		return
@@ -530,8 +534,12 @@ func (s *Servidor) editarChofer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	anteriorActivo := x.Activo
-	if e.Nombre != nil {
-		x.Nombre = recortar(*e.Nombre)
+	if e.Nombre != nil && recortar(*e.Nombre) != x.Nombre {
+		x.Nombre = strings.Join(strings.Fields(*e.Nombre), " ")
+		if !nombrePersonaValido(x.Nombre, 255) {
+			escribirValidacion(w, &validacionError{"Escribe el nombre del chofer solo con letras"})
+			return
+		}
 	}
 	if e.Activo != nil {
 		x.Activo = *e.Activo
@@ -612,6 +620,8 @@ type cambiosVehiculo struct {
 	Activo      *bool                `json:"activo"`
 }
 
+const errorPatente = "La patente debe tener 5 o 6 letras y números, por ejemplo BBBB12 o AB1234"
+
 func validarVehiculo(x Vehiculo) error {
 	if err := validarLargo("patente", x.Patente, 1, 20); err != nil {
 		return err
@@ -627,7 +637,12 @@ func (s *Servidor) crearVehiculo(w http.ResponseWriter, r *http.Request) {
 	if !leerJSON(w, r, &e) {
 		return
 	}
-	x := Vehiculo{Patente: recortar(e.Patente), Descripcion: limpiarPuntero(e.Descripcion), Activo: true}
+	patente, ok := normalizarPatente(e.Patente)
+	if !ok {
+		escribirValidacion(w, &validacionError{errorPatente})
+		return
+	}
+	x := Vehiculo{Patente: patente, Descripcion: limpiarPuntero(e.Descripcion), Activo: true}
 	if e.Activo != nil {
 		x.Activo = *e.Activo
 	}
@@ -671,8 +686,13 @@ func (s *Servidor) editarVehiculo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	anteriorActivo := x.Activo
-	if e.Patente != nil {
-		x.Patente = recortar(*e.Patente)
+	if e.Patente != nil && recortar(*e.Patente) != x.Patente {
+		patente, ok := normalizarPatente(*e.Patente)
+		if !ok {
+			escribirValidacion(w, &validacionError{errorPatente})
+			return
+		}
+		x.Patente = patente
 	}
 	if e.Descripcion.Presente {
 		x.Descripcion = limpiarPuntero(e.Descripcion.Valor)

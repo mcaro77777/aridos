@@ -3,15 +3,15 @@
   <app-autorizacion-disponibilidad (cancelar)="navegar({nueva: null})" (procesando)="procesando.emit($event)" (creado)="creado($event)" />
 } @else if (modo === 'lista') {
   <section class="tarjeta ficha">
-    <form class="herramientas" role="search" (ngSubmit)="filtrar()">
+    <form class="herramientas solo-pantalla" role="search" (ngSubmit)="filtrar()">
       <label class="campo"><span>{{ oficina() === 'tesoreria' ? 'Buscar giro' : 'Buscar trámite' }}</span><input name="buscar" type="search" maxlength="120" [placeholder]="oficina() === 'tesoreria' ? 'N.º de giro, folio MOP o RUT' : oficina() === 'atencion' && filtro === 'girados' ? 'N.º de giro, folio MOP, RUT o nombre' : 'Folio MOP, RUT o nombre'" [(ngModel)]="buscar" /></label>
       @if (oficina() === 'tesoreria') {
         <label class="campo"><span>Mostrar pagos</span><select name="pagos" [ngModel]="filtro" (ngModelChange)="filtro = $event; filtrar()">
-          <option value="pendiente_pago">Pendientes</option><option value="pagados">Pagados</option>
+          <option value="pendiente_pago">Pendientes</option><option value="pagados">Pagados</option><option value="dia">Resumen del día</option>
         </select></label>
       } @else if (oficina() === 'atencion') {
         <label class="campo"><span>Mostrar giros</span><select name="giros" [ngModel]="filtro" (ngModelChange)="filtro = $event; filtrar()">
-          <option value="pendiente_giro">Pendientes de giro</option><option value="girados">Giros registrados</option>
+          <option value="pendiente_giro">Pendientes de giro</option><option value="girados">Giros registrados</option><option value="dia">Resumen del día</option>
         </select></label>
       } @else {
       <label class="campo"><span>Etapa</span><select name="estado" [(ngModel)]="filtro" (ngModelChange)="filtrar()">
@@ -28,6 +28,31 @@
       <p class="alerta alerta--error" role="alert">{{ error() }} <button type="button" class="boton boton--texto" (click)="actualizar()">Reintentar</button></p>
     } @else if (cargando()) {
       <p role="status" class="mensaje">Consultando trámites…</p>
+    } @else if (filtro === 'dia') {
+      @if (resumenDia(); as r) {
+        <div class="resumen-dia">
+          <div class="banda resumen-dia__cabecera">
+            <label class="campo solo-pantalla"><span>Día</span><input type="date" name="dia" [max]="hoy" [(ngModel)]="fechaDia" (ngModelChange)="filtrar()" /></label>
+            <button type="button" class="boton boton--secundario solo-pantalla" (click)="imprimir()"><app-icono nombre="imprimir" /> Imprimir para cuadrar</button>
+          </div>
+          <h2 class="solo-impresion">{{ r.tipo === 'pagos' ? 'Pagos registrados' : 'Giros registrados' }} · {{ r.fecha.split('-').reverse().join('/') }}</h2>
+          <div class="resumen-dia__totales">
+            <div><small>{{ r.tipo === 'pagos' ? 'Pagos' : 'Giros' }} {{ r.fecha === hoy ? 'de hoy' : 'del ' + r.fecha.split('-').reverse().join('/') }}</small><strong>{{ r.cantidad }}</strong></div>
+            <div><small>Total para cuadrar con el sistema municipal</small><strong>{{ r.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+          </div>
+          @if (r.filas.length) {
+            <div class="tabla-scroll"><table>
+              <thead><tr><th>Hora</th><th>Folio MOP</th><th>Vecino</th><th>Giro</th>@if (r.tipo === 'pagos') { <th>Comprobante de Caja</th> }<th>Monto</th><th>Registró</th></tr></thead>
+              <tbody>@for (f of r.filas; track f.folio) {
+                <tr [class.anulada]="f.anulado"><td>{{ f.registradoEn | date:'HH:mm' }}</td><td>{{ f.folio }}</td><td>{{ f.cliente }}</td><td>{{ f.giro }}@if (f.anulado) { <small class="no-coincide">Anulado · no suma</small> }</td>
+                  @if (r.tipo === 'pagos') { <td>{{ f.comprobante }}</td> }<td>{{ f.monto | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ f.registradoPor }}</td></tr>
+              }</tbody>
+            </table></div>
+          } @else {
+            <p class="mensaje">No hay {{ r.tipo === 'pagos' ? 'pagos' : 'giros' }} registrados ese día.</p>
+          }
+        </div>
+      }
     } @else if (filas().length) {
       <div class="tabla-scroll"><table>
         <thead><tr><th>Folio MOP<app-ayuda termino="folio" etiqueta="Folio" /></th><th>Solicitante</th>@if (oficina() === 'tesoreria') { <th>Giro municipal<app-ayuda termino="giro" etiqueta="Giro" /></th><th>Comprobante de Caja<app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></th> } @else if (oficina() === 'atencion' && filtro === 'girados') { <th>Giro municipal</th><th>Pago</th> } @else { <th>Planta</th><th>Etapa</th> }<th>Monto</th><th><span class="solo-lector">Acción</span></th></tr></thead>
@@ -64,6 +89,10 @@
       <small>Qué hacer ahora</small>
       <h2 id="titulo-siguiente-paso">{{ tarea(t) }}</h2>
       <app-pasos-tramite [estado]="t.estado" />
+      @if (oficina() === 'mop' && esperaVecino(t) && enlaceWhatsapp(t); as wa) {
+        <p class="whatsapp"><a class="boton boton--whatsapp" [href]="wa" target="_blank" rel="noopener"><span aria-hidden="true">💬</span> Escribir por WhatsApp a {{ t.cliente.split(' ')[0] }}</a>
+          <small>Se abre WhatsApp con el mensaje listo para revisar y enviar.@if ((t.diasSinMovimiento ?? 0) >= 7) { Lleva {{ t.diasSinMovimiento }} días sin moverse. }</small></p>
+      }
       @if (t.seguimiento && t.estado !== 'anulado' && oficina() === 'mop') {
         <p class="enlace-vecino">El vecino puede ver en qué va su trámite con el QR impreso o con
           <a [href]="enlaceSeguimiento(t)" target="_blank" rel="noopener">este enlace</a>.
@@ -86,7 +115,8 @@
       </header>
       <div class="vecino solo-impresion">
         <div class="vecino__texto"><small>Qué hacer ahora</small><p>{{ vecino(t) }}</p>
-          <p class="vecino__lugar">Retiras en <strong>{{ t.planta }}</strong>{{ t.ubicacion ? ' · ' + t.ubicacion : '' }}. Lleva siempre tu cédula.</p></div>
+          <p class="vecino__lugar">Retiras en <strong>{{ t.planta }}</strong>{{ t.ubicacion ? ' · ' + t.ubicacion : '' }}. Lleva siempre tu cédula.</p>
+          <app-que-llevar [estado]="t.estado" [total]="t.total" /></div>
         @if (t.seguimiento && t.estado !== 'anulado') {
           <figure class="vecino__qr"><img [src]="'/api/seguimiento/' + t.seguimiento + '/qr'" width="110" height="110" alt="" /><figcaption>Escanea con tu celular para ver en qué va tu trámite</figcaption></figure>
         }
@@ -117,7 +147,7 @@
       <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('giro')">
         <h2>Registrar giro municipal</h2>
         <p class="monto-esperado">Monto a girar <strong>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong> · {{ t.cliente }} · RUT {{ t.rut }}</p>
-        <div class="herramientas"><label class="campo"><span>Número del giro emitido por la Municipalidad<app-ayuda termino="giro" etiqueta="Giro" /></span><input name="giro" [(ngModel)]="giro" required maxlength="100" /></label>
+        <div class="herramientas"><label class="campo"><span>Número del giro emitido por la Municipalidad<app-ayuda termino="giro" etiqueta="Giro" /></span><input name="giro" appFormato="documento" [(ngModel)]="giro" required maxlength="100" placeholder="Ej. G-2026-1001" /></label>
           <button type="submit" class="boton" [disabled]="enviando() || !giro.trim()"><app-icono nombre="cheque" /> Registrar giro de {{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</button></div>
       </form>
     }
@@ -126,9 +156,9 @@
         <h2>Registrar pago</h2>
         <p class="monto-esperado">El giro {{ t.giro }} es por <strong>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>. Escribe el monto que dice el comprobante de Caja.</p>
         <div class="herramientas">
-          <label class="campo"><span>Número del comprobante de Caja<app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></span><input name="recibo" [(ngModel)]="comprobante" required maxlength="100" /></label>
-          <label class="campo"><span>Fecha del pago</span><input type="date" name="fechaPago" [(ngModel)]="fechaPago" required [attr.min]="diaRapaNui(t.giradoEn)" /></label>
-          <label class="campo"><span>Monto del comprobante ($)</span><input type="number" name="monto" [(ngModel)]="pago" required min="1" step="1" inputmode="numeric" placeholder="Monto impreso" />
+          <label class="campo"><span>Número del comprobante de Caja<app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></span><input name="recibo" appFormato="documento" [(ngModel)]="comprobante" required maxlength="100" /></label>
+          <label class="campo"><span>Fecha del pago</span><input type="date" name="fechaPago" [(ngModel)]="fechaPago" required [attr.min]="diaRapaNui(t.giradoEn)" [max]="hoy" /></label>
+          <label class="campo"><span>Monto del comprobante ($)</span><input type="number" name="monto" appFormato="entero" [(ngModel)]="pago" required min="1" step="1" inputmode="numeric" placeholder="Monto impreso" />
             @if (pago !== null && pago !== undefined) {
               @if (pago === t.total) { <small class="coincide">✓ Coincide con el giro</small> }
               @else { <small class="no-coincide">✗ No coincide: el giro es por {{ montoTexto(t.total) }}</small> }

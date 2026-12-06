@@ -49,9 +49,10 @@ export function normalizarRut(valor: string): string | null {
   return limpio.at(-1) === esperado ? `${numero}-${esperado}` : null;
 }
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-compra-directa',
-  imports: [CurrencyPipe, RouterLink, FormsModule, EstadoVacioComponent, IconoComponent, ComprobanteCompraComponent, PagoSimuladoComponent],
+  imports: [FormatoDirective, CurrencyPipe, RouterLink, FormsModule, EstadoVacioComponent, IconoComponent, ComprobanteCompraComponent, PagoSimuladoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './compra-directa.component.html',
   styleUrl: './compra-directa.component.scss',

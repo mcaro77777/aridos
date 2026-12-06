@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"strconv"
@@ -24,10 +25,20 @@ func TestTramiteMunicipalValidarSolicitud(t *testing.T) {
 	if err := normalizarSolicitudMunicipal(&ok); err != nil || ok.RUT != "12345678-5" {
 		t.Fatalf("solicitud sin cuenta ni correo: %v", err)
 	}
+	conCelular := base
+	conCelular.Nombre, conCelular.Apellido, conCelular.Celular = "María José", "Pakarati Tuki-ʻIka", "+56 9 1234 5678"
+	if err := normalizarSolicitudMunicipal(&conCelular); err != nil || conCelular.Celular != "912345678" {
+		t.Fatalf("nombres rapanui y celular con +56: %v %q", err, conCelular.Celular)
+	}
 	for _, caso := range []func(*solicitudMunicipal){
 		func(x *solicitudMunicipal) { x.RUT = "12.345.678-1" },
 		func(x *solicitudMunicipal) { x.Celular = "9ABC56789" },
 		func(x *solicitudMunicipal) { x.Correo = "ana@" },
+		func(x *solicitudMunicipal) { x.Correo = "ana@gmail" },
+		func(x *solicitudMunicipal) { x.Celular = "12345678" },
+		func(x *solicitudMunicipal) { x.Celular = "9123456789" },
+		func(x *solicitudMunicipal) { x.Nombre = "Ana2" },
+		func(x *solicitudMunicipal) { x.Apellido = "Pérez!" },
 		func(x *solicitudMunicipal) {
 			x.Lineas = []lineaSolicitudMunicipal{{Material: 1, Cantidad: 6, Solicitada: 5}}
 		},
@@ -442,6 +453,88 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 	}
 	if f := detalle(exitoso); f.Estado != "pendiente_pago" || f.Token != "" {
 		t.Fatalf("No se revirtió el intento de pago duplicado: %+v", f)
+	}
+
+	// Ronda 3: resumen del día, encuesta de caritas, tiempos por paso y recordatorio.
+	consultar := func(p perfil, ruta string, h http.HandlerFunc) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", ruta, nil)
+		r = r.WithContext(context.WithValue(r.Context(), clavePerfil, p))
+		w := httptest.NewRecorder()
+		h(w, r)
+		return w
+	}
+	var giros resumenDia
+	if w := consultar(atencion, "/api/tramites-municipales/resumen-dia?tipo=giros&fecha="+hoy, s.resumenDiaMunicipal); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &giros) != nil {
+		t.Fatalf("resumen de giros: %d %s", w.Code, w.Body)
+	}
+	anulados, sumados := 0, int64(0)
+	for _, f := range giros.Filas {
+		if f.Anulado {
+			anulados++
+		} else {
+			sumados += f.Monto
+		}
+	}
+	if anulados == 0 || giros.Total != sumados || !strings.Contains(fmt.Sprint(giros.Filas), folio) {
+		t.Fatalf("El resumen de giros debe mostrar el anulado sin sumarlo: %+v", giros)
+	}
+	if w := consultar(atencion, "/api/tramites-municipales/resumen-dia?tipo=pagos", s.resumenDiaMunicipal); w.Code != 403 {
+		t.Fatalf("Atención no debe ver los pagos de Caja: %d", w.Code)
+	}
+	var pagos resumenDia
+	if w := consultar(caja, "/api/tramites-municipales/resumen-dia?tipo=pagos&fecha="+hoy, s.resumenDiaMunicipal); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &pagos) != nil || pagos.Cantidad == 0 || !strings.Contains(fmt.Sprint(pagos.Filas), folio) {
+		t.Fatalf("resumen de pagos: %d %s", w.Code, w.Body)
+	}
+	opinar := func(clave string, nota int) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/api/seguimiento/x/encuesta", strings.NewReader(fmt.Sprintf(`{"nota":%d}`, nota)))
+		r.Header.Set("Content-Type", "application/json")
+		r.SetPathValue("clave", clave)
+		w := httptest.NewRecorder()
+		s.responderEncuestaTramite(w, r)
+		return w
+	}
+	if w := opinar(s.claveSeguimiento(exitoso), 3); w.Code != 409 {
+		t.Fatalf("Un trámite sin terminar no puede opinar todavía: %d %s", w.Code, w.Body)
+	}
+	if w := opinar(s.claveSeguimiento(folio), 4); w.Code != 409 {
+		t.Fatalf("Solo hay tres caritas: %d", w.Code)
+	}
+	for _, nota := range []int{1, 3, 3} {
+		if w := opinar(s.claveSeguimiento(folio), nota); w.Code != 200 {
+			t.Fatalf("encuesta %d: %d %s", nota, w.Code, w.Body)
+		}
+	}
+	if w := seguimiento(s.claveSeguimiento(folio)); !strings.Contains(w.Body.String(), `"puedeOpinar":true`) || !strings.Contains(w.Body.String(), `"encuesta":3`) {
+		t.Fatalf("El seguimiento debe recordar la carita elegida: %s", w.Body)
+	}
+	var tiempos tiemposTramite
+	if w := consultar(mop, "/api/tramites-municipales/tiempos", s.tiemposTramites); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &tiempos) != nil {
+		t.Fatalf("tiempos: %d %s", w.Code, w.Body)
+	}
+	if len(tiempos.Etapas) != 4 || !tiempos.ConEncuesta || tiempos.Encuestas["3"] < 1 || tiempos.Etapas[0].Casos == 0 || tiempos.Etapas[0].PromedioDias == nil {
+		t.Fatalf("tiempos incompletos: %+v", tiempos)
+	}
+	if w := consultar(atencion, "/api/tramites-municipales/tiempos", s.tiemposTramites); w.Code != 403 {
+		t.Fatalf("Los tiempos son para el MOP y Administración: %d", w.Code)
+	}
+	if _, err = db.Exec(`UPDATE tramites_municipales_aridos t JOIN ordenes_pago_aridos o ON o.id=t.orden_id
+		SET t.creado_en=t.creado_en-INTERVAL 8 DAY,t.girado_en=t.girado_en-INTERVAL 8 DAY WHERE o.folio=?`, exitoso); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE movimientos_inventario_aridos mi JOIN retiros_aridos re ON re.id=mi.retiro_id JOIN ordenes_pago_aridos o ON o.id=re.orden_id
+		SET mi.registrado_en=mi.registrado_en-INTERVAL 8 DAY WHERE o.folio=?`, exitoso); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = s.encolarRecordatoriosTramite(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a := avisos(exitoso); a[avisoRecordatorio] != 1 {
+		t.Fatalf("Un trámite detenido 8 días debe recibir un solo recordatorio: %v", a)
+	}
+	if a := avisos(folio); a[avisoRecordatorio] != 0 {
+		t.Fatalf("Un trámite terminado no recibe recordatorio: %v", a)
 	}
 }
 

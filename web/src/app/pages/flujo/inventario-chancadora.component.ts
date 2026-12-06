@@ -46,9 +46,10 @@ const nombresMovimiento: Record<string, string> = {
   inicial: 'Saldo inicial', produccion: 'Producción', ingreso: 'Entrada de stock', ajuste: 'Ajuste manual',
 };
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-inventario-chancadora',
-  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, GraficoStockComponent, MaterialComponent],
+  imports: [FormatoDirective, DatePipe, DecimalPipe, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, GraficoStockComponent, MaterialComponent],
   templateUrl: './inventario-chancadora.component.html',
   styleUrl: './inventario-chancadora.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

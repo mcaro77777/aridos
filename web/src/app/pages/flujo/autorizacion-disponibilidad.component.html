@@ -1,13 +1,13 @@
-<form class="tarjeta ficha" #formulario="ngForm" ngNativeValidate (ngSubmit)="guardar()">
+<form class="tarjeta ficha solo-pantalla" #formulario="ngForm" ngNativeValidate (ngSubmit)="guardar()" (input)="limpiarErrores()">
   <header class="banda"><h2>Nueva solicitud</h2><button type="button" class="boton boton--texto" (click)="cancelar.emit()" [disabled]="enviando()">Volver</button></header>
   <fieldset class="sin-borde" [disabled]="enviando()">
     <legend>Datos del solicitante</legend>
     <div class="campos">
-      <label class="campo"><span>RUT</span><input name="rut" [(ngModel)]="cliente.rut" placeholder="13701161-1" required maxlength="16" spellcheck="false" /></label>
-      <label class="campo"><span>Nombre</span><input name="nombre" [(ngModel)]="cliente.nombre" required maxlength="120" /></label>
-      <label class="campo"><span>Apellido</span><input name="apellido" [(ngModel)]="cliente.apellido" required maxlength="120" /></label>
-      <label class="campo"><span>Celular (opcional)</span><input #telefono name="celular" type="tel" inputmode="numeric" pattern="[0-9]{7,15}" maxlength="15" [value]="cliente.celular" (input)="digitarCelular(telefono)" /></label>
-      <label class="campo"><span>Correo (opcional)</span><input type="email" name="correo" [(ngModel)]="cliente.correo" maxlength="254" /></label>
+      <label class="campo"><span>RUT</span><input name="rut" appFormato="rut" [(ngModel)]="cliente.rut" placeholder="13701161-1" required maxlength="12" spellcheck="false" autocapitalize="characters" [attr.aria-invalid]="errores().rut ? 'true' : null" />@if (errores().rut; as e) { <small class="error-campo">{{ e }}</small> }</label>
+      <label class="campo"><span>Nombre</span><input name="nombre" appFormato="nombre" autocomplete="off" [(ngModel)]="cliente.nombre" required maxlength="120" [attr.aria-invalid]="errores().nombre ? 'true' : null" />@if (errores().nombre; as e) { <small class="error-campo">{{ e }}</small> }</label>
+      <label class="campo"><span>Apellido</span><input name="apellido" appFormato="nombre" autocomplete="off" [(ngModel)]="cliente.apellido" required maxlength="120" [attr.aria-invalid]="errores().apellido ? 'true' : null" />@if (errores().apellido; as e) { <small class="error-campo">{{ e }}</small> }</label>
+      <label class="campo"><span>Celular (opcional)</span><input #telefono name="celular" type="tel" inputmode="numeric" appFormato="celular" pattern="[0-9]{9}" maxlength="9" placeholder="912345678" title="9 dígitos, por ejemplo 912345678" [value]="cliente.celular" (input)="digitarCelular(telefono)" [attr.aria-invalid]="errores().celular ? 'true' : null" />@if (errores().celular; as e) { <small class="error-campo">{{ e }}</small> }</label>
+      <label class="campo"><span>Correo (opcional)</span><input type="email" name="correo" inputmode="email" placeholder="nombre@gmail.com" [(ngModel)]="cliente.correo" maxlength="254" [attr.aria-invalid]="errores().correo ? 'true' : null" />@if (errores().correo; as e) { <small class="error-campo">{{ e }}</small> }</label>
     </div>
   </fieldset>
   <fieldset class="sin-borde" [disabled]="enviando()">
@@ -25,8 +25,8 @@
         <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Disponible</th><th>Precio por m³</th><th>Solicitados (m³)</th><th>Aprobados (m³)</th></tr></thead><tbody>
           @for (m of filas(); track m.materialId) {
             <tr><td><app-material [nombre]="m.nombre" /></td><td>{{ m.disponibleM3 | number:'1.0-3' }} m³</td><td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
-              <td><input type="text" inputmode="decimal" [attr.aria-label]="'m³ solicitados de ' + m.nombre" [name]="'sol-' + m.materialId" placeholder="0" [ngModel]="m.valores.solicitada" (ngModelChange)="editarCantidad(m, 'solicitada', $event)" /></td>
-              <td><input type="text" inputmode="decimal" [attr.aria-label]="'m³ aprobados de ' + m.nombre" [name]="'apr-' + m.materialId" placeholder="0" [ngModel]="m.valores.aprobada" (ngModelChange)="editarCantidad(m, 'aprobada', $event)" /></td>
+              <td><input type="text" inputmode="decimal" appFormato="decimal" maxlength="12" [attr.aria-label]="'m³ solicitados de ' + m.nombre" [name]="'sol-' + m.materialId" placeholder="0" [ngModel]="m.valores.solicitada" (ngModelChange)="editarCantidad(m, 'solicitada', $event)" /></td>
+              <td><input type="text" inputmode="decimal" appFormato="decimal" maxlength="12" [attr.aria-label]="'m³ aprobados de ' + m.nombre" [name]="'apr-' + m.materialId" placeholder="0" [ngModel]="m.valores.aprobada" (ngModelChange)="editarCantidad(m, 'aprobada', $event)" /></td>
             </tr>
           }
         </tbody></table></div>
@@ -35,5 +35,35 @@
   </fieldset>
   @if (error()) { <div class="alerta alerta--error" role="alert">{{ error() }} @if (!opciones()) { <button class="boton boton--texto" type="button" (click)="cargarOpciones()">Reintentar</button> }</div> }
   <footer class="banda pie"><div><small>Monto para el giro</small><strong class="total">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
-    <button type="submit" class="boton" [disabled]="enviando() || !filas().length"><app-icono nombre="cheque" />{{ enviando() ? 'Registrando…' : 'Autorizar y reservar material' }}</button></footer>
+    <div class="acciones-pie">
+    <button type="button" class="boton boton--secundario" (click)="imprimirPresupuesto()" [disabled]="enviando() || total() <= 0"><span aria-hidden="true">🖨️</span> Imprimir presupuesto (sin reservar)</button>
+    <button type="submit" class="boton" [disabled]="enviando() || !filas().length"><app-icono nombre="cheque" />{{ enviando() ? 'Registrando…' : 'Autorizar y reservar material' }}</button>
+    </div></footer>
 </form>
+@if (presupuesto(); as p) {
+  <section class="documento presupuesto solo-impresion" aria-label="Presupuesto para imprimir">
+    <small>Ministerio de Obras Públicas · Rapa Nui</small>
+    <h2>Presupuesto de áridos</h2>
+    <p class="presupuesto__aviso"><strong>Esto no reserva material.</strong> Es solo para que sepas cuánto cuesta. El material se aparta cuando el MOP autoriza la solicitud, según lo que haya ese día, y el precio puede cambiar.</p>
+    <dl class="presupuesto__datos">
+      <div><dt>Fecha</dt><dd>{{ p.fecha | date:'dd/MM/yyyy' }}</dd></div>
+      @if (p.cliente) { <div><dt>Para</dt><dd>{{ p.cliente }}</dd></div> }
+      <div><dt>Planta</dt><dd>{{ p.planta }}</dd></div>
+    </dl>
+    <table class="tabla"><thead><tr><th>Material</th><th class="numero">m³</th><th class="numero">Precio por m³</th><th class="numero">Subtotal</th><th>Más o menos</th></tr></thead><tbody>
+      @for (l of p.lineas; track l.nombre) {
+        <tr><td>{{ l.nombre }}</td><td class="numero">{{ l.m3 | number:'1.0-3' }}</td><td class="numero">{{ l.precio | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
+          <td class="numero">{{ l.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ l.camiones }}</td></tr>
+      }
+    </tbody><tfoot><tr><th colspan="3">Total aproximado</th><th class="numero">{{ p.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</th><th></th></tr></tfoot></table>
+    <div class="presupuesto__llevar">
+      <small>Para hacer el trámite</small>
+      <ul>
+        <li><span aria-hidden="true">🪪</span> Tu cédula</li>
+        <li><span aria-hidden="true">📄</span> Este papel</li>
+        <li><span aria-hidden="true">💵</span> Más o menos {{ p.total | currency:'CLP':'symbol-narrow':'1.0-0' }} para pagar en Caja</li>
+      </ul>
+      <p>Vuelve al MOP cuando quieras pedir el material. Ahí te lo autorizan, y después sigues con el giro en Atención municipal y el pago en Caja.</p>
+    </div>
+  </section>
+}

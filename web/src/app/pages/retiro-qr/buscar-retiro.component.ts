@@ -13,6 +13,7 @@ import { LectorQrComponent } from '../../shared/lector-qr.component';
 import { EntregaVentaDialogoComponent } from './entrega-venta-dialogo.component';
 
 type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendienteM3: number };
+type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; atrasados: number; cargas: number; cargadoM3: number; retirosManana: number };
 
 @Component({
   selector: 'app-buscar-retiro',
@@ -20,6 +21,17 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
+    @if (resumenHoy(); as r) {
+      <section class="hoy" aria-labelledby="titulo-hoy">
+        <h2 id="titulo-hoy" class="visualmente-oculto">Resumen de hoy</h2>
+        <div class="hoy__dato"><span aria-hidden="true">🚚</span><div><strong>{{ r.retirosHoy }}</strong><small>{{ r.retirosHoy === 1 ? 'viene hoy' : 'vienen hoy' }}@if (r.pendienteHoyM3 > 0) { · {{ r.pendienteHoyM3 | number:'1.0-1' }} m³ }</small></div></div>
+        <div class="hoy__dato"><span aria-hidden="true">✅</span><div><strong>{{ r.cargas }}</strong><small>{{ r.cargas === 1 ? 'carga hecha hoy' : 'cargas hechas hoy' }}@if (r.cargadoM3 > 0) { · {{ r.cargadoM3 | number:'1.0-1' }} m³ }</small></div></div>
+        @if (r.atrasados > 0) {
+          <div class="hoy__dato hoy__dato--aviso"><span aria-hidden="true">⏰</span><div><strong>{{ r.atrasados }}</strong><small>{{ r.atrasados === 1 ? 'tenía fecha antes y no ha venido' : 'tenían fecha antes y no han venido' }}</small></div></div>
+        }
+        <div class="hoy__dato"><span aria-hidden="true">🔜</span><div><strong>{{ r.retirosManana }}</strong><small>{{ r.retirosManana === 1 ? 'viene mañana' : 'vienen mañana' }}</small></div></div>
+      </section>
+    }
     <section class="tarjeta resultados" [attr.aria-busy]="cargando()" aria-labelledby="titulo-entregas-pendientes">
       <header class="tarjeta__cabecera">
         <h2 id="titulo-entregas-pendientes">Retiros para cargar</h2>
@@ -81,6 +93,14 @@ type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendiente
   `,
   styles: [`
     :host { display: grid; gap: .7rem; min-width: 0; }
+    .hoy { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .5rem; }
+    .hoy__dato { display: flex; align-items: center; gap: .6rem; padding: .6rem .8rem; border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie, #fff); }
+    .hoy__dato > span { font-size: 1.8rem; line-height: 1; }
+    .hoy__dato strong { display: block; font-size: 1.5rem; line-height: 1.1; }
+    .hoy__dato small { color: var(--texto-suave); }
+    .hoy__dato--aviso { border-color: #d97706; background: #fff7ed; }
+    .visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    @media (max-width: 600px) { .hoy { grid-template-columns: 1fr 1fr; } .hoy__dato strong { font-size: 1.35rem; } }
     .ayuda-correccion { margin: 0; padding: .5rem .9rem; font-size: .85rem; color: var(--texto-suave); }
     td .insignia { margin-left: .35rem; }
     .buscador { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; padding: .65rem .9rem; border-bottom: 1px solid var(--borde); }
@@ -122,9 +142,18 @@ export class BuscarRetiroComponent implements OnInit {
   readonly aviso = signal('');
   readonly busquedaAplicada = signal('');
   readonly escaneando = signal(false);
+  readonly resumenHoy = signal<ResumenHoy | null>(null);
   busqueda = '';
 
   ngOnInit(): void { this.cargar(''); }
+
+  /** Tarjetas «Hoy vienen»: si falla, simplemente no se muestran. */
+  cargarHoy(): void {
+    this.http.get<ResumenHoy>('/api/flujo/retiro-qr/hoy').pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+      next: (datos) => this.resumenHoy.set(datos),
+      error: () => this.resumenHoy.set(null),
+    });
+  }
 
   /** Con el QR del comprobante se abre el retiro directo; con otro texto, se busca. */
   qrLeido(texto: string): void {
@@ -168,6 +197,7 @@ export class BuscarRetiroComponent implements OnInit {
     this.cargando.set(true);
     this.error.set('');
     this.busquedaAplicada.set(termino);
+    if (!termino) this.cargarHoy();
     let params = new HttpParams().set('ambito', 'chancadora');
     if (termino) params = params.set('buscar', termino);
     this.peticion = this.http.get<{ filas: RetiroPendiente[] }>('/api/flujo/retiro-qr', { params }).pipe(
@@ -195,6 +225,7 @@ export class BuscarRetiroComponent implements OnInit {
     this.aviso.set(ficha.estado === 'cerrado'
       ? `Entrega completada para la compra ${ficha.folio}.`
       : `Entrega parcial registrada para la compra ${ficha.folio}. Saldo pendiente: ${pendiente.toLocaleString('es-CL', { maximumFractionDigits: 3 })} m³.`);
+    if (this.busquedaAplicada()) this.cargarHoy();
     this.cargar(this.busquedaAplicada());
   }
 

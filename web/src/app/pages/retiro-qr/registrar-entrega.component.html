@@ -43,7 +43,7 @@
           @if (modo() === 'parcial') {
             <label class="campo cantidad">
               <span class="campo__etiqueta">A entregar (m³)</span>
-              <input type="number" [name]="'cantidad' + linea.materialId" [attr.aria-label]="'Cantidad de ' + linea.material + ' a entregar en m³'"
+              <input type="number" appFormato="decimal" [name]="'cantidad' + linea.materialId" [attr.aria-label]="'Cantidad de ' + linea.material + ' a entregar en m³'"
                 min="0" [max]="linea.pendienteM3" step="0.001" inputmode="decimal" placeholder="0"
                 [ngModel]="cantidades()[linea.materialId] ?? null" (ngModelChange)="cambiarCantidad(linea.materialId, $event)" [disabled]="guardando()">
             </label>

@@ -18,19 +18,18 @@ import (
 
 func TestNormalizarDatosVentaPresencial(t *testing.T) {
 	for _, prueba := range []struct {
-		nombre, rut, celular, rutNormalizado, errorEsperado string
+		nombre, rut, celular, rutNormalizado, celularNormalizado, errorEsperado string
 	}{
-		{nombre: "guion", rut: "13701161-1", celular: "56999999999", rutNormalizado: "13701161-1"},
-		{nombre: "puntos y guion", rut: "13.701.161-1", celular: "1234567", rutNormalizado: "13701161-1"},
-		{nombre: "sin separadores", rut: "137011611", celular: "123456789012345", rutNormalizado: "13701161-1"},
-		{nombre: "verificador K", rut: "10.000.013-k", celular: "56999999999", rutNormalizado: "10000013-K"},
-		{nombre: "RUT corto", rut: "1-9", celular: "56999999999", rutNormalizado: "1-9"},
+		{nombre: "guion", rut: "13701161-1", celular: "56999999999", rutNormalizado: "13701161-1", celularNormalizado: "999999999"},
+		{nombre: "puntos y guion", rut: "13.701.161-1", celular: "912345678", rutNormalizado: "13701161-1", celularNormalizado: "912345678"},
+		{nombre: "sin separadores", rut: "137011611", celular: "+56 9 1234 5678", rutNormalizado: "13701161-1", celularNormalizado: "912345678"},
+		{nombre: "verificador K", rut: "10.000.013-k", celular: "9 9999-9999", rutNormalizado: "10000013-K", celularNormalizado: "999999999"},
+		{nombre: "RUT corto", rut: "1-9", celular: "322100000", rutNormalizado: "1-9", celularNormalizado: "322100000"},
 		{nombre: "RUT demasiado largo", rut: "0123456785", celular: "56999999999", errorEsperado: "RUT válido"},
 		{nombre: "verificador erróneo", rut: "13701161-2", celular: "56999999999", errorEsperado: "RUT válido"},
-		{nombre: "celular con espacios y signo", rut: "13701161-1", celular: "+56 9 9999 9999", errorEsperado: "7 a 15 dígitos"},
-		{nombre: "celular con letras", rut: "13701161-1", celular: "569999A9999", errorEsperado: "7 a 15 dígitos"},
-		{nombre: "celular corto", rut: "13701161-1", celular: "123456", errorEsperado: "7 a 15 dígitos"},
-		{nombre: "celular largo", rut: "13701161-1", celular: "1234567890123456", errorEsperado: "7 a 15 dígitos"},
+		{nombre: "celular con letras", rut: "13701161-1", celular: "569999A9999", errorEsperado: "9 dígitos"},
+		{nombre: "celular corto", rut: "13701161-1", celular: "12345678", errorEsperado: "9 dígitos"},
+		{nombre: "celular largo", rut: "13701161-1", celular: "9123456789", errorEsperado: "9 dígitos"},
 	} {
 		t.Run(prueba.nombre, func(t *testing.T) {
 			e := entradaVentaPresencial{
@@ -47,7 +46,7 @@ func TestNormalizarDatosVentaPresencial(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || e.RUT != prueba.rutNormalizado || e.Celular != prueba.celular {
+			if err != nil || e.RUT != prueba.rutNormalizado || e.Celular != prueba.celularNormalizado {
 				t.Fatalf("RUT normalizado %q, celular %q, error %v", e.RUT, e.Celular, err)
 			}
 		})

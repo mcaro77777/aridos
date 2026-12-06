@@ -42,9 +42,10 @@ const estadosVenta: Record<Venta['estado'], string> = {
   anulado: 'Pago anulado',
 };
 
+import { correoValido, FormatoDirective, limpiarFormato, nombreValido } from '../../shared/formato.directive';
 @Component({
   selector: 'app-venta-presencial',
-  imports: [
+  imports: [FormatoDirective,
     ComprobanteCompraComponent, CurrencyPipe, EstadoVacioComponent,
     FichaRetiroComponent, FormsModule, IconoComponent, PagoSimuladoComponent,
   ],
@@ -149,7 +150,7 @@ export class VentaPresencialComponent implements OnInit {
 
   editarCelular(campo: HTMLInputElement): void {
     const valor = campo.value;
-    const celular = valor.replace(/[^0-9]/g, '').slice(0, 15);
+    const celular = limpiarFormato('celular', valor);
     if (celular !== valor) {
       const posicion = valor.slice(0, campo.selectionStart ?? valor.length).replace(/[^0-9]/g, '').length;
       campo.value = celular;
@@ -243,13 +244,13 @@ export class VentaPresencialComponent implements OnInit {
     };
     const errores: Partial<Cliente> = {};
     if (!rut) errores.rut = 'Escribe un RUT válido y revisa el dígito verificador.';
-    if (!limpio.nombre || limpio.nombre.length > 120) errores.nombre = 'Escribe el nombre.';
-    if (!limpio.apellido || limpio.apellido.length > 120) errores.apellido = 'Escribe el apellido.';
-    if (!/^[0-9]{7,15}$/.test(limpio.celular)) {
-      errores.celular = 'Escribe un celular de 7 a 15 dígitos.';
+    if (!nombreValido(limpio.nombre) || limpio.nombre.length > 120) errores.nombre = 'Escribe el nombre solo con letras.';
+    if (!nombreValido(limpio.apellido) || limpio.apellido.length > 120) errores.apellido = 'Escribe el apellido solo con letras.';
+    if (!/^[0-9]{9}$/.test(limpio.celular)) {
+      errores.celular = 'El celular debe tener 9 dígitos, por ejemplo 912345678.';
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpio.correo) || limpio.correo.length > 254) {
-      errores.correo = 'Escribe el correo que recibirá el comprobante.';
+    if (!correoValido(limpio.correo) || limpio.correo.length > 254) {
+      errores.correo = 'Revisa el correo, por ejemplo nombre@gmail.com.';
     }
     this.erroresCliente.set(errores);
     if (Object.keys(errores).length) return this.validacion('Revisa los datos del cliente.', '[aria-invalid="true"]');

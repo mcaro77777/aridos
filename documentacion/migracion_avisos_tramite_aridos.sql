@@ -13,6 +13,5 @@ CREATE TABLE IF NOT EXISTS avisos_tramite_aridos (
     ultimo_error VARCHAR(255),
     UNIQUE KEY ux_aviso_tramite (orden_id,tipo,referencia),
     INDEX ix_aviso_pendiente (enviado_en,siguiente_intento_en),
-    FOREIGN KEY (orden_id) REFERENCES ordenes_pago_aridos(id),
-    CHECK (tipo IN ('registrado','girado','autorizado','entrega','anulado'))
+    FOREIGN KEY (orden_id) REFERENCES ordenes_pago_aridos(id)
 );

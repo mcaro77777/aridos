@@ -10,12 +10,16 @@ import { camionadas } from '../../core/materiales';
 import { EstadoTramite, nombresEstadoTramite, queHacerVecino, saldoEnPalabras, TramiteMunicipal } from '../../core/tramite-municipal';
 import { AyudaComponent } from '../../shared/ayuda.component';
 import { MaterialComponent } from '../../shared/material.component';
+import { QueLlevarComponent } from '../../shared/que-llevar.component';
 import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { AutorizacionDisponibilidadComponent } from './autorizacion-disponibilidad.component';
 
 type Oficina = 'mop' | 'atencion' | 'tesoreria';
 type Alerta = 'antiguos' | 'anulados_giro';
+interface FilaResumenDia { folio: string; cliente: string; giro: string; comprobante?: string; fechaPago?: string; monto: number; registradoEn: string; registradoPor: string; anulado: boolean; }
+interface ResumenDia { fecha: string; tipo: 'giros' | 'pagos'; cantidad: number; total: number; filas: FilaResumenDia[]; }
+const etapasEnEspera = new Set(['pendiente_giro', 'pendiente_pago', 'pendiente_visacion', 'autorizado', 'parcial']);
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
 const textosAlerta: Record<Alerta, string> = {
   antiguos: 'trámites sin movimiento hace 30 días o más',
@@ -31,9 +35,10 @@ const indicaciones: Record<EstadoTramite, string> = {
   anulado: 'Este trámite quedó anulado.',
 };
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-tramites-municipales',
-  imports: [FormsModule, DatePipe, CurrencyPipe, DecimalPipe, RouterLink, IconoComponent, AutorizacionDisponibilidadComponent, PasosTramiteComponent, MaterialComponent, AyudaComponent],
+  imports: [FormatoDirective, FormsModule, DatePipe, CurrencyPipe, DecimalPipe, RouterLink, IconoComponent, AutorizacionDisponibilidadComponent, PasosTramiteComponent, MaterialComponent, AyudaComponent, QueLlevarComponent],
   templateUrl: './tramites-municipales.component.html',
   styleUrl: './tramites-municipales.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +72,9 @@ export class TramitesMunicipalesComponent implements OnInit {
   alerta: Alerta | '' = '';
   readonly textosAlerta = textosAlerta;
   giroSinEfecto = false;
+  readonly hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
+  fechaDia = this.hoy;
+  readonly resumenDia = signal<ResumenDia | null>(null);
   giro = '';
   comprobante = '';
   pago: number | null = null;
@@ -85,14 +93,15 @@ export class TramitesMunicipalesComponent implements OnInit {
       const alerta = q.get('alerta');
       this.alerta = alerta === 'antiguos' || alerta === 'anulados_giro' ? alerta : '';
       if (this.oficina() === 'tesoreria') {
-        this.filtro = this.pagados ? 'pagados' : 'pendiente_pago';
+        this.filtro = q.get('dia') ? 'dia' : this.pagados ? 'pagados' : 'pendiente_pago';
         this.materialId = '';
       }
       if (this.oficina() === 'atencion') {
-        this.filtro = q.get('girados') === '1' ? 'girados' : 'pendiente_giro';
+        this.filtro = q.get('dia') ? 'dia' : q.get('girados') === '1' ? 'girados' : 'pendiente_giro';
         this.materialId = '';
         this.pagados = false;
       }
+      this.fechaDia = /^\d{4}-\d{2}-\d{2}$/.test(q.get('dia') ?? '') ? q.get('dia')! : this.hoy;
       this.pagina = Math.max(1, Number(q.get('pagina')) || 1);
       this.modo = q.has('folio') ? 'detalle' : this.oficina() === 'mop' && q.get('nueva') === '1' ? 'nueva' : 'lista';
       this.mostrandoAnulacion.set(false);
@@ -121,6 +130,15 @@ export class TramitesMunicipalesComponent implements OnInit {
             this.fechaPago = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
             this.cargando.set(false);
           },
+          error: err => this.fallo(err),
+        });
+      return;
+    }
+    if (this.filtro === 'dia') {
+      const tipo = this.oficina() === 'tesoreria' ? 'pagos' : 'giros';
+      this.consulta = this.http.get<ResumenDia>(this.api + '/resumen-dia', { params: { tipo, fecha: this.fechaDia } })
+        .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+          next: datos => { this.resumenDia.set(datos); this.cargando.set(false); },
           error: err => this.fallo(err),
         });
       return;
@@ -154,12 +172,13 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   filtrar(pagina = 1): void {
+    const dia = this.filtro === 'dia' ? this.fechaDia || this.hoy : null;
     if (this.oficina() === 'atencion') {
-      this.navegar({ girados: this.filtro === 'girados' ? 1 : null, estado: null, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null });
+      this.navegar({ girados: this.filtro === 'girados' ? 1 : null, dia, estado: null, buscar: dia ? null : this.buscar.trim() || null, pagina, folio: null, nueva: null });
       return;
     }
     if (this.oficina() === 'tesoreria') {
-      this.navegar({ pagados: this.filtro === 'pagados' ? 1 : null, estado: null, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null });
+      this.navegar({ pagados: this.filtro === 'pagados' ? 1 : null, dia, estado: null, buscar: dia ? null : this.buscar.trim() || null, pagina, folio: null, nueva: null });
       return;
     }
     this.navegar({ estado: this.filtro, buscar: this.buscar.trim() || null, pagina, folio: null, nueva: null, alerta: this.alerta || null });
@@ -222,6 +241,22 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   readonly copiado = signal(false);
+
+  /** El trámite está detenido esperando al vecino: vale la pena escribirle. */
+  esperaVecino(t: TramiteMunicipal): boolean { return etapasEnEspera.has(t.estado); }
+
+  /** Enlace de WhatsApp con el mensaje ya escrito. Usa el celular registrado en el trámite. */
+  enlaceWhatsapp(t: TramiteMunicipal): string {
+    let numero = (t.celular ?? '').replace(/\D/g, '');
+    if (!numero) return '';
+    if (numero.length === 9 && numero.startsWith('9')) numero = '56' + numero;
+    else if (numero.length === 8) numero = '569' + numero;
+    const nombre = t.cliente.split(' ')[0] ?? '';
+    const enlace = this.enlaceSeguimiento(t);
+    const mensaje = `Hola ${nombre}, te escribimos del MOP por tu trámite de áridos ${t.folio}. ${this.vecino(t)}`
+      + (enlace ? ` Puedes ver en qué va aquí: ${enlace}` : '');
+    return 'https://wa.me/' + numero + '?text=' + encodeURIComponent(mensaje);
+  }
 
   copiarEnlace(t: TramiteMunicipal): void {
     const enlace = this.enlaceSeguimiento(t);

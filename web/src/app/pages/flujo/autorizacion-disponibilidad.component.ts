@@ -1,10 +1,12 @@
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, output, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { mensajeError } from '../../core/errores';
+import { camionadas } from '../../core/materiales';
 import { TramiteMunicipal } from '../../core/tramite-municipal';
+import { correoValido, FormatoDirective, limpiarFormato, nombreValido } from '../../shared/formato.directive';
 import { IconoComponent } from '../../shared/icono.component';
 import { MaterialComponent } from '../../shared/material.component';
 import { cantidadEnMilesimas, normalizarRut } from './compra-directa.component';
@@ -12,10 +14,15 @@ import { cantidadEnMilesimas, normalizarRut } from './compra-directa.component';
 type Existencia = { plantaId: number; materialId: number; nombre: string; disponibleM3: number; precioUnitarioClp: number };
 type Opciones = { plantas: { id: number; nombre: string }[]; materiales: Existencia[] };
 type Cantidades = { solicitada: string; aprobada: string };
+type ErroresCliente = Partial<Record<'rut' | 'nombre' | 'apellido' | 'celular' | 'correo', string>>;
+type Presupuesto = {
+  fecha: string; cliente: string; planta: string; total: number;
+  lineas: { nombre: string; m3: number; precio: number; subtotal: number; camiones: string }[];
+};
 
 @Component({
   selector: 'app-autorizacion-disponibilidad',
-  imports: [FormsModule, CurrencyPipe, DecimalPipe, IconoComponent, MaterialComponent],
+  imports: [FormsModule, FormatoDirective, CurrencyPipe, DatePipe, DecimalPipe, IconoComponent, MaterialComponent],
   templateUrl: './autorizacion-disponibilidad.component.html',
   styleUrl: './tramites-municipales.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,6 +30,7 @@ type Cantidades = { solicitada: string; aprobada: string };
 export class AutorizacionDisponibilidadComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destruccion = inject(DestroyRef);
+  private readonly inyector = inject(Injector);
   private operacion = '';
   private huella = '';
   private readonly cantidades = signal<Record<number, Cantidades>>({});
@@ -33,6 +41,8 @@ export class AutorizacionDisponibilidadComponent implements OnInit {
   readonly plantaId = signal<number | null>(null);
   readonly enviando = signal(false);
   readonly error = signal('');
+  readonly presupuesto = signal<Presupuesto | null>(null);
+  readonly errores = signal<ErroresCliente>({});
   cliente = { rut: '', nombre: '', apellido: '', correo: '', celular: '' };
   readonly filas = computed(() => (this.opciones()?.materiales ?? []).filter((m) =>
     m.plantaId === this.plantaId() && m.precioUnitarioClp > 0 && m.disponibleM3 > 0).map((m) => {
@@ -69,20 +79,47 @@ export class AutorizacionDisponibilidadComponent implements OnInit {
     const cambio = { ...actual, [campo]: valor };
     if (campo === 'solicitada') {
       const cantidad = cantidadEnMilesimas(valor);
-      cambio.aprobada = cantidad ? String(Math.min(cantidad / 1000, m.disponibleM3)) : '';
+      cambio.aprobada = cantidad ? String(Math.min(cantidad / 1000, m.disponibleM3)).replace('.', ',') : '';
     }
     this.cantidades.update(datos => ({ ...datos, [m.materialId]: cambio }));
   }
 
+  /** Imprime lo que costaría, sin guardar nada ni apartar material. */
+  imprimirPresupuesto(): void {
+    const lineas = this.filas().filter((m) => !m.invalida && (m.aprobada ?? 0) > 0).map((m) => ({
+      nombre: m.nombre, m3: (m.aprobada ?? 0) / 1000, precio: m.precioUnitarioClp, subtotal: m.subtotal, camiones: camionadas((m.aprobada ?? 0) / 1000),
+    }));
+    if (!lineas.length || this.filas().some((m) => m.invalida)) {
+      this.error.set('Indica los m³ de cada material para preparar el presupuesto. Deben caber en el stock disponible.');
+      return;
+    }
+    this.error.set('');
+    const planta = this.opciones()?.plantas.find((p) => p.id === this.plantaId())?.nombre ?? '';
+    const cliente = [this.cliente.nombre, this.cliente.apellido].map((v) => v.trim()).filter(Boolean).join(' ');
+    const fecha = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
+    this.presupuesto.set({ fecha, cliente, planta, total: lineas.reduce((t, l) => t + l.subtotal, 0), lineas });
+    afterNextRender(() => window.print(), { injector: this.inyector });
+  }
+
+  /** Al corregir un dato se quitan los avisos rojos; se revisan de nuevo al guardar. */
+  limpiarErrores(): void { if (Object.keys(this.errores()).length) this.errores.set({}); }
+
   digitarCelular(campo: HTMLInputElement): void {
-    campo.value = campo.value.replace(/\D/g, '');
+    campo.value = limpiarFormato('celular', campo.value);
     this.cliente.celular = campo.value;
   }
 
   guardar(): void {
     if (this.enviando()) return;
     const rut = normalizarRut(this.cliente.rut);
-    if (!rut) { this.error.set('Revisa el RUT y su dígito verificador.'); return; }
+    const errores: ErroresCliente = {};
+    if (!rut) errores.rut = 'Revisa el RUT: el dígito verificador no coincide.';
+    if (!nombreValido(this.cliente.nombre)) errores.nombre = 'Escribe el nombre solo con letras.';
+    if (!nombreValido(this.cliente.apellido)) errores.apellido = 'Escribe el apellido solo con letras.';
+    if (this.cliente.celular && !/^[0-9]{9}$/.test(this.cliente.celular)) errores.celular = 'El celular debe tener 9 dígitos, por ejemplo 912345678.';
+    if (this.cliente.correo.trim() && !correoValido(this.cliente.correo)) errores.correo = 'Revisa el correo, por ejemplo nombre@gmail.com.';
+    this.errores.set(errores);
+    if (!rut || Object.keys(errores).length) { this.error.set('Revisa los datos marcados en rojo.'); return; }
     const lineas = this.filas().filter(m => (m.solicitada ?? 0) > 0).map(m => ({
       material: m.materialId, cantidad: (m.aprobada ?? 0) / 1000, solicitada: (m.solicitada ?? 0) / 1000,
     }));

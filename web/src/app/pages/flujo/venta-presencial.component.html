@@ -87,35 +87,35 @@
           <div class="datos-cliente__campos">
             <label class="campo">
               <span class="campo__etiqueta">RUT</span>
-              <input name="rut" type="text" placeholder="13701161-1" maxlength="16" autocapitalize="characters" spellcheck="false" required
+              <input name="rut" type="text" appFormato="rut" placeholder="13701161-1" maxlength="12" autocapitalize="characters" spellcheck="false" required
                 [ngModel]="cliente().rut" (ngModelChange)="editarCliente('rut', $event)" [disabled]="bloqueado()"
                 [attr.aria-invalid]="erroresCliente().rut ? 'true' : null" aria-describedby="venta-rut-ayuda">
               <small id="venta-rut-ayuda" [class.error-campo]="erroresCliente().rut">{{ erroresCliente().rut || 'Incluye el dígito verificador.' }}</small>
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Nombre</span>
-              <input name="nombre" type="text" maxlength="120" required
+              <input name="nombre" type="text" appFormato="nombre" autocomplete="given-name" maxlength="120" required
                 [ngModel]="cliente().nombre" (ngModelChange)="editarCliente('nombre', $event)" [disabled]="bloqueado()"
                 [attr.aria-invalid]="erroresCliente().nombre ? 'true' : null" [attr.aria-describedby]="erroresCliente().nombre ? 'venta-nombre-error' : null">
               @if (erroresCliente().nombre; as error) { <small id="venta-nombre-error" class="error-campo">{{ error }}</small> }
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Apellido</span>
-              <input name="apellido" type="text" maxlength="120" required
+              <input name="apellido" type="text" appFormato="nombre" autocomplete="family-name" maxlength="120" required
                 [ngModel]="cliente().apellido" (ngModelChange)="editarCliente('apellido', $event)" [disabled]="bloqueado()"
                 [attr.aria-invalid]="erroresCliente().apellido ? 'true' : null" [attr.aria-describedby]="erroresCliente().apellido ? 'venta-apellido-error' : null">
               @if (erroresCliente().apellido; as error) { <small id="venta-apellido-error" class="error-campo">{{ error }}</small> }
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Celular</span>
-              <input #campoCelular name="celular" type="tel" inputmode="numeric" pattern="[0-9]{7,15}" required
+              <input #campoCelular name="celular" type="tel" inputmode="numeric" appFormato="celular" pattern="[0-9]{9}" maxlength="9" placeholder="912345678" required
                 [value]="cliente().celular" (input)="editarCelular(campoCelular)" [disabled]="bloqueado()"
                 [attr.aria-invalid]="erroresCliente().celular ? 'true' : null" aria-describedby="venta-celular-ayuda">
-              <small id="venta-celular-ayuda" [class.error-campo]="erroresCliente().celular">{{ erroresCliente().celular || 'Solo números, entre 7 y 15 dígitos.' }}</small>
+              <small id="venta-celular-ayuda" [class.error-campo]="erroresCliente().celular">{{ erroresCliente().celular || '9 dígitos, por ejemplo 912345678.' }}</small>
             </label>
             <label class="campo campo--correo">
               <span class="campo__etiqueta">Correo del cliente</span>
-              <input name="correo" type="email" maxlength="254" required
+              <input name="correo" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="nombre@gmail.com" required
                 [ngModel]="cliente().correo" (ngModelChange)="editarCliente('correo', $event)" [disabled]="bloqueado()"
                 [attr.aria-invalid]="erroresCliente().correo ? 'true' : null" aria-describedby="venta-correo-ayuda">
               <small id="venta-correo-ayuda" [class.error-campo]="erroresCliente().correo">{{ erroresCliente().correo || 'A este correo llegará el comprobante de pago.' }}</small>
@@ -139,7 +139,7 @@
                   </div>
                 </div>
                 <label class="campo">
-                  <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="13"
+                  <input type="text" inputmode="decimal" appFormato="decimal" autocomplete="off" placeholder="0" maxlength="13"
                     [name]="'cantidad-' + fila.id" [attr.aria-label]="'Cantidad de ' + fila.nombre + ' en metros cúbicos'"
                     [ngModel]="fila.valor" (ngModelChange)="editarCantidad(fila.id, $event)" [disabled]="bloqueado()"
                     [attr.aria-invalid]="fila.milesimas === null ? 'true' : null" [attr.aria-describedby]="fila.milesimas === null ? 'cantidad-error-' + fila.id : null">
@@ -198,7 +198,7 @@
               <div class="datos-transferencia">
                 <label class="campo">
                   <span class="campo__etiqueta">N.º de operación</span>
-                  <input name="referencia" type="text" maxlength="100" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)"
+                  <input name="referencia" type="text" appFormato="documento" maxlength="100" [ngModel]="referencia()" (ngModelChange)="referencia.set($event)"
                     [disabled]="bloqueado()" required>
                 </label>
                 <label class="campo">

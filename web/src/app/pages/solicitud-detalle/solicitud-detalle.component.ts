@@ -9,9 +9,10 @@ import { Chofer, Entrega, EntregaEntrada, SolicitudDetalle, Vehiculo } from '../
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-solicitud-detalle',
-  imports: [RouterLink, ReactiveFormsModule, DatePipe, DecimalPipe, EstadoVacioComponent, IconoComponent],
+  imports: [FormatoDirective, RouterLink, ReactiveFormsModule, DatePipe, DecimalPipe, EstadoVacioComponent, IconoComponent],
   template: `
     <header class="encabezado-pagina">
       <div><a class="volver" routerLink="/solicitudes"><app-icono nombre="volver" />Volver a solicitudes</a><h1>{{ solicitud()?.codigoReferencia || 'Detalle de solicitud' }}</h1>@if (solicitud(); as s) { <p>{{ s.nombreSolicitante }} · Compra del {{ s.fechaCompra | date:'dd/MM/yyyy' }}</p> }</div>
@@ -75,7 +76,7 @@ import { IconoComponent } from '../../shared/icono.component';
         <div class="modal__cuerpo">
           @if (errorModal()) { <div class="alerta alerta--error">{{ errorModal() }}</div> }
           <div class="rejilla-formulario"><div class="campo"><label for="fechaEntrega">Fecha *</label><input id="fechaEntrega" type="date" formControlName="fechaEntrega" /></div><div class="campo"><label for="choferId">Chofer</label><select id="choferId" formControlName="choferId"><option [ngValue]="null">Sin especificar</option>@for (item of choferes(); track item.id) { <option [ngValue]="item.id">{{ item.nombre }}</option> }</select></div><div class="campo ancho-completo"><label for="vehiculoId">Vehículo</label><select id="vehiculoId" formControlName="vehiculoId"><option [ngValue]="null">Sin especificar</option>@for (item of vehiculos(); track item.id) { <option [ngValue]="item.id">{{ item.patente }}{{ item.descripcion ? ' · ' + item.descripcion : '' }}</option> }</select></div></div>
-          <fieldset class="cantidades" formArrayName="materiales"><legend>Cantidades por material</legend>@for (grupo of materialesEntrega.controls; track grupo; let indice = $index) { <div class="cantidad" [formGroupName]="indice"><label [for]="'cantidad-entrega-' + indice"><span>{{ nombreMaterial(numero(grupo.value.materialId)) }}</span><small>Pendiente: {{ pendienteMaterial(numero(grupo.value.materialId)) | number:'1.0-2' }}</small></label><input [id]="'cantidad-entrega-' + indice" type="number" min="0" step="0.001" formControlName="cantidadEntregada" placeholder="0" /></div> }</fieldset>
+          <fieldset class="cantidades" formArrayName="materiales"><legend>Cantidades por material</legend>@for (grupo of materialesEntrega.controls; track grupo; let indice = $index) { <div class="cantidad" [formGroupName]="indice"><label [for]="'cantidad-entrega-' + indice"><span>{{ nombreMaterial(numero(grupo.value.materialId)) }}</span><small>Pendiente: {{ pendienteMaterial(numero(grupo.value.materialId)) | number:'1.0-2' }}</small></label><input [id]="'cantidad-entrega-' + indice" type="number" inputmode="decimal" appFormato="decimal" min="0" step="0.001" formControlName="cantidadEntregada" placeholder="0" /></div> }</fieldset>
           <div class="campo"><label for="observacionesEntrega">Observaciones</label><textarea id="observacionesEntrega" formControlName="observaciones" maxlength="1000"></textarea></div>
         </div>
         <div class="modal__acciones"><button class="boton boton--secundario" type="button" (click)="modalEntrega.set(false)">Cancelar</button><button class="boton" type="submit" [disabled]="guardando()">{{ guardando() ? 'Registrando…' : 'Confirmar entrega' }}</button></div>

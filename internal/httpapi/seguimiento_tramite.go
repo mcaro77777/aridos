@@ -36,11 +36,16 @@ type seguimientoTramite struct {
 	FechaRetiro string                `json:"fechaRetiro"`
 	M3PorCamion float64               `json:"m3PorCamion"`
 	Materiales  []materialSeguimiento `json:"materiales"`
+	// PuedeOpinar indica que el trámite terminó y se puede responder con una carita.
+	PuedeOpinar bool `json:"puedeOpinar"`
+	Encuesta    int  `json:"encuesta"`
 }
 
 func (s *Servidor) registrarRutasSeguimiento(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/seguimiento/{clave}", s.obtenerSeguimientoTramite)
 	mux.HandleFunc("GET /api/seguimiento/{clave}/qr", s.imagenSeguimientoTramite)
+	mux.HandleFunc("POST /api/seguimiento/{clave}/encuesta", s.responderEncuestaTramite)
+	mux.HandleFunc("GET /api/afiche/qr", s.imagenAfiche)
 }
 
 // claveSeguimiento es el folio con una firma corta de 16 caracteres. Quien no tenga
@@ -118,6 +123,17 @@ func (s *Servidor) obtenerSeguimientoTramite(w http.ResponseWriter, r *http.Requ
 	for _, m := range t.Materiales {
 		datos.Materiales = append(datos.Materiales, materialSeguimiento{Material: m.Nombre, CantidadM3: m.Cantidad, Entregado: m.Entregado})
 	}
+	if t.Estado == "entregado" {
+		var nota sql.NullInt64
+		err = tx.QueryRowContext(ctx, "SELECT nota FROM encuestas_tramite_aridos WHERE orden_id=?", t.orden).Scan(&nota)
+		switch {
+		case err == nil || errors.Is(err, sql.ErrNoRows):
+			datos.PuedeOpinar, datos.Encuesta = true, int(nota.Int64)
+		case !tablaMySQLNoExiste(err):
+			s.errorFlujo(w, err)
+			return
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		s.errorFlujo(w, err)
 		return
@@ -142,6 +158,70 @@ func (s *Servidor) imagenSeguimientoTramite(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(imagen)
+}
+
+// responderEncuestaTramite guarda la carita del vecino. Se puede cambiar de opinión: vale la última.
+func (s *Servidor) responderEncuestaTramite(w http.ResponseWriter, r *http.Request) {
+	folio, ok := s.folioDeClave(r.PathValue("clave"))
+	if !ok {
+		escribirError(w, http.StatusNotFound, "seguimiento_no_encontrado", "No encontramos este trámite", nil)
+		return
+	}
+	var e struct {
+		Nota int `json:"nota"`
+	}
+	if !leerJSON(w, r, &e) {
+		return
+	}
+	if e.Nota < 1 || e.Nota > 3 {
+		s.errorFlujo(w, conflicto("Elige una de las tres caritas"))
+		return
+	}
+	resultado, err := s.db.ExecContext(r.Context(), `INSERT INTO encuestas_tramite_aridos(orden_id,nota)
+		SELECT o.id,? FROM ordenes_pago_aridos o JOIN tramites_municipales_aridos t ON t.orden_id=o.id
+		JOIN retiros_aridos re ON re.orden_id=o.id
+		WHERE o.folio=? AND t.anulado_en IS NULL AND re.estado='cerrado'
+		ON DUPLICATE KEY UPDATE nota=VALUES(nota),respondido_en=UTC_TIMESTAMP(3)`, e.Nota, folio)
+	if tablaMySQLNoExiste(err) {
+		escribirError(w, http.StatusServiceUnavailable, "actualizacion_pendiente", "La encuesta todavía no está disponible", nil)
+		return
+	}
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	// Repetir la misma carita en el mismo instante no cambia la fila: también vale como respuesta.
+	if n, _ := resultado.RowsAffected(); n == 0 {
+		var igual bool
+		if err = s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM encuestas_tramite_aridos e
+			JOIN ordenes_pago_aridos o ON o.id=e.orden_id WHERE o.folio=? AND e.nota=?)`, folio, e.Nota).Scan(&igual); err != nil {
+			s.errorFlujo(w, err)
+			return
+		}
+		if !igual {
+			s.errorFlujo(w, conflicto("Podrás opinar cuando termines de retirar tu material"))
+			return
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	escribirJSON(w, http.StatusOK, map[string]int{"encuesta": e.Nota})
+}
+
+// imagenAfiche es el QR del afiche de ventanilla: abre la explicación pública de los 5 pasos.
+func (s *Servidor) imagenAfiche(w http.ResponseWriter, _ *http.Request) {
+	enlace, err := s.enlacePublico("como-funciona")
+	if err != nil {
+		escribirError(w, http.StatusServiceUnavailable, "qr_sin_url", err.Error(), nil)
+		return
+	}
+	imagen, err := qrcode.Encode(enlace, qrcode.Medium, 480)
+	if err != nil {
+		s.errorFlujo(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.Header().Set("Content-Type", "image/png")
 	_, _ = w.Write(imagen)
 }

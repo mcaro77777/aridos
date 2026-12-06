@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -150,16 +151,17 @@ func normalizarVentaPresencial(e *entradaVentaPresencial) error {
 	e.Nombre = strings.Join(strings.Fields(e.Nombre), " ")
 	e.Apellido = strings.Join(strings.Fields(e.Apellido), " ")
 	e.Correo = strings.ToLower(strings.TrimSpace(e.Correo))
-	if validarLargo("Nombre", e.Nombre, 1, 120) != nil || validarLargo("Apellido", e.Apellido, 1, 120) != nil ||
-		strings.ContainsFunc(e.Nombre+e.Apellido, unicode.IsControl) {
-		return conflicto("Escribe el nombre y apellido del cliente")
+	if !nombrePersonaValido(e.Nombre, 120) || !nombrePersonaValido(e.Apellido, 120) {
+		return conflicto("Escribe el nombre y el apellido del cliente solo con letras")
 	}
 	if !correoValido(e.Correo) {
 		return conflicto("Escribe un correo válido para enviar el comprobante")
 	}
-	if len(e.Celular) < 7 || len(e.Celular) > 15 || strings.ContainsFunc(e.Celular, func(c rune) bool { return c < '0' || c > '9' }) {
-		return conflicto("Escribe un celular de 7 a 15 dígitos")
+	celular, ok := normalizarCelular(e.Celular)
+	if !ok {
+		return conflicto("El celular debe tener 9 dígitos, por ejemplo 912345678")
 	}
+	e.Celular = celular
 	switch e.Medio {
 	case medioTarjetaVenta:
 		e.Cuenta, e.Fecha, e.Referencia = 0, "", ""
@@ -168,6 +170,9 @@ func normalizarVentaPresencial(e *entradaVentaPresencial) error {
 		if e.Cuenta <= 0 || !fechaValida(e.Fecha) || validarLargo("Referencia", e.Referencia, 1, 100) != nil ||
 			strings.ContainsFunc(e.Referencia, unicode.IsControl) {
 			return conflicto("Selecciona la cuenta municipal e indica la fecha y la referencia de transferencia")
+		}
+		if hoy, err := fechaMinimaRetiroQR(time.Now()); err == nil && e.Fecha > hoy {
+			return conflicto("La fecha de la transferencia no puede ser posterior a hoy")
 		}
 	default:
 		return conflicto("Selecciona tarjeta o transferencia bancaria")

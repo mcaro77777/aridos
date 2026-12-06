@@ -12,12 +12,14 @@ import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { MaterialComponent } from '../../shared/material.component';
 import { AyudaComponent } from '../../shared/ayuda.component';
+import { QueLlevarComponent } from '../../shared/que-llevar.component';
 import { camionadas } from '../../core/materiales';
 import { ComprobanteCompraComponent } from '../flujo/comprobante-compra.component';
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-ficha-retiro',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent, PasosTramiteComponent, MaterialComponent, AyudaComponent],
+  imports: [FormatoDirective, CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink, IconoComponent, ComprobanteCompraComponent, PasosTramiteComponent, MaterialComponent, AyudaComponent, QueLlevarComponent],
   templateUrl: './ficha-retiro.component.html',
   styleUrl: './ficha-retiro.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

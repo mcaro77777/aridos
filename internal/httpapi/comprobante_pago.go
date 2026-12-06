@@ -110,6 +110,12 @@ func (s *Servidor) comprobantePagoRetiroQR(w http.ResponseWriter, r *http.Reques
 	}
 	recibo := reciboPagoCompra{folio: ficha.Folio, montoCLP: ficha.MontoClp, pagadoEn: ficha.PagadoEn,
 		simulado: ficha.Simulado, materiales: ficha.Materiales, caja: ficha.caja}
+	if recibo.caja != nil {
+		if recibo.seguimiento, err = s.enlaceSeguimiento(recibo.folio); err != nil {
+			escribirError(w, http.StatusServiceUnavailable, "qr_sin_url", err.Error(), nil)
+			return
+		}
+	}
 	documento, err := recibo.pdf(enlace, imagen)
 	if err != nil {
 		s.errorFlujo(w, err)
@@ -237,7 +243,11 @@ func (r reciboPagoCompra) pdf(enlace string, qr []byte) ([]byte, error) {
 	pdf.SetX(margen + separacionQR)
 	pdf.SetTextColor(64, 54, 208)
 	pdf.SetFont("Helvetica", "BU", 11)
-	pdf.CellFormat(ancho-separacionQR, 7, traducir("Abrir ficha de la compra"), "", 0, "L", false, 0, enlace)
+	textoEnlace, destino := "Abrir ficha de la compra", enlace
+	if r.seguimiento != "" {
+		textoEnlace, destino = "Ver en qué va mi trámite", r.seguimiento
+	}
+	pdf.CellFormat(ancho-separacionQR, 7, traducir(textoEnlace), "", 0, "L", false, 0, destino)
 	var salida bytes.Buffer
 	err := pdf.Output(&salida)
 	return salida.Bytes(), err

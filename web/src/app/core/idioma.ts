@@ -1,0 +1,74 @@
+/**
+ * Textos para el vecino en español y rapanui.
+ *
+ * La traducción al rapanui está PENDIENTE: debe escribirla o revisarla alguien de la comunidad
+ * o de la Municipalidad. Mientras falte algún texto, el botón para cambiar de idioma no aparece
+ * y todo se muestra en español. Para activarlo, completa cada campo `rap`.
+ * Las marcas {monto} y {planta} se reemplazan por el valor del trámite.
+ */
+export type Idioma = 'es' | 'rap';
+
+export const textos = {
+  titulo: { es: '¿En qué va mi trámite?', rap: '' },
+  cargando: { es: 'Buscando tu trámite…', rap: '' },
+  errorTitulo: { es: 'No pudimos mostrar tu trámite', rap: '' },
+  reintentar: { es: 'Intentar de nuevo', rap: '' },
+  folio: { es: 'Folio', rap: '' },
+  ahoraTeToca: { es: 'Ahora te toca', rap: '' },
+  queLlevar: { es: 'Qué llevar', rap: '' },
+  tuMaterial: { es: 'Tu material', rap: '' },
+  datos: { es: 'Datos del trámite', rap: '' },
+  dondeRetiras: { es: 'Dónde retiras', rap: '' },
+  fechaRetiro: { es: 'Fecha de retiro acordada', rap: '' },
+  totalPagar: { es: 'Total a pagar', rap: '' },
+  giro: { es: 'Giro', rap: '' },
+  pagasteEl: { es: 'Pagaste el', rap: '' },
+  solicitudEl: { es: 'Solicitud hecha el', rap: '' },
+  notaFinal: { es: 'Lleva siempre tu cédula. Si tienes dudas, acércate al MOP y muestra este folio.', rap: '' },
+  actualizar: { es: 'Actualizar', rap: '' },
+  imprimir: { es: 'Imprimir', rap: '' },
+  escuchar: { es: 'Escuchar', rap: '' },
+  detener: { es: 'Detener', rap: '' },
+  masOMenos: { es: 'más o menos', rap: '' },
+  todaviaNo: { es: 'Todavía no retiras este material.', rap: '' },
+  todoRetirado: { es: '✓ Ya lo retiraste todo.', rap: '' },
+  yaRetiraste: { es: 'Ya retiraste {retirado} m³. Te quedan {pendiente} m³.', rap: '' },
+  comoTeFue: { es: '¿Cómo te fue con el trámite?', rap: '' },
+  gracias: { es: '¡Gracias por contarnos!', rap: '' },
+  malo: { es: 'Mal', rap: '' },
+  regular: { es: 'Más o menos', rap: '' },
+  bueno: { es: 'Bien', rap: '' },
+  estado_entregado: { es: 'Trámite terminado', rap: '' },
+  estado_anulado: { es: 'Trámite anulado', rap: '' },
+  estado_autorizado: { es: '¡Ya puedes retirar tu material!', rap: '' },
+  estado_pendiente_giro: { es: 'Falta el giro', rap: '' },
+  estado_pendiente_pago: { es: 'Falta pagar en Caja', rap: '' },
+  estado_pendiente_visacion: { es: 'Pagado · falta pasar por el MOP', rap: '' },
+  estado_parcial: { es: 'Entrega parcial', rap: '' },
+  hacer_pendiente_giro: { es: 'Ve a Atención municipal con el papel que te dio el MOP. Ahí te darán el giro, que es la orden para pagar.', rap: '' },
+  hacer_pendiente_pago: { es: 'Ve a la Caja municipal y paga {monto}. Guarda el comprobante que te entregan.', rap: '' },
+  hacer_pendiente_visacion: { es: 'Vuelve al MOP con tu cédula y el comprobante de Caja. Ahí te darán el comprobante de retiro timbrado.', rap: '' },
+  hacer_autorizado: { es: 'Ve a {planta} con tu cédula y el comprobante de retiro. Ahí cargan tu material.', rap: '' },
+  hacer_parcial: { es: 'Ya te llevaste una parte. Vuelve a {planta} con tu cédula y el comprobante de retiro para llevar lo que falta.', rap: '' },
+  hacer_entregado: { es: '¡Listo! Ya retiraste todo tu material. No tienes que hacer nada más.', rap: '' },
+  hacer_anulado: { es: 'Este trámite fue anulado. No lo pagues. Si tienes dudas, acércate al MOP.', rap: '' },
+  hacer_otro: { es: 'Si tienes dudas, acércate al MOP con el folio de tu trámite.', rap: '' },
+  llevar_cedula: { es: 'Tu cédula', rap: '' },
+  llevar_autorizacion: { es: 'La autorización del MOP', rap: '' },
+  llevar_giro: { es: 'El giro de Atención municipal', rap: '' },
+  llevar_dinero: { es: '{monto} para pagar', rap: '' },
+  llevar_comprobanteCaja: { es: 'El comprobante de Caja', rap: '' },
+  llevar_comprobanteRetiro: { es: 'El comprobante de retiro timbrado', rap: '' },
+  llevar_camion: { es: 'Un camión para cargar', rap: '' },
+} as const;
+
+export type ClaveTexto = keyof typeof textos;
+
+/** El rapanui se ofrece solo cuando todos los textos están traducidos. */
+export const rapanuiDisponible = Object.values(textos).every((t) => t.rap.trim() !== '');
+
+export function texto(clave: ClaveTexto, idioma: Idioma = 'es', valores: Record<string, string> = {}): string {
+  const t = textos[clave];
+  const base = idioma === 'rap' && t.rap.trim() ? t.rap : t.es;
+  return base.replace(/\{(\w+)\}/g, (marca, nombre: string) => valores[nombre] ?? marca);
+}

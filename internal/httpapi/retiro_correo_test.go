@@ -29,6 +29,20 @@ func TestConstanciaMunicipalCorreo(t *testing.T) {
 	}
 }
 
+func TestCorreoDeCajaEnlazaAlSeguimientoPublico(t *testing.T) {
+	recibo := reciboPagoCompra{folio: "MOP-02", montoCLP: 5000, presencial: true, seguimiento: "https://aridos.example.test/seguimiento/MOP-02-abcdefghijklmnop",
+		caja: &pagoCajaTramite{giro: "G-12", comprobante: "C-13", fecha: "03/12/2026"}}
+	texto, pagina := cuerpoCorreoCompra(recibo, "https://aridos.example.test/retiro/token", "codigo")
+	for _, dato := range []string{"Ver en qué va mi trámite", recibo.seguimiento, "Qué llevar al MOP", "🪪 Tu cédula", "🧾 El comprobante de Caja"} {
+		if !strings.Contains(texto, dato) || !strings.Contains(pagina, dato) {
+			t.Errorf("falta %q en el correo de Caja", dato)
+		}
+	}
+	if strings.Contains(texto, "/retiro/token") {
+		t.Error("el vecino no debe recibir el enlace de la ficha interna, que pide iniciar sesión")
+	}
+}
+
 func TestCorreoDeCompraDePrueba(t *testing.T) {
 	t.Setenv("GMAIL_USER", "remitente@example.test")
 	t.Setenv("GMAIL_PASSWORD", "abcd efgh ijkl mnop")

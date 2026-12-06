@@ -1,3 +1,5 @@
+import { ClaveTexto, Idioma, texto } from './idioma';
+
 export const nombresEstadoTramite = {
   pendiente_giro: 'Pendiente de giro',
   pendiente_pago: 'Pendiente de pago en Caja',
@@ -61,17 +63,25 @@ export function saldoEnPalabras(materiales: readonly MaterialTramite[]): string 
 }
 
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
+const estadosConIndicacion = ['pendiente_giro', 'pendiente_pago', 'pendiente_visacion', 'autorizado', 'parcial', 'entregado', 'anulado'];
 
 /** Lo que le toca hacer al vecino ahora, en una frase que entienda cualquiera. */
-export function queHacerVecino(estado: string, total: number, planta: string): string {
+export function queHacerVecino(estado: string, total: number, planta: string, idioma: Idioma = 'es'): string {
+  const clave = (estadosConIndicacion.includes(estado) ? 'hacer_' + estado : 'hacer_otro') as ClaveTexto;
+  return texto(clave, idioma, { monto: pesos.format(total), planta });
+}
+
+export interface CosaQueLlevar { icono: string; texto: string; }
+
+/** Qué llevar al próximo paso, con un dibujito para reconocerlo sin leer. */
+export function queLlevar(estado: string, total: number, idioma: Idioma = 'es'): CosaQueLlevar[] {
+  const t = (clave: ClaveTexto) => texto(clave, idioma, { monto: pesos.format(total) });
+  const cedula = { icono: '🪪', texto: t('llevar_cedula') };
   switch (estado) {
-    case 'pendiente_giro': return 'Ve a Atención municipal con el papel que te dio el MOP. Ahí te darán el giro, que es la orden para pagar.';
-    case 'pendiente_pago': return `Ve a la Caja municipal y paga ${pesos.format(total)}. Guarda el comprobante que te entregan.`;
-    case 'pendiente_visacion': return 'Vuelve al MOP con tu cédula y el comprobante de Caja. Ahí te darán el comprobante de retiro timbrado.';
-    case 'autorizado': return `Ve a ${planta} con tu cédula y el comprobante de retiro. Ahí cargan tu material.`;
-    case 'parcial': return `Ya te llevaste una parte. Vuelve a ${planta} con tu cédula y el comprobante de retiro para llevar lo que falta.`;
-    case 'entregado': return '¡Listo! Ya retiraste todo tu material. No tienes que hacer nada más.';
-    case 'anulado': return 'Este trámite fue anulado. No lo pagues. Si tienes dudas, acércate al MOP.';
-    default: return 'Si tienes dudas, acércate al MOP con el folio de tu trámite.';
+    case 'pendiente_giro': return [cedula, { icono: '📄', texto: t('llevar_autorizacion') }];
+    case 'pendiente_pago': return [cedula, { icono: '📄', texto: t('llevar_giro') }, { icono: '💵', texto: t('llevar_dinero') }];
+    case 'pendiente_visacion': return [cedula, { icono: '🧾', texto: t('llevar_comprobanteCaja') }];
+    case 'autorizado': case 'parcial': return [cedula, { icono: '📄', texto: t('llevar_comprobanteRetiro') }, { icono: '🚚', texto: t('llevar_camion') }];
+    default: return [];
   }
 }

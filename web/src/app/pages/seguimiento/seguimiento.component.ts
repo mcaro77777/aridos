@@ -4,61 +4,86 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnIni
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { mensajeError } from '../../core/errores';
+import { ClaveTexto, Idioma, rapanuiDisponible, texto } from '../../core/idioma';
 import { camionadas } from '../../core/materiales';
-import { nombresEstadoTramite, queHacerVecino } from '../../core/tramite-municipal';
+import { nombresEstadoTramite, queHacerVecino, queLlevar } from '../../core/tramite-municipal';
 import { AyudaComponent } from '../../shared/ayuda.component';
 import { MaterialComponent } from '../../shared/material.component';
 import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
+import { QueLlevarComponent } from '../../shared/que-llevar.component';
 
 interface MaterialSeguimiento { material: string; cantidadM3: number; entregadoM3: number; }
 interface Seguimiento {
   folio: string; estado: keyof typeof nombresEstadoTramite; creadoEn: string; total: number; giro: string; fechaPago: string;
   planta: string; ubicacion: string; fechaRetiro: string; m3PorCamion: number; materiales: MaterialSeguimiento[];
+  puedeOpinar: boolean; encuesta: number;
 }
+
+const m3 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 });
 
 /** Página pública: el vecino abre el QR de su papel y ve en qué va su trámite, sin clave. */
 @Component({
   selector: 'app-seguimiento',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, PasosTramiteComponent, MaterialComponent, AyudaComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, PasosTramiteComponent, MaterialComponent, AyudaComponent, QueLlevarComponent],
   template: `
-    <main class="pagina">
+    <main class="pagina" [attr.lang]="idioma() === 'rap' ? 'rap' : 'es'">
       <header class="cabecera">
         <span class="marca" aria-hidden="true">A</span>
-        <div><small>Control de Áridos · Rapa Nui</small><h1>¿En qué va mi trámite?</h1></div>
+        <div><small>Control de Áridos · Rapa Nui</small><h1>{{ t('titulo') }}</h1></div>
+        @if (rapanui) {
+          <button class="idioma solo-pantalla" type="button" (click)="cambiarIdioma()">{{ idioma() === 'es' ? 'Reo Rapa Nui' : 'Español' }}</button>
+        }
       </header>
       @if (cargando()) {
-        <p class="tarjeta mensaje" role="status">Buscando tu trámite…</p>
+        <p class="tarjeta mensaje" role="status">{{ t('cargando') }}</p>
       } @else if (error()) {
         <section class="tarjeta mensaje" role="alert">
-          <h2>No pudimos mostrar tu trámite</h2>
+          <h2>{{ t('errorTitulo') }}</h2>
           <p>{{ error() }}</p>
-          <button class="boton" type="button" (click)="cargar()">Intentar de nuevo</button>
+          <button class="boton" type="button" (click)="cargar()">{{ t('reintentar') }}</button>
         </section>
-      } @else if (datos(); as t) {
-        <section class="tarjeta estado" [attr.data-estado]="t.estado" aria-labelledby="titulo-estado">
-          <p class="folio">Folio <strong>{{ t.folio }}</strong><app-ayuda termino="folio" etiqueta="Folio" /></p>
+      } @else if (datos(); as d) {
+        <section class="tarjeta estado" [attr.data-estado]="d.estado" aria-labelledby="titulo-estado">
+          <div class="estado__cabecera">
+            <p class="folio">{{ t('folio') }} <strong>{{ d.folio }}</strong><app-ayuda termino="folio" etiqueta="Folio" /></p>
+            @if (puedeHablar) {
+              <button class="escuchar solo-pantalla" type="button" (click)="escuchar()" [attr.aria-pressed]="hablando()">
+                <span aria-hidden="true">{{ hablando() ? '⏹' : '🔊' }}</span> {{ hablando() ? t('detener') : t('escuchar') }}
+              </button>
+            }
+          </div>
           <h2 id="titulo-estado">{{ titulo() }}</h2>
-          <div class="ahora"><small>Ahora te toca</small><p>{{ queHacer() }}</p></div>
-          <app-pasos-tramite [estado]="t.estado" />
+          <div class="ahora"><small>{{ t('ahoraTeToca') }}</small><p>{{ queHacer() }}</p></div>
+          <app-que-llevar [estado]="d.estado" [total]="d.total" [idioma]="idioma()" />
+          <app-pasos-tramite [estado]="d.estado" />
         </section>
 
-        @if (t.materiales.length) {
+        @if (d.puedeOpinar) {
+          <section class="tarjeta encuesta solo-pantalla" aria-labelledby="titulo-encuesta">
+            <h2 id="titulo-encuesta">{{ encuesta() ? t('gracias') : t('comoTeFue') }}</h2>
+            <div class="caritas" role="group" [attr.aria-label]="t('comoTeFue')">
+              @for (c of caritas; track c.nota) {
+                <button type="button" [class.elegida]="encuesta() === c.nota" [attr.aria-pressed]="encuesta() === c.nota" [disabled]="enviandoEncuesta()"
+                  (click)="opinar(c.nota)"><span aria-hidden="true">{{ c.cara }}</span><small>{{ t(c.texto) }}</small></button>
+              }
+            </div>
+            @if (errorEncuesta()) { <p class="error" role="alert">{{ errorEncuesta() }}</p> }
+          </section>
+        }
+
+        @if (d.materiales.length) {
           <section class="tarjeta" aria-labelledby="titulo-material">
-            <h2 id="titulo-material">Tu material</h2>
+            <h2 id="titulo-material">{{ t('tuMaterial') }}</h2>
             <ul class="materiales">
-              @for (m of t.materiales; track m.material) {
+              @for (m of d.materiales; track m.material) {
                 <li>
                   <div class="fila"><app-material [nombre]="m.material" />
                     <span><strong>{{ m.cantidadM3 | number:'1.0-3' }} m³</strong><app-ayuda termino="m3" etiqueta="m³" />
-                      @if (camion(m.cantidadM3, t.m3PorCamion); as c) { <small>· más o menos {{ c }}</small> }</span></div>
-                  @if (t.estado !== 'anulado') {
+                      @if (camion(m.cantidadM3, d.m3PorCamion); as c) { <small>· {{ t('masOMenos') }} {{ c }}</small> }</span></div>
+                  @if (d.estado !== 'anulado') {
                     <div class="barra" role="progressbar" [attr.aria-valuenow]="porcentaje(m)" aria-valuemin="0" aria-valuemax="100"
-                      [attr.aria-label]="'Retirado ' + porcentaje(m) + '%'"><span [style.width.%]="porcentaje(m)"></span></div>
-                    <small class="detalle">
-                      @if (m.entregadoM3 <= 0) { Todavía no retiras este material. }
-                      @else if (m.entregadoM3 >= m.cantidadM3) { ✓ Ya lo retiraste todo. }
-                      @else { Ya retiraste {{ m.entregadoM3 | number:'1.0-3' }} m³. Te quedan <strong>{{ m.cantidadM3 - m.entregadoM3 | number:'1.0-3' }} m³</strong>. }
-                    </small>
+                      [attr.aria-label]="porcentaje(m) + '%'"><span [style.width.%]="porcentaje(m)"></span></div>
+                    <small class="detalle">{{ avance(m) }}</small>
                   }
                 </li>
               }
@@ -67,20 +92,20 @@ interface Seguimiento {
         }
 
         <section class="tarjeta" aria-labelledby="titulo-datos">
-          <h2 id="titulo-datos">Datos del trámite</h2>
+          <h2 id="titulo-datos">{{ t('datos') }}</h2>
           <dl class="datos">
-            <div><dt>Dónde retiras<app-ayuda termino="planta" etiqueta="Planta" /></dt><dd>{{ t.planta }}@if (t.ubicacion) { <small>{{ t.ubicacion }}</small> }</dd></div>
-            @if (t.fechaRetiro) { <div><dt>Fecha de retiro acordada</dt><dd>{{ t.fechaRetiro | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
-            <div><dt>Total a pagar</dt><dd>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</dd></div>
-            @if (t.giro) { <div><dt>Giro<app-ayuda termino="giro" etiqueta="Giro" /></dt><dd>{{ t.giro }}</dd></div> }
-            @if (t.fechaPago) { <div><dt>Pagaste el</dt><dd>{{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
-            <div><dt>Solicitud hecha el</dt><dd>{{ t.creadoEn | date:'dd/MM/yyyy' }}</dd></div>
+            <div><dt>{{ t('dondeRetiras') }}<app-ayuda termino="planta" etiqueta="Planta" /></dt><dd>{{ d.planta }}@if (d.ubicacion) { <small>{{ d.ubicacion }}</small> }</dd></div>
+            @if (d.fechaRetiro) { <div><dt>{{ t('fechaRetiro') }}</dt><dd>{{ d.fechaRetiro | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+            <div><dt>{{ t('totalPagar') }}</dt><dd>{{ d.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</dd></div>
+            @if (d.giro) { <div><dt>{{ t('giro') }}<app-ayuda termino="giro" etiqueta="Giro" /></dt><dd>{{ d.giro }}</dd></div> }
+            @if (d.fechaPago) { <div><dt>{{ t('pagasteEl') }}</dt><dd>{{ d.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+            <div><dt>{{ t('solicitudEl') }}</dt><dd>{{ d.creadoEn | date:'dd/MM/yyyy' }}</dd></div>
           </dl>
-          <p class="nota">Lleva siempre tu cédula. Si tienes dudas, acércate al MOP y muestra este folio.</p>
+          <p class="nota">{{ t('notaFinal') }}</p>
         </section>
         <div class="acciones solo-pantalla">
-          <button class="boton boton--secundario" type="button" (click)="cargar()">Actualizar</button>
-          <button class="boton boton--secundario" type="button" (click)="imprimir()">Imprimir</button>
+          <button class="boton boton--secundario" type="button" (click)="cargar()">{{ t('actualizar') }}</button>
+          <button class="boton boton--secundario" type="button" (click)="imprimir()">{{ t('imprimir') }}</button>
         </div>
       }
     </main>
@@ -89,13 +114,19 @@ interface Seguimiento {
     :host { display: block; min-height: 100vh; background: var(--fondo); }
     .pagina { display: grid; gap: .9rem; max-width: 44rem; margin: 0 auto; padding: 1rem 1rem 2.5rem; }
     .cabecera { display: flex; align-items: center; gap: .75rem; }
+    .cabecera > div { flex: 1; }
     .cabecera small { color: var(--texto-suave); }
     .cabecera h1 { margin: 0; font-size: 1.5rem; }
     .marca { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--primario); color: #fff; font-weight: 800; }
+    .idioma { min-height: 40px; padding: .3rem .7rem; border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie); font: inherit; font-weight: 600; cursor: pointer; }
     .tarjeta { display: grid; gap: .75rem; padding: 1rem 1.1rem; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra); }
     .tarjeta h2 { margin: 0; font-size: 1.15rem; }
     .mensaje { text-align: center; }
+    .estado__cabecera { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
     .folio { margin: 0; color: var(--texto-suave); }
+    .escuchar { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: .35rem .9rem; border: 1px solid var(--primario-borde); border-radius: 999px;
+      background: var(--primario-suave); color: var(--primario); font: inherit; font-weight: 700; cursor: pointer; }
+    .escuchar span { font-size: 1.2rem; }
     .estado h2 { font-size: 1.45rem; }
     .ahora { padding: .85rem 1rem; border-radius: var(--radio-control); background: var(--primario-suave); border: 1px solid var(--primario-borde); }
     .ahora small { display: block; font-weight: 700; color: var(--primario); text-transform: uppercase; letter-spacing: .04em; font-size: .75rem; }
@@ -104,6 +135,13 @@ interface Seguimiento {
     .estado[data-estado='entregado'] .ahora small { color: var(--exito); }
     .estado[data-estado='anulado'] .ahora { background: var(--peligro-suave); border-color: var(--peligro-suave); }
     .estado[data-estado='anulado'] .ahora small { color: var(--peligro); }
+    .encuesta { text-align: center; }
+    .caritas { display: flex; justify-content: center; gap: .75rem; }
+    .caritas button { display: grid; justify-items: center; gap: .2rem; min-width: 5rem; padding: .6rem .5rem; border: 2px solid var(--borde); border-radius: 16px;
+      background: var(--superficie); font: inherit; cursor: pointer; }
+    .caritas button span { font-size: 2.4rem; line-height: 1; }
+    .caritas button.elegida { border-color: var(--primario); background: var(--primario-suave); }
+    .error { margin: 0; color: var(--peligro); }
     .materiales { display: grid; gap: .9rem; margin: 0; padding: 0; list-style: none; }
     .fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
     .fila small { color: var(--texto-suave); }
@@ -125,30 +163,53 @@ export class SeguimientoComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly ruta = inject(ActivatedRoute);
   private readonly destruccion = inject(DestroyRef);
+  private readonly clave = this.ruta.snapshot.paramMap.get('clave') ?? '';
+  private notaPedida = Number(this.ruta.snapshot.queryParamMap.get('nota')) || 0;
+  readonly rapanui = rapanuiDisponible;
+  readonly puedeHablar = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  readonly caritas = [{ nota: 1, cara: '🙁', texto: 'malo' }, { nota: 2, cara: '😐', texto: 'regular' }, { nota: 3, cara: '😀', texto: 'bueno' }] as const;
+  readonly idioma = signal<Idioma>('es');
   readonly datos = signal<Seguimiento | null>(null);
   readonly cargando = signal(true);
   readonly error = signal('');
+  readonly hablando = signal(false);
+  readonly encuesta = signal(0);
+  readonly enviandoEncuesta = signal(false);
+  readonly errorEncuesta = signal('');
   readonly titulo = computed(() => {
-    const t = this.datos();
-    if (!t) return '';
-    if (t.estado === 'entregado') return 'Trámite terminado';
-    if (t.estado === 'anulado') return 'Trámite anulado';
-    if (t.estado === 'autorizado') return '¡Ya puedes retirar tu material!';
-    return nombresEstadoTramite[t.estado] ?? 'Trámite en curso';
+    const d = this.datos();
+    return d ? texto(('estado_' + d.estado) as ClaveTexto, this.idioma()) : '';
   });
   readonly queHacer = computed(() => {
-    const t = this.datos();
-    return t ? queHacerVecino(t.estado, t.total, t.planta) : '';
+    const d = this.datos();
+    return d ? queHacerVecino(d.estado, d.total, d.planta, this.idioma()) : '';
   });
+
+  constructor() {
+    this.destruccion.onDestroy(() => { if (this.puedeHablar) window.speechSynthesis.cancel(); });
+  }
 
   ngOnInit(): void { this.cargar(); }
 
+  t(clave: ClaveTexto): string { return texto(clave, this.idioma()); }
+
+  cambiarIdioma(): void {
+    this.detenerVoz();
+    this.idioma.update((i) => i === 'es' ? 'rap' : 'es');
+  }
+
   cargar(): void {
-    const clave = this.ruta.snapshot.paramMap.get('clave') ?? '';
     this.cargando.set(true);
     this.error.set('');
-    this.http.get<Seguimiento>('/api/seguimiento/' + encodeURIComponent(clave)).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
-      next: (datos) => { this.datos.set(datos); this.cargando.set(false); },
+    this.http.get<Seguimiento>('/api/seguimiento/' + encodeURIComponent(this.clave)).pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+      next: (datos) => {
+        this.datos.set(datos);
+        this.encuesta.set(datos.encuesta);
+        this.cargando.set(false);
+        // Si llegó desde la carita del correo, se guarda esa respuesta sin pedir otro toque.
+        if (datos.puedeOpinar && this.notaPedida >= 1 && this.notaPedida <= 3) this.opinar(this.notaPedida);
+        this.notaPedida = 0;
+      },
       error: (err) => {
         this.cargando.set(false);
         this.error.set(mensajeError(err, 'Revisa tu conexión a internet e inténtalo de nuevo.'));
@@ -156,10 +217,50 @@ export class SeguimientoComponent implements OnInit {
     });
   }
 
-  camion(m3: number, porCamion: number): string { return camionadas(m3, porCamion); }
+  opinar(nota: number): void {
+    if (this.enviandoEncuesta()) return;
+    this.enviandoEncuesta.set(true);
+    this.errorEncuesta.set('');
+    this.http.post<{ encuesta: number }>('/api/seguimiento/' + encodeURIComponent(this.clave) + '/encuesta', { nota })
+      .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
+        next: (r) => { this.encuesta.set(r.encuesta); this.enviandoEncuesta.set(false); },
+        error: (err) => { this.enviandoEncuesta.set(false); this.errorEncuesta.set(mensajeError(err, 'No pudimos guardar tu respuesta. Inténtalo de nuevo.')); },
+      });
+  }
+
+  /** Lee en voz alta el estado, qué hacer y qué llevar. Lo hace el mismo celular, sin costo. */
+  escuchar(): void {
+    if (!this.puedeHablar) return;
+    if (this.hablando()) { this.detenerVoz(); return; }
+    const d = this.datos();
+    if (!d) return;
+    const llevar = queLlevar(d.estado, d.total, this.idioma()).map((c) => c.texto);
+    const frases = [this.titulo() + '.', this.t('ahoraTeToca') + ': ' + this.queHacer()];
+    if (llevar.length) frases.push(this.t('queLlevar') + ': ' + llevar.join(', ') + '.');
+    const voz = new SpeechSynthesisUtterance(frases.join(' ').replace(/m³/g, ' metros cúbicos'));
+    voz.lang = 'es-CL';
+    voz.rate = 0.9;
+    voz.onend = voz.onerror = () => this.hablando.set(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(voz);
+    this.hablando.set(true);
+  }
+
+  private detenerVoz(): void {
+    if (this.puedeHablar) window.speechSynthesis.cancel();
+    this.hablando.set(false);
+  }
+
+  camion(cantidad: number, porCamion: number): string { return camionadas(cantidad, porCamion); }
 
   porcentaje(m: MaterialSeguimiento): number {
     return m.cantidadM3 > 0 ? Math.min(100, Math.round((m.entregadoM3 / m.cantidadM3) * 100)) : 0;
+  }
+
+  avance(m: MaterialSeguimiento): string {
+    if (m.entregadoM3 <= 0) return this.t('todaviaNo');
+    if (m.entregadoM3 >= m.cantidadM3) return this.t('todoRetirado');
+    return texto('yaRetiraste', this.idioma(), { retirado: m3.format(m.entregadoM3), pendiente: m3.format(m.cantidadM3 - m.entregadoM3) });
   }
 
   imprimir(): void { window.print(); }

@@ -2,7 +2,8 @@ import { Location } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { correoValido } from '../../shared/formato.directive';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { mensajeError } from '../../core/errores';
@@ -111,7 +112,7 @@ export class RegistroComponent {
   readonly resultado = signal<'pendiente' | 'enviado' | 'activado'>('pendiente');
   readonly formulario = this.fb.nonNullable.group({
     nombre: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(255)]],
-    correo: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
+    correo: ['', [Validators.required, Validators.email, Validators.maxLength(254), (c: AbstractControl) => !c.value || correoValido(c.value) ? null : { correo: true }]],
     contrasena: ['', [Validators.required, Validators.minLength(12), Validators.maxLength(256)]],
     repetida: ['', Validators.required],
   });

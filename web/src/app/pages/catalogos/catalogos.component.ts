@@ -10,9 +10,10 @@ import { IconoComponent } from '../../shared/icono.component';
 
 type TipoCatalogo = 'materiales' | 'choferes' | 'vehiculos';
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-catalogos',
-  imports: [ReactiveFormsModule, DecimalPipe, EstadoVacioComponent, IconoComponent],
+  imports: [FormatoDirective, ReactiveFormsModule, DecimalPipe, EstadoVacioComponent, IconoComponent],
   template: `
     <header class="encabezado-pagina"><div><h1>Catálogos</h1><p>Administra las opciones disponibles al registrar solicitudes y entregas.</p></div><button class="boton" type="button" (click)="abrirNuevo()"><app-icono nombre="mas" />Agregar {{ singular() }}</button></header>
     <nav class="pestanas" aria-label="Catálogos">
@@ -43,9 +44,9 @@ type TipoCatalogo = 'materiales' | 'choferes' | 'vehiculos';
       <div class="modal-fondo"><form class="modal" [formGroup]="formulario" (ngSubmit)="guardar()" role="dialog" aria-modal="true" aria-labelledby="titulo-modal"><div class="modal__cabecera"><h2 id="titulo-modal">{{ editando() ? 'Editar' : 'Agregar' }} {{ singular() }}</h2><button class="cerrar-modal" type="button" (click)="modal.set(false)" aria-label="Cerrar"><app-icono nombre="cerrar" /></button></div><div class="modal__cuerpo">
         @if (errorModal()) { <div class="alerta alerta--error error-modal">{{ errorModal() }}</div> }
         @switch (tipo()) {
-          @case ('materiales') { <div class="rejilla-formulario"><div class="campo"><label for="codigo">Código *</label><input id="codigo" type="text" formControlName="codigo" maxlength="30" /></div><div class="campo"><label for="unidadMedida">Unidad *</label><input id="unidadMedida" type="text" formControlName="unidadMedida" maxlength="20" placeholder="m³, ton, unidad" /></div><div class="campo ancho-completo"><label for="nombreMaterial">Nombre *</label><input id="nombreMaterial" type="text" formControlName="nombre" maxlength="120" /></div><div class="campo ancho-completo"><label for="precioUnitarioActualClp">Precio unitario actual CLP</label><input id="precioUnitarioActualClp" type="number" formControlName="precioUnitarioActualClp" min="0" step="1" /></div></div> }
-          @case ('choferes') { <div class="campo"><label for="nombreChofer">Nombre *</label><input id="nombreChofer" type="text" formControlName="nombre" maxlength="150" /></div> }
-          @case ('vehiculos') { <div class="rejilla-formulario"><div class="campo"><label for="patente">Patente *</label><input id="patente" type="text" formControlName="patente" maxlength="12" placeholder="ABCD12" /></div><div class="campo"><label for="descripcion">Descripción</label><input id="descripcion" type="text" formControlName="descripcion" maxlength="150" placeholder="Camión tolva" /></div></div> }
+          @case ('materiales') { <div class="rejilla-formulario"><div class="campo"><label for="codigo">Código *</label><input id="codigo" type="text" formControlName="codigo" maxlength="30" /></div><div class="campo"><label for="unidadMedida">Unidad *</label><input id="unidadMedida" type="text" formControlName="unidadMedida" maxlength="20" placeholder="m³, ton, unidad" /></div><div class="campo ancho-completo"><label for="nombreMaterial">Nombre *</label><input id="nombreMaterial" type="text" formControlName="nombre" maxlength="120" /></div><div class="campo ancho-completo"><label for="precioUnitarioActualClp">Precio unitario actual CLP</label><input id="precioUnitarioActualClp" type="number" inputmode="numeric" appFormato="entero" formControlName="precioUnitarioActualClp" min="0" step="1" /></div></div> }
+          @case ('choferes') { <div class="campo"><label for="nombreChofer">Nombre *</label><input id="nombreChofer" type="text" appFormato="nombre" formControlName="nombre" maxlength="150" /></div> }
+          @case ('vehiculos') { <div class="rejilla-formulario"><div class="campo"><label for="patente">Patente *</label><input id="patente" type="text" appFormato="patente" formControlName="patente" maxlength="8" placeholder="BBBB12" autocapitalize="characters" /></div><div class="campo"><label for="descripcion">Descripción</label><input id="descripcion" type="text" formControlName="descripcion" maxlength="150" placeholder="Camión tolva" /></div></div> }
         }
       </div><div class="modal__acciones"><button class="boton boton--secundario" type="button" (click)="modal.set(false)">Cancelar</button><button class="boton" type="submit" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button></div></form></div>
     }

@@ -24,7 +24,25 @@ const (
 	avisoAutorizado = "autorizado"
 	avisoEntrega    = "entrega"
 	avisoAnulado    = "anulado"
+	// avisoRecordatorio se envía una sola vez cada vez que un trámite se detiene.
+	avisoRecordatorio = "recordatorio"
 )
+
+// diasRecordatorioTramite es cuántos días sin movimiento esperan antes de recordar al vecino.
+// Plazo provisional: falta confirmarlo con el MOP. Los trámites detenidos desde antes del
+// plazo de revisión del MOP (diasAlertaTramite) no reciben recordatorio para no escribir a casos viejos.
+const diasRecordatorioTramite = 7
+
+// encolarRecordatoriosTramite deja un recordatorio para cada trámite detenido. La referencia es
+// la fecha del último movimiento: si el trámite avanza y vuelve a detenerse, se recuerda otra vez.
+func (s *Servidor) encolarRecordatoriosTramite(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO avisos_tramite_aridos(orden_id,tipo,referencia,siguiente_intento_en)
+		SELECT o.id,?,DATE_FORMAT(`+ultimaActividadTramiteSQL+`,'%Y%m%d%H%i%s'),UTC_TIMESTAMP(3)`+desdeTramiteMunicipalSQL+`
+		WHERE t.correo<>'' AND (`+estadoTramiteMunicipalSQL+`) IN `+etapasEnEsperaSQL+`
+		AND `+diasSinMovimientoSQL+` BETWEEN ? AND ?
+		ON DUPLICATE KEY UPDATE orden_id=avisos_tramite_aridos.orden_id`, avisoRecordatorio, diasRecordatorioTramite, diasAlertaTramite-1)
+	return err
+}
 
 // encolarAvisoTramite deja un aviso pendiente si el trámite tiene correo.
 // Si la migración de avisos no está aplicada, el trámite sigue sin enviar el aviso.
@@ -63,7 +81,14 @@ func (s *Servidor) iniciarColaAvisosTramite(ctx context.Context, config correoCo
 	go func() {
 		intervalo := time.NewTicker(5 * time.Second)
 		defer intervalo.Stop()
+		var ultimoRecordatorio time.Time
 		for {
+			if time.Since(ultimoRecordatorio) >= time.Hour {
+				ultimoRecordatorio = time.Now()
+				if err := s.encolarRecordatoriosTramite(ctx); err != nil && ctx.Err() == nil && !tablaMySQLNoExiste(err) {
+					s.logger.Warn("no se pudieron preparar los recordatorios de trámites", "error", err.Error())
+				}
+			}
 			for i := 0; i < 8 && ctx.Err() == nil; i++ {
 				procesado, err := s.procesarSiguienteAvisoTramite(ctx, config, config.smtp.enviarMensaje)
 				if err != nil && ctx.Err() == nil && !tablaMySQLNoExiste(err) {
@@ -185,6 +210,38 @@ func camionadas(m3 float64) string {
 	}
 }
 
+// queHacerVecino es lo que le toca hacer al vecino, igual que en la página de seguimiento.
+func queHacerVecino(t tramiteMunicipal) string {
+	switch t.Estado {
+	case "pendiente_giro":
+		return "Ve a Atención municipal con el papel que te dio el MOP. Ahí te darán el giro, que es la orden para pagar."
+	case "pendiente_pago":
+		return "Ve a la Caja municipal y paga " + pesosCompra(t.Total) + ". Guarda el comprobante que te entregan."
+	case "pendiente_visacion":
+		return "Vuelve al MOP con tu cédula y el comprobante de Caja. Ahí te darán el comprobante de retiro timbrado."
+	case "autorizado":
+		return "Ve a " + t.Planta + " con tu cédula y el comprobante de retiro. Ahí cargan tu material."
+	case "parcial":
+		return "Vuelve a " + t.Planta + " con tu cédula y el comprobante de retiro para llevar lo que falta."
+	}
+	return ""
+}
+
+// queLlevar es la lista de cosas para el próximo paso, con un dibujito cada una.
+func queLlevar(estado string, total int64) []string {
+	switch estado {
+	case "pendiente_giro":
+		return []string{"🪪 Tu cédula", "📄 La autorización del MOP"}
+	case "pendiente_pago":
+		return []string{"🪪 Tu cédula", "📄 El giro de Atención municipal", "💵 " + pesosCompra(total) + " para pagar"}
+	case "pendiente_visacion":
+		return []string{"🪪 Tu cédula", "🧾 El comprobante de Caja"}
+	case "autorizado", "parcial":
+		return []string{"🪪 Tu cédula", "📄 El comprobante de retiro timbrado", "🚚 Un camión para cargar"}
+	}
+	return nil
+}
+
 func listaMaterialesAviso(t tramiteMunicipal, pendiente bool) []string {
 	var lineas []string
 	for _, m := range t.Materiales {
@@ -210,6 +267,7 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 	total := pesosCompra(t.Total)
 	var titulo, paso string
 	var parrafos, lista []string
+	var encuesta bool
 	switch tipo {
 	case avisoRegistrado:
 		titulo, paso = "Tu solicitud de áridos quedó registrada", "Paso 1 de 5 listo"
@@ -242,12 +300,20 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 		if len(lista) == 0 {
 			titulo, paso = "Retiraste todo tu material", "Trámite terminado"
 			parrafos = []string{"La planta registró la última carga. No queda material pendiente. ¡Gracias!"}
+			encuesta = true
 		} else {
 			titulo, paso = "La planta registró una carga de tu material", "Paso 5 de 5 en curso"
 			parrafos = []string{
 				"Todavía te queda material por retirar.",
 				"Ahora te toca: volver a " + t.Planta + " con tu cédula y el comprobante de retiro para llevar lo que falta.",
 			}
+		}
+	case avisoRecordatorio:
+		titulo, paso = "¿Necesitas ayuda con tu trámite?", "Tu trámite está esperando"
+		parrafos = []string{
+			fmt.Sprintf("Tu trámite no avanza hace %d días. El material sigue guardado para ti.", t.DiasSinMovimiento),
+			"Ahora te toca: " + strings.TrimSuffix(queHacerVecino(t), "."),
+			"Si tienes dudas, acércate al MOP con el folio de tu trámite.",
 		}
 	case avisoAnulado:
 		titulo, paso = "Tu trámite de áridos fue anulado", "Trámite anulado"
@@ -268,6 +334,15 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 			fmt.Fprintf(&pg, "<p>%s</p>", html.EscapeString(p))
 		}
 	}
+	if llevar := queLlevar(t.Estado, t.Total); len(llevar) != 0 && tipo != avisoAnulado {
+		fmt.Fprintf(&tx, "\r\nQué llevar:\r\n")
+		pg.WriteString(`<p><strong>Qué llevar:</strong></p><ul style="list-style:none;padding-left:0;font-size:1.1em">`)
+		for _, l := range llevar {
+			fmt.Fprintf(&tx, "  %s\r\n", l)
+			fmt.Fprintf(&pg, "<li>%s</li>", html.EscapeString(l))
+		}
+		pg.WriteString("</ul>")
+	}
 	if len(lista) != 0 {
 		encabezado := "Material autorizado:"
 		if tipo != avisoRegistrado {
@@ -280,6 +355,16 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 			fmt.Fprintf(&pg, "<li>%s</li>", html.EscapeString(l))
 		}
 		pg.WriteString("</ul>")
+	}
+	if encuesta {
+		fmt.Fprintf(&tx, "\r\n¿Cómo te fue? Cuéntanos con una carita:\r\n")
+		pg.WriteString(`<p><strong>¿Cómo te fue?</strong> Toca una carita:</p><p style="font-size:2em">`)
+		for nota, carita := range []string{"🙁", "😐", "😀"} {
+			destino := enlace + "?nota=" + strconv.Itoa(nota+1)
+			fmt.Fprintf(&tx, "%s %s\r\n", carita, destino)
+			fmt.Fprintf(&pg, `<a href="%s" style="text-decoration:none;margin-right:.4em">%s</a>`, html.EscapeString(destino), carita)
+		}
+		pg.WriteString("</p>")
 	}
 	fmt.Fprintf(&tx, "\r\nVer en qué va tu trámite:\r\n%s\r\n", enlace)
 	fmt.Fprintf(&pg, `<p><a href="%s" style="display:inline-block;background:#4b3fd6;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Ver en qué va mi trámite</a></p></body></html>`, html.EscapeString(enlace))

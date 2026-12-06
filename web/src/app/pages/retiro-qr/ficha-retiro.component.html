@@ -101,7 +101,7 @@
             <div class="campos-validacion">
               <label class="campo">
                 <span class="campo__etiqueta">RUT leído en la cédula<app-ayuda termino="rut" etiqueta="RUT" /></span>
-                <input name="rut" type="text" maxlength="16" placeholder="Ej. 13701161-1" required [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="guardando()" autocomplete="off"
+                <input name="rut" type="text" appFormato="rut" maxlength="12" placeholder="Ej. 13701161-1" required [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="guardando()" autocomplete="off"
                   [attr.aria-invalid]="rut().trim() && !rutCoincide() ? 'true' : null" aria-describedby="rut-cotejo">
                 @if (rut().trim()) {
                   <small id="rut-cotejo" [class.coincide]="rutCoincide()" [class.error-campo]="!rutCoincide()">{{ rutCoincide() ? '✓ Coincide con el titular del trámite' : '✗ No coincide con el titular del trámite' }}</small>
@@ -220,6 +220,7 @@
       <div class="hoja__ahora">
         <small>Qué hacer ahora</small>
         <p>Ve a <strong>{{ comprobante.planta }}</strong>@if (comprobante.ubicacion) { ({{ comprobante.ubicacion }}) }@if (comprobante.fechaRetiro; as fecha) { el <strong>{{ fecha | date:'dd/MM/yyyy' }}</strong> } con tu cédula y este papel. Ahí cargan tu material.</p>
+        <app-que-llevar class="hoja__llevar" estado="autorizado" />
       </div>
       <dl class="datos-compra">
         <div><dt>Cliente</dt><dd>{{ compra.cliente }}</dd></div>

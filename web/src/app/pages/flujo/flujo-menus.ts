@@ -36,6 +36,7 @@ export const secciones: Seccion[] = [
     { clave: 'cotizar', titulo: 'Preparar cotización', roles: [atencion], campos: [] },
   ] },
   { clave: 'disponibilidad', titulo: 'Disponibilidad', ayuda: 'Consulta los áridos disponibles por planta. La disponibilidad se confirma al autorizar el retiro.', roles: [cliente], acciones: [] },
+  { clave: 'como-va', titulo: '¿Cómo va?', ayuda: 'Mira cuánto demora cada paso, dónde esperan los vecinos y qué opinan al terminar.', roles: [], acciones: [] },
   { clave: 'clientes', titulo: 'Clientes', ayuda: 'Consulta las fichas que se usan para las solicitudes y el acceso al portal.', roles: [], acciones: [
     { clave: 'cliente', titulo: 'Registrar cliente', roles: [atencion], campos: [
       ['nombre', 'Nombre o razón social', 'text', true], ['tipo', 'Tipo de cliente', tiposCliente.join('|'), true],

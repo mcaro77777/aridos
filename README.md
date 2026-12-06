@@ -66,7 +66,7 @@ python scripts/generar_importacion_excel.py
 
 ### Trámite presencial en Rapa Nui
 
-Para actualizar una instalación que ya usa el flujo QR, la venta presencial y la fecha de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración de trámites municipales](documentacion/migracion_tramites_municipales_aridos.sql) como script completo antes de desplegar esta versión. Después ejecuta [la migración de avisos al vecino](documentacion/migracion_avisos_tramite_aridos.sql). Para una instalación limpia, aplica primero el esquema base y las migraciones en el orden indicado en [el preparador de la base de ensayo](documentacion/preparar_base_pruebas.ps1). El preparador genera un script para la base de pruebas.
+Para actualizar una instalación que ya usa el flujo QR, la venta presencial y la fecha de retiro, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración de trámites municipales](documentacion/migracion_tramites_municipales_aridos.sql) como script completo antes de desplegar esta versión. Después ejecuta [la migración de avisos al vecino](documentacion/migracion_avisos_tramite_aridos.sql) y, al final, [la migración de recordatorios y encuesta](documentacion/migracion_encuesta_tramite_aridos.sql). Para una instalación limpia, aplica primero el esquema base y las migraciones en el orden indicado en [el preparador de la base de ensayo](documentacion/preparar_base_pruebas.ps1). El preparador genera un script para la base de pruebas.
 
 En Easypanel configura el canal presencial:
 
@@ -105,7 +105,24 @@ El mismo folio permite seguir los documentos y el saldo hasta la última carga. 
 - **Chancadora en el celular.** Los botones y campos son más grandes en pantallas chicas, y **Escanear QR** usa la cámara para abrir el retiro. Funciona en Chrome para Android. En otros navegadores se explica cómo abrir el QR con la cámara del teléfono.
 - **Un color y un dibujo fijos por material**: arena en amarillo, gravilla en café, grava en gris y otros materiales en azul, en pantallas e impresiones.
 
-Reglas provisionales que requieren confirmación del MOP o de la Municipalidad: el plazo de 30 días para revisar reservas (`diasAlertaTramite`), quién deja sin efecto un giro emitido, quién autoriza la corrección de una carga, si un tercero con poder puede retirar en planta y la capacidad del camión usada para las camionadas: 7 m³ (`m3PorCamion` en el servidor y `M3_POR_CAMION` en la web). Para consultar documentos anteriores se conserva el acceso al historial.
+#### Para el vecino (sin portal)
+
+- **Qué llevar, con dibujitos** (🪪 cédula, 📄 papel, 💵 monto, 🧾 comprobante de Caja, 🚚 camión) en la autorización impresa, el comprobante de retiro, los correos y la página de seguimiento.
+- **El correo del pago en Caja abre la página de seguimiento**, que no pide iniciar sesión. Antes abría una ficha interna que pedía clave. El QR del correo sigue siendo el que escanea el MOP.
+- **Botón 🔊 Escuchar** en la página de seguimiento: lee en voz alta el paso actual, qué hacer y qué llevar, con la voz del propio teléfono.
+- **Afiche para ventanilla** en `/como-funciona`: los 5 pasos con dibujos y un QR, listo para imprimir en una hoja A4. Se abre desde **Administración → ¿Cómo va?**.
+- **Recordatorio por correo** cuando un trámite lleva 7 días sin avanzar (uno por cada detención), con lo que le toca hacer y qué llevar.
+- **Encuesta de caritas** 🙁 😐 😀 en el correo de la entrega final y en la página de seguimiento. Solo se puede responder cuando el trámite terminó.
+- **Versión en rapanui preparada.** Los textos están en `web/src/app/core/idioma.ts`, con el campo `rap` vacío. El botón para cambiar de idioma aparece solo cuando todos los textos estén traducidos.
+
+#### Para cada oficina
+
+- **MOP:** botón **💬 Escribir por WhatsApp** en la ficha del trámite cuando hay celular. Abre WhatsApp con el mensaje listo y el enlace de seguimiento, y la persona lo revisa antes de enviarlo. En **Nueva solicitud**, **Imprimir presupuesto (sin reservar)** imprime materiales, precios, total, camionadas y qué llevar, sin guardar nada ni apartar material.
+- **Atención municipal y Tesorería:** opción **Resumen del día** en la lista. Muestra los giros o pagos registrados en un día, con total y botón **Imprimir para cuadrar**. Los giros anulados aparecen tachados y no suman.
+- **Chancadora:** arriba de **Entregas**, tarjetas con cuántos vienen hoy, las cargas hechas hoy, los atrasados y cuántos vienen mañana.
+- **Administración → ¿Cómo va?:** días promedio de cada paso en los últimos 90 días, cuántos trámites esperan en cada paso, el paso más lento y el resultado de la encuesta.
+
+Reglas provisionales que requieren confirmación del MOP o de la Municipalidad: el plazo de 30 días para revisar reservas (`diasAlertaTramite`), quién deja sin efecto un giro emitido, quién autoriza la corrección de una carga, si un tercero con poder puede retirar en planta y la capacidad del camión usada para las camionadas: 7 m³ (`m3PorCamion` en el servidor y `M3_POR_CAMION` en la web), y el plazo de 7 días para el recordatorio (`diasRecordatorioTramite`). La traducción al rapanui de `web/src/app/core/idioma.ts` debe revisarla la comunidad antes de publicarse. Para consultar documentos anteriores se conserva el acceso al historial.
 
 El personal también puede ingresar por `/acceso`. El vecino puede tramitar presencialmente sin tener cuenta en el portal. Un administrador puede vincular la ficha desde **Administración → Clientes** para que el vecino consulte sus antecedentes.
 

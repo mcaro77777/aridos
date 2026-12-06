@@ -7,9 +7,10 @@ import { mensajeError } from '../../core/errores';
 import { Material, Solicitante, SolicitudEntrada } from '../../core/modelos';
 import { IconoComponent } from '../../shared/icono.component';
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-solicitud-formulario',
-  imports: [ReactiveFormsModule, RouterLink, IconoComponent],
+  imports: [FormatoDirective, ReactiveFormsModule, RouterLink, IconoComponent],
   template: `
     <header class="encabezado-pagina">
       <div><a class="volver" [routerLink]="id() ? ['/solicitudes', id()] : ['/solicitudes']"><app-icono nombre="volver" />Volver</a><h1>{{ id() ? 'Editar solicitud' : 'Nueva solicitud' }}</h1><p>{{ id() ? 'Actualiza los antecedentes generales de la compra.' : 'Registra la compra y los materiales que deberán entregarse.' }}</p></div>
@@ -25,9 +26,9 @@ import { IconoComponent } from '../../shared/icono.component';
             <div class="campo"><label for="codigoReferencia">Código de referencia *</label><input id="codigoReferencia" type="text" formControlName="codigoReferencia" maxlength="50" placeholder="Ej.: CIM-2026-014" [class.invalido]="mostrarError('codigoReferencia')" />@if (mostrarError('codigoReferencia')) { <small class="error-campo">Ingresa el código.</small> }</div>
             <div class="campo"><label for="solicitanteId">Solicitante *</label><select id="solicitanteId" formControlName="solicitanteId" [class.invalido]="mostrarError('solicitanteId')"><option [ngValue]="null">Selecciona una opción</option>@for (item of solicitantes(); track item.id) { <option [ngValue]="item.id">{{ item.nombre }}</option> }</select>@if (mostrarError('solicitanteId')) { <small class="error-campo">Selecciona el solicitante.</small> }</div>
             <div class="campo"><label for="fechaCompra">Fecha de compra *</label><input id="fechaCompra" type="date" formControlName="fechaCompra" [class.invalido]="mostrarError('fechaCompra')" /></div>
-            <div class="campo"><label for="numeroMemo">Número de memo</label><input id="numeroMemo" type="text" formControlName="numeroMemo" maxlength="50" /></div>
+            <div class="campo"><label for="numeroMemo">Número de memo</label><input id="numeroMemo" type="text" appFormato="documento" formControlName="numeroMemo" maxlength="50" /></div>
             <div class="campo"><label for="fechaAsignacion">Fecha de asignación</label><input id="fechaAsignacion" type="date" formControlName="fechaAsignacion" /></div>
-            <div class="campo"><label for="numeroCea">Número CEA</label><input id="numeroCea" type="text" formControlName="numeroCea" maxlength="50" /></div>
+            <div class="campo"><label for="numeroCea">Número CEA</label><input id="numeroCea" type="text" appFormato="documento" formControlName="numeroCea" maxlength="50" /></div>
             <div class="campo ancho-completo"><label for="observaciones">Observaciones</label><textarea id="observaciones" formControlName="observaciones" maxlength="1000" placeholder="Información adicional de la solicitud"></textarea></div>
           </div>
         </section>
@@ -38,8 +39,8 @@ import { IconoComponent } from '../../shared/icono.component';
               <div class="fila-material" [formGroupName]="indice">
                 <span class="numero-fila">{{ indice + 1 }}</span>
                 <div class="campo"><label [for]="'material-' + indice">Material *</label><select [id]="'material-' + indice" formControlName="materialId"><option [ngValue]="null">Selecciona</option>@for (item of materialesCatalogo(); track item.id) { <option [ngValue]="item.id">{{ item.codigo }} · {{ item.nombre }} ({{ item.unidadMedida }})</option> }</select></div>
-                <div class="campo"><label [for]="'cantidad-' + indice">Cantidad comprada *</label><input [id]="'cantidad-' + indice" type="number" formControlName="cantidadComprada" min="0.001" step="0.001" /></div>
-                <div class="campo"><label [for]="'precio-' + indice">Precio unitario CLP</label><input [id]="'precio-' + indice" type="number" formControlName="precioUnitarioClp" min="0" step="1" /></div>
+                <div class="campo"><label [for]="'cantidad-' + indice">Cantidad comprada *</label><input [id]="'cantidad-' + indice" type="number" inputmode="decimal" appFormato="decimal" formControlName="cantidadComprada" min="0.001" step="0.001" /></div>
+                <div class="campo"><label [for]="'precio-' + indice">Precio unitario CLP</label><input [id]="'precio-' + indice" type="number" inputmode="numeric" appFormato="entero" formControlName="precioUnitarioClp" min="0" step="1" /></div>
                 <button class="quitar" type="button" (click)="quitarMaterial(indice)" [disabled]="materialesArray.length === 1" aria-label="Quitar material"><app-icono nombre="cerrar" /></button>
               </div>
             }

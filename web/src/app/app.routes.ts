@@ -47,6 +47,11 @@ export const routes: Routes = [
     children: [{ path: '', pathMatch: 'full', loadComponent: cargarFlujo }],
   },
   {
+    path: 'como-funciona',
+    title: 'Control de Áridos | ¿Cómo pedir áridos?',
+    loadComponent: () => import('./pages/como-funciona/como-funciona.component').then((m) => m.ComoFuncionaComponent),
+  },
+  {
     path: 'seguimiento/:clave',
     title: 'Control de Áridos | ¿En qué va mi trámite?',
     loadComponent: () => import('./pages/seguimiento/seguimiento.component').then((m) => m.SeguimientoComponent),

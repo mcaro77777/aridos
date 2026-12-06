@@ -16,9 +16,10 @@ import { MaterialComponent } from '../../shared/material.component';
 type Catalogo = { filas: { id: number; nombre?: string; patente?: string }[] };
 type ModoEntrega = 'total' | 'parcial';
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-registrar-entrega-retiro',
-  imports: [DecimalPipe, FormsModule, IconoComponent, MaterialComponent, AyudaComponent],
+  imports: [FormatoDirective, DecimalPipe, FormsModule, IconoComponent, MaterialComponent, AyudaComponent],
   templateUrl: './registrar-entrega.component.html',
   styleUrl: './registrar-entrega.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

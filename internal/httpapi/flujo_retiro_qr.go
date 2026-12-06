@@ -138,6 +138,7 @@ const estadoRetiroQR = `CASE
 func (s *Servidor) registrarRutasRetiroQR(mux *http.ServeMux) {
 	mux.Handle("GET /api/flujo/retiro-qr", s.autenticar(http.HandlerFunc(s.listarRetirosQR)))
 	mux.Handle("GET /api/flujo/retiro-qr/{token}", s.autenticar(http.HandlerFunc(s.obtenerRetiroQR)))
+	mux.Handle("GET /api/flujo/retiro-qr/hoy", s.autenticar(http.HandlerFunc(s.resumenHoyChancadora)))
 	mux.Handle("POST /api/flujo/retiro-qr/{token}/emitir", s.autenticar(http.HandlerFunc(s.emitirRetiroQR)))
 	mux.Handle("POST /api/flujo/retiro-qr/{token}/entregar", s.autenticar(http.HandlerFunc(s.entregarRetiroQR)))
 	mux.Handle("GET /api/flujo/retiro-qr/{token}/imagen", s.autenticar(http.HandlerFunc(s.imagenRetiroQR)))

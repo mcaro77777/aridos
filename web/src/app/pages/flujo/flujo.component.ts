@@ -19,6 +19,7 @@ import { AccesoCuentaComponent, CambioPerfiles, CuentaAcceso, OperacionCuenta } 
 import { AtencionComprasComponent } from './atencion-compras.component';
 import { CompraDirectaComponent, ConfiguracionPago } from './compra-directa.component';
 import { CorreosCopiaComponent } from './correos-copia.component';
+import { ComoVaComponent } from './como-va.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
 import { InventarioChancadoraComponent } from './inventario-chancadora.component';
@@ -39,7 +40,7 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
 const seccionesOcultasAdministracion = new Set(['inventario', 'cuentas']);
-const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas']);
+const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas', 'como-va']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 const revisionPagoBancario = new Set(['confirmar-pago', 'rechazar-pago']);
@@ -90,11 +91,12 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
   },
 };
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-flujo',
-  imports: [FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
+  imports: [FormatoDirective, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
     CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent,
-    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent,
+    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent, ComoVaComponent,
     ResumenVentasMopComponent, TramitesMunicipalesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -226,7 +228,7 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
                 } @else if (campo[2] === 'boolean') {
                   <input type="checkbox" [name]="campo[0]" [(ngModel)]="valores[campo[0]]">
                 } @else {
-                  <input [type]="campo[2]" [name]="campo[0]" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3] || motivoObligatorio" [attr.min]="campo[2] === 'number' ? 0 : null"
+                  <input [type]="campo[2]" [name]="campo[0]" [appFormato]="campo[2] === 'number' ? 'entero' : campo[0] === 'rut' ? 'rut' : null" [attr.inputmode]="campo[2] === 'number' ? 'numeric' : null" [(ngModel)]="valores[campo[0]]" [required]="!!campo[3] || motivoObligatorio" [attr.min]="campo[2] === 'number' ? 0 : null"
                     [attr.minlength]="campo[2] === 'password' ? 12 : null" [attr.autocomplete]="campo[2] === 'password' ? 'new-password' : null"
                     [attr.maxlength]="campo[0] === 'nombre' && (accion.clave === 'cliente' || accion.clave === 'editar-cliente') ? 150 : null">
                 }
@@ -270,12 +272,12 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
                 </label>
                 @if (modo !== 'comision') {
                   <label class="campo"><span class="campo__etiqueta">Cantidad en m³</span>
-                    <input type="number" min="0.001" step="0.001" [name]="'cantidad'+i" [(ngModel)]="linea.cantidad" required>
+                    <input type="number" inputmode="decimal" appFormato="decimal" min="0.001" step="0.001" [name]="'cantidad'+i" [(ngModel)]="linea.cantidad" required>
                   </label>
                 }
                 @if (modo === 'comision') {
                   <label class="campo"><span class="campo__etiqueta">Comisión en pesos</span>
-                    <input type="number" min="0" [name]="'precio'+i" [(ngModel)]="linea.precio" required>
+                    <input type="number" inputmode="numeric" appFormato="entero" min="0" step="1" [name]="'precio'+i" [(ngModel)]="linea.precio" required>
                   </label>
                 }
                 @if (lineas.length > 1) {
@@ -321,6 +323,8 @@ const etiquetasAuditoria: Record<string, Record<string, string>> = {
         <app-buscar-retiro />
       } @else if (pantalla.clave === 'correos-copia') {
         <app-correos-copia />
+      } @else if (pantalla.clave === 'como-va') {
+        <app-como-va />
       } @else if (pantalla.clave === 'precios-aridos') {
         <app-precios-aridos />
       } @else if (pantalla.clave === 'comprar') {
@@ -623,7 +627,7 @@ export class FlujoComponent {
   });
   readonly actual = computed(() => this.disponiblesEnRuta().find((s) => s.clave === this.seccion()));
   readonly iconosSeccion: Record<string, string> = {
-    'comprobantes-retiro': this.enChancadora ? 'camion' : 'solicitudes', tramites: 'solicitudes', inventario: 'catalogos', 'resumen-ventas': 'grafico',
+    'comprobantes-retiro': this.enChancadora ? 'camion' : 'solicitudes', tramites: 'solicitudes', inventario: 'catalogos', 'resumen-ventas': 'grafico', 'como-va': 'grafico',
   };
   readonly disponibles = computed(() => {
     const todas = this.disponiblesEnRuta();

@@ -17,9 +17,10 @@ type MovimientoPrecio = {
   registradoEn: string;
 };
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-precios-aridos',
-  imports: [CurrencyPipe, DatePipe, EstadoVacioComponent, FormsModule],
+  imports: [FormatoDirective, CurrencyPipe, DatePipe, EstadoVacioComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host { display: grid; gap: .85rem; min-width: 0; }
@@ -45,7 +46,7 @@ type MovimientoPrecio = {
         <p>Precio vigente <strong>{{ material.precioActual == null ? 'Sin definir' : (material.precioActual | currency:'CLP':'symbol-narrow':'1.0-0') + ' por m³' }}</strong></p>
         <div class="rejilla-precios">
           <label class="campo"><span class="campo__etiqueta">Nuevo precio por m³ (CLP)</span>
-            <input name="precio" type="number" inputmode="numeric" min="1" max="1000000000" step="1" required [ngModel]="precio()" (ngModelChange)="precio.set($event)" [disabled]="guardando()">
+            <input name="precio" type="number" inputmode="numeric" appFormato="entero" min="1" max="1000000000" step="1" required [ngModel]="precio()" (ngModelChange)="precio.set($event)" [disabled]="guardando()">
           </label>
           <label class="campo"><span class="campo__etiqueta">Motivo</span>
             <input name="motivo" maxlength="255" required [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" [disabled]="guardando()">

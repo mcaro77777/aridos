@@ -330,6 +330,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primario); }
 }
 
 @media print {
+  body:has(app-como-funciona) { background: #fff; }
   body:has(app-flujo) .lateral,
   body:has(app-flujo) .barra-movil,
   body:has(app-flujo) .saltar { display: none !important; }

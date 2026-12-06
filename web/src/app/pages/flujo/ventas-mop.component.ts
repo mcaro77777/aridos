@@ -67,9 +67,10 @@ const estados: Record<EstadoVenta, PresentacionEstado> = {
   confirmado: { texto: 'Pago confirmado', etiqueta: 'Pagado', accion: 'Ver detalle', tono: 'confirmada' },
 };
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-ventas-mop',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, IconoComponent, ReactiveFormsModule, RouterLink, TableModule],
+  imports: [FormatoDirective, CurrencyPipe, DatePipe, DecimalPipe, IconoComponent, ReactiveFormsModule, RouterLink, TableModule],
   templateUrl: './ventas-mop.component.html',
   styleUrl: './ventas-mop.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

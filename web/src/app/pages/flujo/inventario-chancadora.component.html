@@ -138,7 +138,7 @@
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Cantidad (m³)</span>
-              <input name="cantidad" type="number" inputmode="decimal" [min]="modo() === 'inicial' ? 0 : 0.001"
+              <input name="cantidad" type="number" inputmode="decimal" appFormato="decimal" [min]="modo() === 'inicial' ? 0 : 0.001"
                 [max]="disminuye() && materialAjuste() ? disponible() : 999999999.999" step="0.001"
                 [ngModel]="cantidad()" (ngModelChange)="cantidad.set($event)" [disabled]="guardando()" required>
             </label>

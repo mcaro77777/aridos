@@ -62,7 +62,7 @@
               <div class="material__entrada">
                 <label class="campo">
                   <span class="campo__etiqueta">Cantidad (m³)</span>
-                  <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" maxlength="13"
+                  <input type="text" inputmode="decimal" appFormato="decimal" autocomplete="off" placeholder="0" maxlength="13"
                     [name]="'cantidad-' + fila.id" [attr.aria-label]="'Cantidad de ' + fila.nombre + ' en metros cúbicos'"
                     [ngModel]="fila.valor" (ngModelChange)="cambiarCantidad(fila.id, $event)" [disabled]="pagando()"
                     [attr.aria-invalid]="fila.milesimas === null ? 'true' : null"
@@ -92,7 +92,7 @@
         @if (mostrarRut()) {
           <label class="campo">
             <span class="campo__etiqueta">{{ config()?.modoPruebas ? 'RUT de prueba' : 'Tu RUT' }}</span>
-            <input #campoRut type="text" name="rut" autocomplete="off" placeholder="11.111.111-1" maxlength="18"
+            <input #campoRut type="text" name="rut" appFormato="rut" autocomplete="off" placeholder="11.111.111-1" maxlength="12"
               [ngModel]="rut()" (ngModelChange)="cambiarRut($event)" [disabled]="pagando()"
               [attr.aria-invalid]="errorRut() ? 'true' : null" [attr.aria-describedby]="errorRut() ? 'rut-compra-error' : 'rut-compra-ayuda'">
             @if (errorRut()) { <small class="error-campo" id="rut-compra-error" role="alert">{{ errorRut() }}</small> }

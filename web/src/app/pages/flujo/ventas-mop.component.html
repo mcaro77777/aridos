@@ -67,7 +67,7 @@
                 <input type="date" name="fecha" formControlName="fecha" aria-label="Filtrar por fecha">
               }
               @case ('avance') {
-                <input type="search" name="avance" formControlName="avance" inputmode="numeric" maxlength="3" placeholder="%" aria-label="Filtrar por porcentaje de avance">
+                <input type="search" name="avance" formControlName="avance" inputmode="numeric" appFormato="entero" maxlength="3" placeholder="%" aria-label="Filtrar por porcentaje de avance">
               }
               @default {
                 <input type="search" [name]="columna.clave" [formControlName]="columna.clave" maxlength="254" autocomplete="off" spellcheck="false"

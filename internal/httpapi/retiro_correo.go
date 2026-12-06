@@ -446,13 +446,25 @@ func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, st
 		pagina.WriteString("</tbody></table>")
 	}
 	total := pesosCompra(r.montoCLP)
-	fmt.Fprintf(&texto, "Total pagado %s CLP\r\n\r\n%s\r\n%s\r\n%s\r\n", total, siguiente, textoEnlace, enlace)
-	fmt.Fprintf(&pagina, `<p><strong>Total pagado %s CLP</strong></p><p>%s</p><p><a href="%s">%s</a></p><img src="cid:%s" width="240" height="240" alt="QR para presentar en el MOP">`,
-		total, siguiente, html.EscapeString(enlace), textoEnlace, idImagen)
+	// En los trámites de Caja el vecino no tiene cuenta: el enlace abre la página pública de
+	// seguimiento. El QR sigue siendo el de la ficha, porque es el que escanea el MOP.
+	destino := enlace
 	if r.seguimiento != "" {
-		fmt.Fprintf(&texto, "Ver en qué va tu trámite\r\n%s\r\n", r.seguimiento)
-		fmt.Fprintf(&pagina, `<p><a href="%s">Ver en qué va mi trámite</a></p>`, html.EscapeString(r.seguimiento))
+		destino, textoEnlace = r.seguimiento, "Ver en qué va mi trámite"
 	}
-	pagina.WriteString("</body></html>")
+	fmt.Fprintf(&texto, "Total pagado %s CLP\r\n\r\n%s\r\n", total, siguiente)
+	fmt.Fprintf(&pagina, `<p><strong>Total pagado %s CLP</strong></p><p>%s</p>`, total, siguiente)
+	if r.caja != nil {
+		llevar := queLlevar("pendiente_visacion", r.montoCLP)
+		fmt.Fprintf(&texto, "Qué llevar al MOP:\r\n  %s\r\n", strings.Join(llevar, "\r\n  "))
+		pagina.WriteString(`<p><strong>Qué llevar al MOP:</strong></p><ul style="list-style:none;padding-left:0;font-size:1.1em">`)
+		for _, l := range llevar {
+			fmt.Fprintf(&pagina, "<li>%s</li>", html.EscapeString(l))
+		}
+		pagina.WriteString("</ul>")
+	}
+	fmt.Fprintf(&texto, "%s\r\n%s\r\n", textoEnlace, destino)
+	fmt.Fprintf(&pagina, `<p><a href="%s">%s</a></p><img src="cid:%s" width="240" height="240" alt="QR para presentar en el MOP"></body></html>`,
+		html.EscapeString(destino), textoEnlace, idImagen)
 	return texto.String(), pagina.String()
 }

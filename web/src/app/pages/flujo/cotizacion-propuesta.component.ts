@@ -46,9 +46,10 @@ const precioMaximo = 1_000_000_000;
 const cantidadMaxima = 999_999_999.999;
 const moneda = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' });
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-cotizacion-propuesta',
-  imports: [FormsModule],
+  imports: [FormatoDirective, FormsModule],
   template: `
     <form class="tarjeta cotizacion" aria-labelledby="titulo-cotizacion" (ngSubmit)="enviarPropuesta()">
       <h2 id="titulo-cotizacion" #titulo tabindex="-1">Revisar cotización</h2>
@@ -118,11 +119,11 @@ const moneda = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CL
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Cantidad (m³) <span class="solo-lector">{{ i + 1 }}</span></span>
-              <input [name]="'cantidad'+i" type="number" min="0.001" [max]="cantidadMaxima" step="0.001" [(ngModel)]="linea.cantidad" [disabled]="guardando()" required>
+              <input [name]="'cantidad'+i" type="number" inputmode="decimal" appFormato="decimal" min="0.001" [max]="cantidadMaxima" step="0.001" [(ngModel)]="linea.cantidad" [disabled]="guardando()" required>
             </label>
             <label class="campo">
               <span class="campo__etiqueta">Precio por m³ (CLP) <span class="solo-lector">{{ i + 1 }}</span></span>
-              <input [name]="'precio'+i" type="number" min="1" [max]="precioMaximo" step="1" [(ngModel)]="linea.precio" [disabled]="guardando()" required>
+              <input [name]="'precio'+i" type="number" inputmode="numeric" appFormato="entero" min="1" [max]="precioMaximo" step="1" [(ngModel)]="linea.precio" [disabled]="guardando()" required>
               @if (linea.material && materiales().has(linea.material) && !(linea.precio && linea.precio > 0)) {
                 <small class="error-campo">Completa el precio por m³.</small>
               }

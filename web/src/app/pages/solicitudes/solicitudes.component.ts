@@ -12,9 +12,10 @@ import { Solicitante, SolicitudFila } from '../../core/modelos';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 
+import { FormatoDirective } from '../../shared/formato.directive';
 @Component({
   selector: 'app-solicitudes',
-  imports: [ReactiveFormsModule, RouterLink, DatePipe, DecimalPipe, Scroller, EstadoVacioComponent, IconoComponent],
+  imports: [FormatoDirective, ReactiveFormsModule, RouterLink, DatePipe, DecimalPipe, Scroller, EstadoVacioComponent, IconoComponent],
   template: `
     <header class="encabezado-pagina">
       <div><h1>Solicitudes</h1><p>Consulta las compras y controla cuánto falta por entregar.</p></div>
@@ -35,7 +36,7 @@ import { IconoComponent } from '../../shared/icono.component';
           @else if (cargandoSolicitantes()) { Cargando solicitantes… }
         </small>
       </div>
-      <div class="campo"><label for="anio">Año</label><input id="anio" type="number" min="2000" max="2100" formControlName="anio" /></div>
+      <div class="campo"><label for="anio">Año</label><input id="anio" type="number" inputmode="numeric" appFormato="entero" min="2000" max="2100" formControlName="anio" /></div>
       <button class="boton boton--secundario limpiar" type="button" (click)="limpiar()">Limpiar</button>
     </section>
     @if (error()) { <div class="alerta alerta--error separacion" role="alert">{{ error() }} <button class="boton boton--texto" type="button" (click)="reintentar()">Reintentar</button></div> }

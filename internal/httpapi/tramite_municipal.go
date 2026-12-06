@@ -61,6 +61,8 @@ func (s *Servidor) registrarRutasTramitesMunicipales(mux *http.ServeMux) {
 	registrar("GET "+base, s.listarTramitesMunicipales, lectores...)
 	registrar("GET "+base+"/{folio}", s.obtenerTramiteMunicipal, lectores...)
 	registrar("GET "+base+"/opciones", s.opcionesTramiteMunicipal, "mop")
+	registrar("GET "+base+"/resumen-dia", s.resumenDiaMunicipal, "mop", "atencion_municipal", "tesoreria")
+	registrar("GET "+base+"/tiempos", s.tiemposTramites, "mop")
 	registrar("POST "+base, s.crearTramiteMunicipal, "mop")
 	for accion, rol := range map[string]string{"giro": "atencion_municipal", "pago": "tesoreria", "anular": "mop"} {
 		registrar("POST "+base+"/{folio}/"+accion, func(w http.ResponseWriter, r *http.Request) {
@@ -80,12 +82,20 @@ func normalizarSolicitudMunicipal(e *solicitudMunicipal) error {
 	e.Celular = strings.TrimSpace(e.Celular)
 	e.Correo = strings.ToLower(strings.TrimSpace(e.Correo))
 	rut, ok := normalizarRUTRetiro(e.RUT)
-	if !ok || !textoTramiteValido(e.Nombre, 120) || !textoTramiteValido(e.Apellido, 120) {
-		return conflicto("Revisa el RUT, nombre y apellido del titular")
+	if !ok {
+		return conflicto("Revisa el RUT: el dígito verificador no coincide")
 	}
 	e.RUT = rut
-	if e.Correo != "" && !correoValido(e.Correo) || e.Celular != "" && (len(e.Celular) < 7 || len(e.Celular) > 15 || strings.Trim(e.Celular, "0123456789") != "") {
-		return conflicto("Revisa el correo y escribe el celular solo con números")
+	if !nombrePersonaValido(e.Nombre, 120) || !nombrePersonaValido(e.Apellido, 120) {
+		return conflicto("Escribe el nombre y el apellido solo con letras")
+	}
+	if e.Celular != "" {
+		if e.Celular, ok = normalizarCelular(e.Celular); !ok {
+			return conflicto("El celular debe tener 9 dígitos, por ejemplo 912345678")
+		}
+	}
+	if e.Correo != "" && !correoValido(e.Correo) {
+		return conflicto("Revisa el correo, por ejemplo nombre@gmail.com")
 	}
 	if !identificadorCompra.MatchString(e.Operacion) || e.Planta <= 0 || e.Total <= 0 || e.Total > maximoTotalCompraDirecta || len(e.Lineas) == 0 || len(e.Lineas) > 100 {
 		return conflicto("Selecciona una planta y el material que vas a autorizar")
@@ -301,8 +311,8 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 	}
 	switch accion {
 	case "giro":
-		if !textoTramiteValido(e.Giro, 100) {
-			return conflicto("Escribe el número oficial del giro municipal")
+		if !numeroDocumentoValido(e.Giro, 100) {
+			return conflicto("Escribe el número oficial del giro municipal: letras, números y guiones")
 		}
 		if giro == e.Giro {
 			return nil
@@ -330,7 +340,7 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 		if e.Monto != total {
 			return conflicto("El monto debe ser exactamente " + pesosCompra(total) + ", que es lo que dice el giro")
 		}
-		if !textoTramiteValido(e.Comprobante, 100) || !fechaValida(e.Fecha) {
+		if !numeroDocumentoValido(e.Comprobante, 100) || !fechaValida(e.Fecha) {
 			return conflicto("Escribe el número del comprobante de Caja y la fecha del pago")
 		}
 		hoy, errFecha := fechaMinimaRetiroQR(time.Now())

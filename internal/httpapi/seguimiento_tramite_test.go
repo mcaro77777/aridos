@@ -65,3 +65,69 @@ func TestCuerpoAvisoTramite(t *testing.T) {
 		t.Error("el aviso debe escapar el HTML")
 	}
 }
+
+func TestQueLlevar(t *testing.T) {
+	casos := map[string][]string{
+		"pendiente_giro":     {"🪪", "📄 La autorización del MOP"},
+		"pendiente_pago":     {"🪪", "📄 El giro", "💵 $70.000 para pagar"},
+		"pendiente_visacion": {"🪪", "🧾 El comprobante de Caja"},
+		"autorizado":         {"🪪", "📄 El comprobante de retiro", "🚚"},
+		"parcial":            {"🪪", "🚚"},
+	}
+	for estado, esperado := range casos {
+		lista := strings.Join(queLlevar(estado, 70000), "|")
+		for _, frase := range esperado {
+			if !strings.Contains(lista, frase) {
+				t.Errorf("%s: falta %q en %s", estado, frase, lista)
+			}
+		}
+	}
+	for _, estado := range []string{"entregado", "anulado", ""} {
+		if lista := queLlevar(estado, 1); len(lista) != 0 {
+			t.Errorf("%s no debería pedir nada: %v", estado, lista)
+		}
+	}
+}
+
+func TestAvisoRecordatorioYEncuesta(t *testing.T) {
+	tramite := tramiteMunicipal{Folio: "MOP-2", Cliente: "Ana Pérez", Total: 70000, Estado: "pendiente_pago", DiasSinMovimiento: 8}
+	_, texto, pagina := cuerpoAvisoTramite(tramite, avisoRecordatorio, "https://x/seguimiento/MOP-2-abc")
+	for _, frase := range []string{"¿Necesitas ayuda", "hace 8 días", "Caja municipal", "Qué llevar", "💵 $70.000 para pagar"} {
+		if !strings.Contains(texto, frase) {
+			t.Errorf("recordatorio: falta %q en %s", frase, texto)
+		}
+	}
+	if strings.Contains(pagina, "?nota=") {
+		t.Error("el recordatorio no debe traer la encuesta")
+	}
+	tramite.Estado = "entregado"
+	tramite.Materiales = []materialMunicipal{{Nombre: "Arena", Cantidad: 5, Entregado: 5}}
+	_, texto, pagina = cuerpoAvisoTramite(tramite, avisoEntrega, "https://x/seguimiento/MOP-2-abc")
+	for nota := 1; nota <= 3; nota++ {
+		destino := "https://x/seguimiento/MOP-2-abc?nota=" + string(rune('0'+nota))
+		if !strings.Contains(texto, destino) || !strings.Contains(pagina, destino) {
+			t.Errorf("falta la carita %d: %s", nota, texto)
+		}
+	}
+	if strings.Contains(texto, "Qué llevar") {
+		t.Error("con el trámite terminado no hay nada que llevar")
+	}
+	tramite.Estado = "anulado"
+	if _, texto, _ = cuerpoAvisoTramite(tramite, avisoAnulado, "https://x"); strings.Contains(texto, "Qué llevar") {
+		t.Error("un trámite anulado no debe pedir cosas")
+	}
+}
+
+func TestLimitesDiaRapaNui(t *testing.T) {
+	desde, hasta, err := limitesDiaRapaNui("2026-07-15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// En julio Rapa Nui está en UTC-6: el día parte a las 06:00 UTC.
+	if desde.Format(time.RFC3339) != "2026-07-15T06:00:00Z" || hasta.Sub(desde) != 24*time.Hour {
+		t.Errorf("límites inesperados: %s – %s", desde, hasta)
+	}
+	if _, _, err = limitesDiaRapaNui("15/07/2026"); err == nil {
+		t.Error("una fecha mal escrita debe rechazarse")
+	}
+}

@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { mensajeError } from '../../core/errores';
+import { correoValido } from '../../shared/formato.directive';
 
 type ListaCorreos = {
   correos: string[];
@@ -129,7 +130,7 @@ export class CorreosCopiaComponent {
     if (this.ocupado() || !this.disponible()) return;
     const correo = this.nuevo().trim().toLowerCase();
     this.aviso.set('');
-    if (!correo || !campo.validity.valid || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+    if (!correo || !campo.validity.valid || !correoValido(correo)) {
       this.errorCampo.set('Escribe un correo electrónico válido.');
     } else if (this.correos().includes(correo)) {
       this.errorCampo.set('Ese correo ya está en la lista.');

@@ -202,7 +202,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primario); }
 .estado-vacio strong { display: block; color: var(--texto); font-size: 1.08rem; }
 .estado-vacio p { max-width: 30rem; margin: .4rem auto 0; }
 
-.tabla-contenedor { overflow-x: auto; }
+.tabla-contenedor { position: relative; overflow-x: auto; }
 .tabla { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .tabla th, .tabla td { padding: .64rem 1rem; border-bottom: 1px solid var(--borde-suave); text-align: left; vertical-align: middle; }
 .tabla th {
@@ -283,7 +283,11 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primario); }
 .texto-suave { color: var(--texto-suave); }
 .numero { font-variant-numeric: tabular-nums; }
 .solo-lector {
+  /* Arriba a la izquierda de su contenedor: si quedara al final de una tabla ancha,
+     agrandaría la página y el celular la mostraría achicada. */
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   padding: 0;

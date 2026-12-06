@@ -16,7 +16,7 @@
 .sin-borde legend { margin-bottom: .5rem; font-weight: 700; }
 .sin-borde > p, .sin-borde > .campo { margin: 0 0 .6rem; }
 .sin-borde > .campo { max-width: 20rem; }
-.tabla-scroll { max-width: 100%; overflow-x: auto; }
+.tabla-scroll { position: relative; max-width: 100%; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .5rem; text-align: left; border-bottom: 1px solid var(--borde); }
 th { font-size: .8rem; color: var(--texto-suave); }

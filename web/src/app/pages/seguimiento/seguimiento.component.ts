@@ -22,6 +22,21 @@ interface Seguimiento {
 const m3 = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 3 });
 
 /** Página pública: el vecino abre el QR de su papel y ve en qué va su trámite, sin clave. */
+
+/**
+ * Prepara el texto para leerlo en voz alta: los montos se dicen en pesos chilenos
+ * («$60.000» → «60000 pesos»; con el signo $ algunas voces dicen «dólares»), y las
+ * unidades se dicen completas (m³ → metros cúbicos, N.º → número).
+ */
+export function textoParaVoz(texto: string): string {
+  return texto
+    .replace(/\$\s?(\d{1,3}(?:\.\d{3})+|\d+)/g, (_, monto: string) => `${monto.replace(/\./g, '')} pesos`)
+    .replace(/\s?m³/g, ' metros cúbicos')
+    .replace(/N\.\s?º/g, 'número')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?/gu, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
 @Component({
   selector: 'app-seguimiento',
   imports: [CurrencyPipe, DatePipe, DecimalPipe, PasosTramiteComponent, MaterialComponent, AyudaComponent, QueLlevarComponent],
@@ -187,6 +202,8 @@ export class SeguimientoComponent implements OnInit {
 
   constructor() {
     this.destruccion.onDestroy(() => { if (this.puedeHablar) window.speechSynthesis.cancel(); });
+    // Chrome carga la lista de voces de a poco: se pide antes para tener la voz en español lista.
+    if (this.puedeHablar) window.speechSynthesis.getVoices();
   }
 
   ngOnInit(): void { this.cargar(); }
@@ -237,8 +254,12 @@ export class SeguimientoComponent implements OnInit {
     const llevar = queLlevar(d.estado, d.total, this.idioma()).map((c) => c.texto);
     const frases = [this.titulo() + '.', this.t('ahoraTeToca') + ': ' + this.queHacer()];
     if (llevar.length) frases.push(this.t('queLlevar') + ': ' + llevar.join(', ') + '.');
-    const voz = new SpeechSynthesisUtterance(frases.join(' ').replace(/m³/g, ' metros cúbicos'));
+    const voz = new SpeechSynthesisUtterance(textoParaVoz(frases.join(' ')));
     voz.lang = 'es-CL';
+    // Si el teléfono tiene una voz en español, se usa esa; una voz en inglés diría «dólares».
+    const voces = window.speechSynthesis.getVoices();
+    const espanol = voces.find((v) => v.lang.replace('_', '-') === 'es-CL') ?? voces.find((v) => v.lang.toLowerCase().startsWith('es'));
+    if (espanol) voz.voice = espanol;
     voz.rate = 0.9;
     voz.onend = voz.onerror = () => this.hablando.set(false);
     window.speechSynthesis.cancel();

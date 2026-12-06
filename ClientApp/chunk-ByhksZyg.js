@@ -1,1 +1,0 @@
-import{n as k}from"./chunk-4hmUn38B.js";import"./main-ZAE5P4EZ.js";export{k as ComprobanteCompraComponent};

@@ -52,6 +52,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/como-funciona/como-funciona.component').then((m) => m.ComoFuncionaComponent),
   },
   {
+    path: 'pantalla',
+    title: 'Control de Áridos | Dashboard MOP',
+    loadComponent: () => import('./pages/dashboard/pantalla-dashboard.component').then((m) => m.PantallaDashboardComponent),
+  },
+  {
     path: 'seguimiento/:clave',
     title: 'Control de Áridos | ¿En qué va mi trámite?',
     loadComponent: () => import('./pages/seguimiento/seguimiento.component').then((m) => m.SeguimientoComponent),

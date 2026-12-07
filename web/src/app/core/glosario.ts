@@ -19,6 +19,9 @@ export const glosario = {
   reservado: 'Es material guardado para trámites ya autorizados. No se puede dar a otra persona.',
   rut: 'Es el número de la cédula de identidad. Se compara para asegurarse de que es la misma persona.',
   carga: 'Es cada vez que la planta pone material en un camión y lo registra en el sistema.',
+  costoOperacion: 'Lo que costó operar la planta en un mes, en pesos. Se divide por los m³ producidos ese mes para saber cuánto cuesta cada m³ y compararlo con la tarifa.',
+  repuestoCritico: 'Repuesto sin el cual la chancadora se detiene. Queda en riesgo cuando lo que hay en bodega alcanza para menos días de los que demora traerlo.',
+  presupuesto: 'Monto asignado a cada ítem en el año y lo gastado a la fecha. Carga también el del año siguiente para compararlo con los recursos estimados.',
 } as const;
 
 export type TerminoGlosario = keyof typeof glosario;

@@ -20,6 +20,7 @@ import { AtencionComprasComponent } from './atencion-compras.component';
 import { CompraDirectaComponent, ConfiguracionPago } from './compra-directa.component';
 import { CorreosCopiaComponent } from './correos-copia.component';
 import { ComoVaComponent } from './como-va.component';
+import { DashboardComponent } from '../dashboard/dashboard.component';
 import { CotizacionPropuestaComponent, EnvioCotizacion } from './cotizacion-propuesta.component';
 import { Accion, Campo, secciones, tiposCliente } from './flujo-menus';
 import { InventarioChancadoraComponent } from './inventario-chancadora.component';
@@ -40,7 +41,7 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
 const seccionesOcultasAdministracion = new Set(['inventario', 'cuentas']);
-const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas', 'como-va']);
+const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas', 'como-va', 'dashboard']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 const revisionPagoBancario = new Set(['confirmar-pago', 'rechazar-pago']);
@@ -96,7 +97,7 @@ import { FormatoDirective } from '../../shared/formato.directive';
   selector: 'app-flujo',
   imports: [FormatoDirective, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
     CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent,
-    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent, ComoVaComponent,
+    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent, ComoVaComponent, DashboardComponent,
     ResumenVentasMopComponent, TramitesMunicipalesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -325,6 +326,8 @@ import { FormatoDirective } from '../../shared/formato.directive';
         <app-correos-copia />
       } @else if (pantalla.clave === 'como-va') {
         <app-como-va />
+      } @else if (pantalla.clave === 'dashboard') {
+        <app-dashboard [administrar]="puedeAdministrar()" />
       } @else if (pantalla.clave === 'precios-aridos') {
         <app-precios-aridos />
       } @else if (pantalla.clave === 'comprar') {
@@ -627,7 +630,7 @@ export class FlujoComponent {
   });
   readonly actual = computed(() => this.disponiblesEnRuta().find((s) => s.clave === this.seccion()));
   readonly iconosSeccion: Record<string, string> = {
-    'comprobantes-retiro': this.enChancadora ? 'camion' : 'solicitudes', tramites: 'solicitudes', inventario: 'catalogos', 'resumen-ventas': 'grafico', 'como-va': 'grafico',
+    'comprobantes-retiro': this.enChancadora ? 'camion' : 'solicitudes', tramites: 'solicitudes', inventario: 'catalogos', 'resumen-ventas': 'grafico', 'como-va': 'grafico', dashboard: 'grafico',
   };
   readonly disponibles = computed(() => {
     const todas = this.disponiblesEnRuta();

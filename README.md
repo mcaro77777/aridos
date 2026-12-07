@@ -126,6 +126,45 @@ Reglas provisionales que requieren confirmación del MOP o de la Municipalidad: 
 
 El personal también puede ingresar por `/acceso`. El vecino puede tramitar presencialmente sin tener cuenta en el portal. Un administrador puede vincular la ficha desde **Administración → Clientes** para que el vecino consulte sus antecedentes.
 
+### Dashboard del MOP para la pantalla de la oficina
+
+Antes de desplegar esta versión, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración del dashboard](documentacion/migracion_dashboard_aridos.sql) como script completo, después de la migración de la encuesta. Crea cuatro tablas: costos de operación por mes, repuestos críticos, presupuesto por ítem y la configuración del dashboard. Sin esta migración, el dashboard igual muestra los 7 indicadores que salen del trámite, y los otros 5 aparecen como «Falta cargar datos».
+
+- **Menú Dashboard** en el MOP y en Administración. Muestra 12 indicadores en dos grupos de seis: «Atención y material» y «Dinero y recursos». Cada cuadro tiene una cifra grande, su comparación con el mes anterior y el período que cubre. Al tocar un cuadro se abre el detalle con cómo se calcula. Los datos se actualizan cada 5 minutos.
+- **Pantalla del televisor** en `/pantalla#<enlace>`. Tiene fondo oscuro y letra grande para leerla a 4 o 5 metros. Las dos láminas cambian solas (cada 20 segundos por defecto). Muestra la hora de la última actualización. Si se corta internet, mantiene los últimos datos y avisa «Sin conexión desde las HH:MM». Solo muestra totales: no aparecen nombres, RUT, correos ni folios.
+- **Enlace de pantalla.** Lo crea Administración en **Dashboard → Pantalla**. Se muestra una sola vez, porque la base guarda solo su resumen SHA-256. Crear uno nuevo o anularlo deja sin datos al televisor anterior de inmediato. El enlace va después de `#`, así que no llega al servidor ni queda en los registros: el navegador lo envía en la cabecera `X-Pantalla`.
+- **Cargar datos** (MOP y Administración):
+  - Costos de operación por mes (combustible, mantención, remuneraciones, repuestos y otros).
+  - Repuestos críticos (cantidad en bodega, uso al mes, días para reponerlos y si llegan en barco o avión).
+  - Presupuesto por ítem y año (asignado y gastado).
+
+  Cada cambio queda en **Historial de cambios**.
+
+| Indicador | De dónde sale |
+|---|---|
+| Demanda satisfecha | m³ autorizados ÷ m³ solicitados en las solicitudes del mes que ya tienen respuesta |
+| Tiempo de espera | días desde la solicitud hasta la primera carga en planta |
+| Familias y organizaciones | RUT distintos con material entregado en el año |
+| Pagado sin retirar | m³ y $ con pago confirmado que siguen en planta; ámbar si llevan 30 días o más |
+| Días de continuidad | stock disponible ÷ salida diaria de los últimos 30 días, por material |
+| Paso más lento | el mismo cálculo de **¿Cómo va?** (últimos 90 días) |
+| Conciliación bancaria | % de lo pagado por transferencia o Flow que ya está conciliado; lo de Caja municipal se muestra aparte |
+| Ventas, pagos y depósitos | órdenes, pagos y abonos del mes, y su diferencia |
+| Costo real vs tarifa | costo del mes ÷ m³ producidos, frente al precio cobrado; el subsidio es lo que el costo supera a la tarifa |
+| Repuestos continentales | repuestos que alcanzan para menos días de los que demora reponerlos |
+| Ejecución presupuestaria | gastado ÷ asignado, junto a la parte del año que ya pasó |
+| Recursos próximo año | m³ autorizados en los últimos 12 meses × costo promedio por m³ |
+
+Los pagos simulados y las órdenes anuladas no cuentan.
+
+Reglas provisorias, editables en **Dashboard → Pantalla**:
+
+- Un cliente cuenta como organización si su ficha dice empresa o institución, o si su RUT es 50.000.000 o mayor.
+- El año de los indicadores es el calendario (parte en enero).
+- Las láminas cambian cada 20 segundos.
+
+Los colores verde, ámbar y rojo se usan solo en reglas objetivas, como un depósito con diferencia o un repuesto en riesgo. Los umbrales de cada meta debe definirlos el MOP.
+
 ### Venta directa en el MOP (canal opcional)
 
 La activación futura de la compra directa requiere `ARIDOS_COMPRA_DIRECTA=1`. Este ajuste abre el canal en MOP y en el portal. El medio de pago se configura por separado. Los respaldos bancarios se adjuntan desde el pago en revisión si `ARIDOS_DOCUMENTOS_DIR` apunta a un volumen persistente de escritura, por ejemplo `/app/documentos-privados`.

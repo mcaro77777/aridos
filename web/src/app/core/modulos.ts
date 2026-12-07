@@ -11,7 +11,7 @@ export const seccionesTesoreria = new Set(['tramites', 'abonos', 'rendiciones'])
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes', 'pagos', 'inventario']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
 // El MOP parte en el resumen del día, que muestra lo que requiere su acción.
-export const seccionesMop = ['resumen-ventas', 'tramites', 'inventario'];
+export const seccionesMop = ['resumen-ventas', 'dashboard', 'tramites', 'inventario'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [

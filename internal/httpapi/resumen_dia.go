@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"time"
@@ -189,8 +190,6 @@ func (s *Servidor) tiemposTramites(w http.ResponseWriter, r *http.Request) {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}
-	dias := 90
-	desde := time.Now().UTC().AddDate(0, 0, -dias)
 	ctx := r.Context()
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
@@ -198,6 +197,20 @@ func (s *Servidor) tiemposTramites(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	datos, err := calcularTiemposTramite(ctx, tx, time.Now())
+	if err != nil {
+		s.errorTramite(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	escribirJSON(w, http.StatusOK, datos)
+}
+
+// calcularTiemposTramite mide los últimos 90 días; también lo usa el dashboard del MOP.
+func calcularTiemposTramite(ctx context.Context, tx *sql.Tx, ahora time.Time) (tiemposTramite, error) {
+	dias := 90
+	desde := ahora.UTC().AddDate(0, 0, -dias)
+	var err error
 	const primeraCarga = `(SELECT MIN(mi.registrado_en) FROM movimientos_inventario_aridos mi WHERE mi.retiro_id=re.id AND mi.tipo='despacho')`
 	pasos := []struct{ clave, paso, inicio, fin, espera string }{
 		{"pendiente_giro", "Del MOP a Atención municipal (giro)", "t.creado_en", "t.girado_en", "pendiente_giro"},
@@ -211,16 +224,14 @@ func (s *Servidor) tiemposTramites(w http.ResponseWriter, r *http.Request) {
 		var promedio sql.NullFloat64
 		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*),AVG(TIMESTAMPDIFF(MINUTE,`+paso.inicio+`,`+paso.fin+`))/1440`+desdeTramiteMunicipalSQL+`
 			WHERE t.creado_en>=? AND `+paso.inicio+` IS NOT NULL AND `+paso.fin+` IS NOT NULL`, desde).Scan(&e.Casos, &promedio); err != nil {
-			s.errorTramite(w, err)
-			return
+			return datos, err
 		}
 		if promedio.Valid {
 			valor := float64(int(promedio.Float64*10+0.5)) / 10
 			e.PromedioDias = &valor
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*)`+desdeTramiteMunicipalSQL+` WHERE (`+estadoTramiteMunicipalSQL+`)=?`, paso.espera).Scan(&e.Detenidos); err != nil {
-			s.errorTramite(w, err)
-			return
+			return datos, err
 		}
 		datos.Etapas = append(datos.Etapas, e)
 	}
@@ -231,8 +242,7 @@ func (s *Servidor) tiemposTramites(w http.ResponseWriter, r *http.Request) {
 			var nota, n int
 			if err = rows.Scan(&nota, &n); err != nil {
 				rows.Close()
-				s.errorFlujo(w, err)
-				return
+				return datos, err
 			}
 			datos.Encuestas[map[int]string{1: "1", 2: "2", 3: "3"}[nota]] = n
 		}
@@ -240,9 +250,7 @@ func (s *Servidor) tiemposTramites(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	if err != nil && !tablaMySQLNoExiste(err) {
-		s.errorFlujo(w, err)
-		return
+		return datos, err
 	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	escribirJSON(w, http.StatusOK, datos)
+	return datos, nil
 }

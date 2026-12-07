@@ -116,6 +116,7 @@ func (s *Servidor) rutas() http.Handler {
 	s.registrarRutasSeguimiento(mux)
 	s.registrarRutasPrecios(mux)
 	s.registrarRutasCorreosCopia(mux)
+	s.registrarRutasDashboard(mux)
 	mux.HandleFunc("POST /api/flow/confirmacion", s.confirmarFlow)
 	mux.HandleFunc("POST /api/flow/retorno", s.retornoFlow)
 

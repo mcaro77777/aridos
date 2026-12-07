@@ -45,8 +45,16 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly folio = signal('');
   readonly rut = signal('');
   readonly identidadVerificada = signal(false);
-  readonly chofer = signal<number | null>(null);
-  readonly vehiculo = signal<number | null>(null);
+  /** El cliente indica el conductor y la patente; si no están en el catálogo, se agregan al guardar. */
+  readonly conductor = signal('');
+  readonly patenteEscrita = signal('');
+  readonly chofer = computed(() => {
+    const nombre = this.conductor().trim().replace(/\s+/g, ' ').toLocaleLowerCase('es-CL');
+    return this.choferes().find((c) => (c.nombre ?? '').toLocaleLowerCase('es-CL') === nombre)?.id ?? null;
+  });
+  readonly patenteNormalizada = computed(() => this.patenteEscrita().toUpperCase().replace(/[\s.·-]/g, ''));
+  readonly vehiculo = computed(() => this.vehiculos().find((v) => (v.patente ?? '').toUpperCase().replace(/[\s.·-]/g, '') === this.patenteNormalizada())?.id ?? null);
+  readonly patenteValida = computed(() => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,6}$/.test(this.patenteNormalizada()));
   readonly fecha = signal(diaRapaNui(new Date()));
   /** Segundo paso: la planta revisa el resumen de la carga antes de registrarla. */
   readonly revisando = signal(false);
@@ -60,12 +68,13 @@ export class RegistrarEntregaComponent implements OnInit {
     const minima = this.fechaMinima();
     return /^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha <= this.hoy && (!minima || fecha >= minima);
   });
-  /** El folio se escribe leyendo el comprobante timbrado; la pantalla avisa si coincide. */
+  /** El folio se escribe leyendo el CIM timbrado (o el comprobante de retiro); la pantalla avisa si coincide. */
   readonly folioCoincide = computed(() => {
-    const esperado = this.compra().comprobante?.folio ?? '';
-    return !!esperado && this.folio().trim().toUpperCase() === esperado.toUpperCase();
+    const escrito = this.folio().trim().toUpperCase();
+    const esperados = [this.compra().comprobante?.folio ?? '', this.compra().cim ?? ''].filter(Boolean).map((f) => f.toUpperCase());
+    return !!escrito && esperados.includes(escrito);
   });
-  readonly patente = computed(() => this.vehiculos().find((v) => v.id === this.vehiculo())?.patente ?? '');
+  readonly patente = computed(() => this.vehiculos().find((v) => v.id === this.vehiculo())?.patente ?? this.patenteNormalizada());
   camion(m3: number): string { return camionadas(m3); }
 
   readonly detalleCarga = computed(() => this.lineas().map((linea) => {
@@ -90,10 +99,11 @@ export class RegistrarEntregaComponent implements OnInit {
     if (!this.modo()) return 'Elige cuánto vas a entregar.';
     if (!this.cantidadesValidas()) return 'Corrige las cantidades de la carga.';
     if (!this.lineas().length) return 'Escribe la cantidad que cargas de al menos un material.';
-    if (!this.fecha() || !this.chofer() || !this.vehiculo()) return 'Completa la fecha, el chofer y el vehículo.';
+    if (!this.fecha() || !this.conductor().trim() || !this.patenteEscrita().trim()) return 'Completa la fecha, el conductor y la patente que indica el cliente.';
+    if (!this.vehiculo() && !this.patenteValida()) return 'Revisa la patente: 5 o 6 letras y números, por ejemplo BBBB12.';
     if (!this.fechaValida()) return 'La fecha de carga debe estar entre la emisión del comprobante y hoy.';
-    if (!this.folio().trim()) return 'Escribe el folio que aparece en el comprobante timbrado.';
-    if (!this.folioCoincide()) return 'El folio escrito no coincide con este retiro. Revisa el papel timbrado.';
+    if (!this.folio().trim()) return 'Escribe el folio del CIM timbrado que presenta el cliente.';
+    if (!this.folioCoincide()) return 'El folio escrito no coincide con este retiro. Revisa el CIM timbrado.';
     if (!this.identidadVerificada()) return 'Marca la casilla cuando hayas revisado ambos documentos.';
     return '';
   });
@@ -141,8 +151,10 @@ export class RegistrarEntregaComponent implements OnInit {
       identidadVerificada: this.identidadVerificada(),
       folioComprobante: this.folio().trim(),
       fecha: this.fecha(),
-      chofer: this.chofer(),
-      vehiculo: this.vehiculo(),
+      chofer: this.chofer() ?? 0,
+      vehiculo: this.vehiculo() ?? 0,
+      conductor: this.chofer() ? '' : this.conductor().trim(),
+      patente: this.vehiculo() ? '' : this.patenteEscrita().trim(),
       lineas: this.lineas(),
     }).pipe(takeUntilDestroyed(this.destruccion), finalize(() => {
       this.guardando.set(false);

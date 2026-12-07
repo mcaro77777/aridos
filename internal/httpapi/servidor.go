@@ -39,6 +39,7 @@ type Opciones struct {
 	PagoSimulado         bool
 	OrigenPermitido      string
 	DirectorioCliente    string
+	TramiteGiroCaja      bool
 }
 
 // Servidor expone la API y el cliente Angular en el mismo origen.
@@ -52,6 +53,7 @@ type Servidor struct {
 	modoPruebas          bool
 	compraDirecta        bool
 	pagoSimulado         bool
+	tramiteGiroCaja      bool
 	origenPermitido      string
 	directorioCliente    string
 	manejador            http.Handler
@@ -74,6 +76,7 @@ func Nuevo(op Opciones) (*Servidor, error) {
 		modoPruebas:          op.ModoPruebas,
 		compraDirecta:        op.CompraDirecta,
 		pagoSimulado:         op.PagoSimulado,
+		tramiteGiroCaja:      op.TramiteGiroCaja,
 		origenPermitido:      strings.TrimRight(op.OrigenPermitido, "/"),
 		directorioCliente:    op.DirectorioCliente,
 	}

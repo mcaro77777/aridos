@@ -212,6 +212,29 @@ func camionadas(m3 float64) string {
 
 // queHacerVecino es lo que le toca hacer al vecino, igual que en la página de seguimiento.
 func queHacerVecino(t tramiteMunicipal) string {
+	lugar := t.Planta
+	if t.FechaRetiro != "" {
+		lugar += " el " + fechaLegible(t.FechaRetiro)
+	}
+	switch t.Estado {
+	case "memo_emitido":
+		vence := ""
+		if t.MemoVenceEn != "" {
+			vence = " antes del " + fechaLegible(t.MemoVenceEn)
+		}
+		return "Paga " + pesosCompra(t.Total) + " en el banco" + vence + ". Lleva el comprobante y el memo a la Municipalidad para obtener el CIM, y vuelve con el CIM al MOP."
+	case "memo_vencido":
+		return "Tu memo venció. Si pagaste dentro del plazo, vuelve al MOP con el CIM; si no, pide un memo nuevo en el MOP."
+	case "retiro_vencido":
+		return "Pasó el plazo de 21 días para retirar. Acércate al MOP con tu CIM timbrado para que te den una nueva fecha."
+	case "autorizado", "parcial":
+		if t.Modalidad == modalidadMemoCIM {
+			if t.Estado == "parcial" {
+				return "Vuelve a " + t.Planta + " con tu cédula y el CIM timbrado para llevar lo que falta."
+			}
+			return "Ve a " + lugar + " con tu cédula y el CIM timbrado. Indica en la planta la patente del camión y el nombre del conductor."
+		}
+	}
 	switch t.Estado {
 	case "pendiente_giro":
 		return "Ve a Atención municipal con el papel que te dio el MOP. Ahí te darán el giro, que es la orden para pagar."
@@ -229,6 +252,12 @@ func queHacerVecino(t tramiteMunicipal) string {
 
 // queLlevar es la lista de cosas para el próximo paso, con un dibujito cada una.
 func queLlevar(estado string, total int64) []string {
+	switch estado {
+	case "memo_emitido":
+		return []string{"🪪 Tu cédula", "📄 El memo del MOP", "💵 " + pesosCompra(total) + " para pagar en el banco"}
+	case "memo_cim_autorizado":
+		return []string{"🪪 Tu cédula", "📄 El CIM timbrado por el MOP", "🚚 La patente del camión y el nombre del conductor"}
+	}
 	switch estado {
 	case "pendiente_giro":
 		return []string{"🪪 Tu cédula", "📄 La autorización del MOP"}
@@ -270,6 +299,16 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 	var encuesta bool
 	switch tipo {
 	case avisoRegistrado:
+		if t.Modalidad == modalidadMemoCIM {
+			titulo, paso = "El MOP emitió tu memo N° "+t.Memo, "Paso 1 de 5 listo"
+			lista = listaMaterialesAviso(t, false)
+			parrafos = []string{
+				"El MOP revisó que hay material y lo dejó guardado para ti hasta el " + fechaLegible(t.MemoVenceEn) + ".",
+				"Ahora te toca: pagar " + total + " en el banco y llevar el comprobante con el memo a la Municipalidad para obtener el CIM.",
+				"Después vuelve al MOP con el CIM para que te den la fecha de retiro.",
+			}
+			break
+		}
 		titulo, paso = "Tu solicitud de áridos quedó registrada", "Paso 1 de 5 listo"
 		lista = listaMaterialesAviso(t, false)
 		parrafos = []string{
@@ -295,6 +334,16 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 			"El MOP revisó tu pago y te entregó el comprobante de retiro timbrado.",
 			"Ahora te toca: ir a " + lugar + " con tu cédula y ese comprobante.",
 		}
+		if t.Modalidad == modalidadMemoCIM {
+			if t.FechaRetiro != "" {
+				lugar += " el " + fechaLegible(t.FechaRetiro)
+			}
+			parrafos = []string{
+				"El MOP registró tu CIM N° " + t.CIM + " y lo timbró.",
+				"Ahora te toca: ir a " + lugar + " con tu cédula y el CIM timbrado.",
+				"Tienes plazo para retirar hasta el " + fechaLegible(t.RetiroVenceEn) + ". En la planta te pedirán la patente del camión y el nombre del conductor.",
+			}
+		}
 	case avisoEntrega:
 		lista = listaMaterialesAviso(t, true)
 		if len(lista) == 0 {
@@ -306,6 +355,9 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 			parrafos = []string{
 				"Todavía te queda material por retirar.",
 				"Ahora te toca: volver a " + t.Planta + " con tu cédula y el comprobante de retiro para llevar lo que falta.",
+			}
+			if t.Modalidad == modalidadMemoCIM {
+				parrafos[1] = "Ahora te toca: volver a " + t.Planta + " con tu cédula y el CIM timbrado para llevar lo que falta."
 			}
 		}
 	case avisoRecordatorio:
@@ -334,7 +386,11 @@ func cuerpoAvisoTramite(t tramiteMunicipal, tipo, enlace string) (asunto, texto,
 			fmt.Fprintf(&pg, "<p>%s</p>", html.EscapeString(p))
 		}
 	}
-	if llevar := queLlevar(t.Estado, t.Total); len(llevar) != 0 && tipo != avisoAnulado {
+	estadoLlevar := t.Estado
+	if t.Modalidad == modalidadMemoCIM && (t.Estado == "autorizado" || t.Estado == "parcial") {
+		estadoLlevar = "memo_cim_autorizado"
+	}
+	if llevar := queLlevar(estadoLlevar, t.Total); len(llevar) != 0 && tipo != avisoAnulado {
 		fmt.Fprintf(&tx, "\r\nQué llevar:\r\n")
 		pg.WriteString(`<p><strong>Qué llevar:</strong></p><ul style="list-style:none;padding-left:0;font-size:1.1em">`)
 		for _, l := range llevar {

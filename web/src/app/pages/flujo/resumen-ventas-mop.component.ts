@@ -11,13 +11,17 @@ import { MaterialComponent } from '../../shared/material.component';
 import { AyudaComponent } from '../../shared/ayuda.component';
 
 type AvanceRetiro = { compradoM3: number; entregadoM3: number; porcentaje: number };
-type Etapa = 'pendiente_giro' | 'pendiente_pago' | 'pendiente_visacion' | 'autorizado' | 'parcial' | 'entregado';
+type Etapa = 'memo_emitido' | 'pendiente_giro' | 'pendiente_pago' | 'pendiente_visacion' | 'autorizado' | 'parcial' | 'retiro_vencido' | 'entregado';
+/** Etapas de los trámites anteriores al memo: se muestran solo si queda alguno. */
+const etapasGiroCaja: readonly string[] = ['pendiente_giro', 'pendiente_pago', 'pendiente_visacion'];
 const etapas: { clave: Etapa; nombre: string; icono: string }[] = [
+  { clave: 'memo_emitido', nombre: 'Memos esperando el CIM', icono: 'tesoreria' },
   { clave: 'pendiente_giro', nombre: 'Por girar en la Municipalidad', icono: 'solicitudes' },
   { clave: 'pendiente_pago', nombre: 'Por pagar en Caja municipal', icono: 'tesoreria' },
   { clave: 'pendiente_visacion', nombre: 'Por visar en el MOP', icono: 'solicitudes' },
   { clave: 'autorizado', nombre: 'Listos para retirar', icono: 'camion' },
   { clave: 'parcial', nombre: 'Retiro parcial', icono: 'camion' },
+  { clave: 'retiro_vencido', nombre: 'Fuera del plazo de retiro', icono: 'camion' },
   { clave: 'entregado', nombre: 'Entregados', icono: 'cheque' },
 ];
 
@@ -29,7 +33,7 @@ type ResumenVentasMop = {
   stock: { fisicoM3: number; disponibleM3: number; reservadoM3: number };
   disponibles?: { materialId: number; material: string; fisicoM3: number; reservadoM3: number; disponibleM3: number }[];
   esperando?: { etapa: Etapa; cantidad: number; diasMaximo: number }[];
-  alertas?: { diasAlerta: number; antiguos: number; anuladosConGiro: number };
+  alertas?: { diasAlerta: number; antiguos: number; anuladosConGiro: number; memosPorVencer?: number; retirosVencidos?: number };
 };
 
 @Component({
@@ -45,7 +49,7 @@ export class ResumenVentasMopComponent implements OnInit {
   readonly resumen = signal<ResumenVentasMop | null>(null);
   readonly cargando = signal(false);
   readonly error = signal('');
-  readonly etapas = etapas;
+  readonly etapas = computed(() => etapas.filter((e) => !etapasGiroCaja.includes(e.clave) || (this.resumen()?.etapasMunicipales?.[e.clave] ?? 0) > 0));
   readonly esperando = computed(() => {
     const orden = etapas.map((e) => e.clave);
     return [...(this.resumen()?.esperando ?? [])].sort((a, b) => orden.indexOf(a.etapa) - orden.indexOf(b.etapa));

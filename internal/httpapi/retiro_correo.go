@@ -426,7 +426,7 @@ func cuerpoCorreoCompra(r reciboPagoCompra, enlace, idImagen string) (string, st
 	fmt.Fprintf(&pagina, `<html lang="es"><body style="font-family:Arial,sans-serif;color:#17171a"><h2>%s</h2><p><strong>%s</strong><br>Folio %s · %s</p>`,
 		titulo, r.estadoPago(), html.EscapeString(r.folio), fecha)
 	if r.caja != nil {
-		linea := "Giro municipal " + r.caja.giro + " · Comprobante de Caja " + r.caja.comprobante
+		linea := r.caja.descripcion()
 		fmt.Fprintln(&texto, linea)
 		fmt.Fprintf(&pagina, "<p>%s</p>", html.EscapeString(linea))
 		siguiente = "Vas en el paso 4 de 5. Presenta tu cédula y el comprobante de Caja en el MOP para obtener el comprobante de retiro. Paso 5: lleva ese comprobante timbrado y tu cédula a la planta indicada."

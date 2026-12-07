@@ -212,11 +212,12 @@ func calcularTiemposTramite(ctx context.Context, tx *sql.Tx, ahora time.Time) (t
 	desde := ahora.UTC().AddDate(0, 0, -dias)
 	var err error
 	const primeraCarga = `(SELECT MIN(mi.registrado_en) FROM movimientos_inventario_aridos mi WHERE mi.retiro_id=re.id AND mi.tipo='despacho')`
+	// El primer paso cubre el banco y la Municipalidad (memo → CIM registrado). En los trámites
+	// anteriores con giro y Caja equivale a ir del MOP al comprobante de retiro.
 	pasos := []struct{ clave, paso, inicio, fin, espera string }{
-		{"pendiente_giro", "Del MOP a Atención municipal (giro)", "t.creado_en", "t.girado_en", "pendiente_giro"},
-		{"pendiente_pago", "Del giro al pago en Caja", "t.girado_en", "pg.confirmado_en", "pendiente_pago"},
-		{"pendiente_visacion", "Del pago al comprobante de retiro (MOP)", "pg.confirmado_en", "q.emitido_en", "pendiente_visacion"},
-		{"autorizado", "Del comprobante a la primera carga en planta", "q.emitido_en", primeraCarga, "autorizado"},
+		{"memo_emitido", "Del memo al CIM registrado en el MOP (banco y Municipalidad)", "t.creado_en", "q.emitido_en",
+			"('memo_emitido','pendiente_giro','pendiente_pago','pendiente_visacion')"},
+		{"autorizado", "Del CIM a la primera carga en planta", "q.emitido_en", primeraCarga, "('autorizado','retiro_vencido')"},
 	}
 	datos := tiemposTramite{Desde: desde.Format(time.DateOnly), Etapas: []etapaTiempo{}, Encuestas: map[string]int{"1": 0, "2": 0, "3": 0}}
 	for _, paso := range pasos {
@@ -230,7 +231,7 @@ func calcularTiemposTramite(ctx context.Context, tx *sql.Tx, ahora time.Time) (t
 			valor := float64(int(promedio.Float64*10+0.5)) / 10
 			e.PromedioDias = &valor
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*)`+desdeTramiteMunicipalSQL+` WHERE (`+estadoTramiteMunicipalSQL+`)=?`, paso.espera).Scan(&e.Detenidos); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*)`+desdeTramiteMunicipalSQL+` WHERE (`+estadoTramiteMunicipalSQL+`) IN `+paso.espera).Scan(&e.Detenidos); err != nil {
 			return datos, err
 		}
 		datos.Etapas = append(datos.Etapas, e)

@@ -25,17 +25,23 @@ type materialSeguimiento struct {
 }
 
 type seguimientoTramite struct {
-	Folio       string                `json:"folio"`
-	Estado      string                `json:"estado"`
-	CreadoEn    time.Time             `json:"creadoEn"`
-	Total       int64                 `json:"total"`
-	Giro        string                `json:"giro"`
-	FechaPago   string                `json:"fechaPago"`
-	Planta      string                `json:"planta"`
-	Ubicacion   string                `json:"ubicacion"`
-	FechaRetiro string                `json:"fechaRetiro"`
-	M3PorCamion float64               `json:"m3PorCamion"`
-	Materiales  []materialSeguimiento `json:"materiales"`
+	Folio       string    `json:"folio"`
+	Estado      string    `json:"estado"`
+	CreadoEn    time.Time `json:"creadoEn"`
+	Total       int64     `json:"total"`
+	Giro        string    `json:"giro"`
+	FechaPago   string    `json:"fechaPago"`
+	Planta      string    `json:"planta"`
+	Ubicacion   string    `json:"ubicacion"`
+	FechaRetiro string    `json:"fechaRetiro"`
+	// Flujo memo + CIM: número del memo, su vencimiento, el CIM y el plazo para retirar.
+	Modalidad     string                `json:"modalidad"`
+	Memo          string                `json:"memo,omitempty"`
+	MemoVenceEn   string                `json:"memoVenceEn,omitempty"`
+	CIM           string                `json:"cim,omitempty"`
+	RetiroVenceEn string                `json:"retiroVenceEn,omitempty"`
+	M3PorCamion   float64               `json:"m3PorCamion"`
+	Materiales    []materialSeguimiento `json:"materiales"`
 	// PuedeOpinar indica que el trámite terminó y se puede responder con una carita.
 	PuedeOpinar bool `json:"puedeOpinar"`
 	Encuesta    int  `json:"encuesta"`
@@ -110,6 +116,7 @@ func (s *Servidor) obtenerSeguimientoTramite(w http.ResponseWriter, r *http.Requ
 	datos := seguimientoTramite{
 		Folio: t.Folio, Estado: t.Estado, CreadoEn: t.CreadoEn, Total: t.Total, Giro: t.Giro, FechaPago: t.FechaPago,
 		Planta: t.Planta, M3PorCamion: m3PorCamion, Materiales: []materialSeguimiento{},
+		Modalidad: t.Modalidad, Memo: t.Memo, MemoVenceEn: t.MemoVenceEn, CIM: t.CIM, RetiroVenceEn: t.RetiroVenceEn,
 	}
 	var ubicacion, fechaRetiro sql.NullString
 	if err = tx.QueryRowContext(ctx, `SELECT pl.ubicacion,

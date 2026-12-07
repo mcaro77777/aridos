@@ -30,18 +30,29 @@ type reciboPagoCompra struct {
 
 type pagoCajaTramite struct {
 	giro, comprobante, fecha, correo string
+	// En el flujo memo + CIM no hay giro: el comprobante es el CIM de la Municipalidad.
+	cim, memo, retiroVence string
 }
 
 func leerPagoCajaTramite(ctx context.Context, db consultaCompraDirecta, token string) (*pagoCajaTramite, error) {
 	var caja pagoCajaTramite
-	err := db.QueryRowContext(ctx, `SELECT t.giro,pg.referencia_caja,DATE_FORMAT(pg.pagado_en,'%d/%m/%Y'),COALESCE(t.correo,'')
+	err := db.QueryRowContext(ctx, `SELECT COALESCE(t.giro,''),pg.referencia_caja,DATE_FORMAT(pg.pagado_en,'%d/%m/%Y'),COALESCE(t.correo,''),
+		COALESCE(t.cim,''),COALESCE(CONCAT(t.numero_memo,'/',t.anio_memo),''),COALESCE(DATE_FORMAT(t.retiro_vence_en,'%Y-%m-%d'),'')
 		FROM tramites_municipales_aridos t JOIN pagos_aridos pg ON pg.id=t.pago_id
 		JOIN control_retiros_aridos q ON q.orden_id=t.orden_id
-		WHERE q.token=? AND pg.estado='confirmado'`, token).Scan(&caja.giro, &caja.comprobante, &caja.fecha, &caja.correo)
+		WHERE q.token=? AND pg.estado='confirmado'`, token).Scan(&caja.giro, &caja.comprobante, &caja.fecha, &caja.correo, &caja.cim, &caja.memo, &caja.retiroVence)
 	if errors.Is(err, sql.ErrNoRows) || tablaMySQLNoExiste(err) {
 		return nil, nil
 	}
 	return &caja, err
+}
+
+// descripcion nombra los documentos municipales del pago: memo y CIM, o giro y Caja.
+func (c *pagoCajaTramite) descripcion() string {
+	if c.cim != "" {
+		return "Memorándum N° " + c.memo + " · CIM " + c.cim
+	}
+	return "Giro municipal " + c.giro + " · Comprobante de Caja " + c.comprobante
 }
 
 func (r reciboPagoCompra) titulo() string {
@@ -168,7 +179,7 @@ func (r reciboPagoCompra) pdf(enlace string, qr []byte) ([]byte, error) {
 	pdf.SetFont("Helvetica", "", 11)
 	pdf.CellFormat(ancho, 7, traducir("Folio "+r.folio), "", 1, "L", false, 0, "")
 	if r.caja != nil {
-		pdf.MultiCell(ancho, 6, traducir("Giro municipal "+r.caja.giro+" · Comprobante de Caja "+r.caja.comprobante+" · Fecha "+r.caja.fecha), "", "L", false)
+		pdf.MultiCell(ancho, 6, traducir(r.caja.descripcion()+" · Fecha "+r.caja.fecha), "", "L", false)
 	} else {
 		pdf.CellFormat(ancho, 6, traducir(fechaPagoRapaNui(r.pagadoEn)), "", 1, "L", false, 0, "")
 	}

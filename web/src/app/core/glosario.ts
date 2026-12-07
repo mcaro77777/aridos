@@ -3,6 +3,8 @@
  * Se muestran al tocar el botón «?» junto a cada palabra.
  */
 export const glosario = {
+  memo: 'Es el Memorándum que imprime el MOP con los m³ autorizados y el total a pagar. Vale 15 días: en ese plazo el cliente paga en el banco.',
+  cim: 'Es el Formulario de Ingreso de Tesorería que emite la Municipalidad cuando el cliente presenta el memo y el comprobante del banco. Tiene un folio, por ejemplo 95863.',
   giro: 'Es la orden de pago. La entrega Atención municipal para que el vecino pague en la Caja municipal.',
   comprobanteCaja: 'Es el papel que entrega la Caja municipal cuando el vecino paga. Tiene un número, la fecha y el monto.',
   folio: 'Es el número del trámite, como el número de una boleta. Sirve para encontrarlo rápido.',

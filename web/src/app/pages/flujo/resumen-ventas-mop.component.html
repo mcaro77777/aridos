@@ -45,12 +45,26 @@
       <article class="tarjeta luz luz--roja" aria-labelledby="titulo-rojo">
         <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-rojo">Revisar</h2></header>
         @if (datos.alertas; as alertas) {
-          @if (alertas.antiguos || alertas.anuladosConGiro) {
+          @if (alertas.antiguos || alertas.anuladosConGiro || alertas.memosPorVencer || alertas.retirosVencidos) {
             <ul class="esperas">
               @if (alertas.antiguos) {
                 <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'antiguos', estado: 'todos' }">
                   <strong>{{ alertas.antiguos }}</strong>
                   <span>Sin movimiento hace {{ alertas.diasAlerta }} días o más<small>Material reservado que nadie viene a pagar o retirar</small></span>
+                  <app-icono class="flecha" nombre="volver" />
+                </a></li>
+              }
+              @if (alertas.memosPorVencer) {
+                <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', estado: 'memo_emitido' }">
+                  <strong>{{ alertas.memosPorVencer }}</strong>
+                  <span>Memos que vencen en 3 días o menos<small>Sin CIM todavía: el material se libera al vencer</small></span>
+                  <app-icono class="flecha" nombre="volver" />
+                </a></li>
+              }
+              @if (alertas.retirosVencidos) {
+                <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', estado: 'retiro_vencido' }">
+                  <strong>{{ alertas.retirosVencidos }}</strong>
+                  <span>Fuera del plazo de 21 días para retirar<small>Da una nueva fecha o coordina con el cliente</small></span>
                   <app-icono class="flecha" nombre="volver" />
                 </a></li>
               }
@@ -76,7 +90,7 @@
         </a>
       </header>
       <ul class="etapas">
-        @for (etapa of etapas; track etapa.clave) {
+        @for (etapa of etapas(); track etapa.clave) {
           <li>
             <a class="etapa" [attr.data-etapa]="etapa.clave" routerLink="/mop"
               [queryParams]="{ seccion: 'tramites', estado: etapa.clave }">
@@ -110,7 +124,7 @@
       <section class="tarjeta indicador cobros" aria-labelledby="titulo-cobros">
         <h2 id="titulo-cobros">Recaudación municipal <small>CLP</small></h2>
         <a class="importe" routerLink="/mop" [queryParams]="{ seccion: 'tramites', pagados: 1 }">
-          <span>Pagos acreditados por Tesorería <strong>${{ datos.cobros.realClp | number:'1.0-0' }}</strong></span>
+          <span>Pagos con CIM registrado <strong>${{ datos.cobros.realClp | number:'1.0-0' }}</strong></span>
           <app-icono class="flecha" nombre="volver" />
         </a>
       </section>

@@ -26,6 +26,9 @@ type Configuracion struct {
 	Produccion           bool
 	ModoPruebas          bool
 	CompraDirecta        bool
+	// TramiteGiroCaja vuelve al recorrido con giro y Caja registrados por la Municipalidad
+	// en este sistema. Por defecto el MOP emite el memo y registra el CIM.
+	TramiteGiroCaja      bool
 	PagoSimulado         bool
 	OrigenPermitido      string
 	TiempoLectura        time.Duration
@@ -126,6 +129,13 @@ func (c *Configuracion) configurarModoPruebas() error {
 		c.CompraDirecta = true
 	default:
 		return errors.New("ARIDOS_COMPRA_DIRECTA debe ser 0 o 1")
+	}
+	switch strings.TrimSpace(os.Getenv("ARIDOS_TRAMITE_GIRO_CAJA")) {
+	case "", "0":
+	case "1":
+		c.TramiteGiroCaja = true
+	default:
+		return errors.New("ARIDOS_TRAMITE_GIRO_CAJA debe ser 0 o 1")
 	}
 	switch strings.TrimSpace(os.Getenv("ARIDOS_MODO_PRUEBAS")) {
 	case "", "0":

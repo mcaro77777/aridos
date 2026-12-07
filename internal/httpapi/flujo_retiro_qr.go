@@ -53,6 +53,9 @@ type fichaRetiroQR struct {
 	Estado            string               `json:"estado"`
 	GiroMunicipal     string               `json:"giroMunicipal,omitempty"`
 	ComprobanteCaja   string               `json:"comprobanteCaja,omitempty"`
+	CIM               string               `json:"cim,omitempty"`
+	Memo              string               `json:"memo,omitempty"`
+	RetiroVenceEn     string               `json:"retiroVenceEn,omitempty"`
 	PuedeEmitir       bool                 `json:"puedeEmitir"`
 	FechaMinimaRetiro string               `json:"fechaMinimaRetiro,omitempty"`
 	PuedeEntregar     bool                 `json:"puedeEntregar"`
@@ -112,6 +115,8 @@ type filaRetiroQR struct {
 	Comprobante *string   `json:"comprobante"`
 	FechaRetiro *string   `json:"fechaRetiro"`
 	PendienteM3 *float64  `json:"pendienteM3,omitempty"`
+	CIM         string    `json:"cim,omitempty"`
+	Memo        string    `json:"memo,omitempty"`
 }
 
 const desdeRetiroQR = ` FROM control_retiros_aridos q
@@ -313,6 +318,7 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 		ficha.caja = caja
 		ficha.GiroMunicipal = caja.giro
 		ficha.ComprobanteCaja = caja.comprobante
+		ficha.CIM, ficha.Memo, ficha.RetiroVenceEn = caja.cim, caja.memo, caja.retiroVence
 	}
 	if folio.Valid {
 		ficha.Comprobante = &comprobanteRetiroQR{
@@ -460,12 +466,22 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 		alcance += " AND q.token=?"
 		args = append(args, buscar)
 	} else if buscar != "" {
-		alcance += ` AND (LEFT(o.folio,CHAR_LENGTH(?))=? OR LEFT(q.comprobante_folio,CHAR_LENGTH(?))=?)`
-		args = append(args, buscar, buscar, buscar, buscar)
+		// En el flujo memo + CIM la planta recibe el CIM timbrado: se busca por su folio,
+		// por el número del memo (8 o 8/2026) o por el RUT del titular.
+		rut, _ := normalizarRUTRetiro(buscar)
+		memo := strings.TrimSpace(strings.TrimPrefix(strings.ToUpper(buscar), "N°"))
+		alcance += ` AND (LEFT(o.folio,CHAR_LENGTH(?))=? OR LEFT(q.comprobante_folio,CHAR_LENGTH(?))=? OR q.rut=?
+			OR EXISTS(SELECT 1 FROM tramites_municipales_aridos tb WHERE tb.orden_id=o.id
+				AND (tb.cim=? OR CONCAT(tb.numero_memo,'/',tb.anio_memo)=? OR CAST(tb.numero_memo AS CHAR)=?)))`
+		args = append(args, buscar, buscar, buscar, buscar, rut, buscar, memo, memo)
 	}
 	consultarFecha := func(nombre, venta, fecha string) (*sql.Rows, error) {
+		memo := `'',''`
+		if venta == enlaceTitularMunicipalSQL {
+			memo = `COALESCE(tm.cim,''),COALESCE(CONCAT(tm.numero_memo,'/',tm.anio_memo),'')`
+		}
 		return s.db.QueryContext(r.Context(), `SELECT q.token,o.folio,`+nombre+`,o.monto_clp,q.simulado,`+estadoRetiroQR+
-			`,p.nombre,q.creado_en,q.comprobante_folio,`+fecha+","+saldo+desdeRetiroQR+venta+reservas+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
+			`,p.nombre,q.creado_en,q.comprobante_folio,`+fecha+","+saldo+","+memo+desdeRetiroQR+venta+reservas+` WHERE `+alcance+` ORDER BY q.creado_en DESC,q.orden_id DESC LIMIT 50`, args...)
 	}
 	consultar := func(nombre, venta string) (*sql.Rows, error) {
 		rows, err := consultarFecha(nombre, venta, fechaRetiroSQL)
@@ -495,7 +511,7 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var fila filaRetiroQR
 		if err = rows.Scan(&fila.Token, &fila.Folio, &fila.Cliente, &fila.MontoClp, &fila.Simulado,
-			&fila.Estado, &fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.FechaRetiro, &fila.PendienteM3); err != nil {
+			&fila.Estado, &fila.Planta, &fila.PagadoEn, &fila.Comprobante, &fila.FechaRetiro, &fila.PendienteM3, &fila.CIM, &fila.Memo); err != nil {
 			s.errorFlujo(w, err)
 			return
 		}

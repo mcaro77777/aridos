@@ -50,6 +50,7 @@ func ejecutar(logger *slog.Logger) error {
 		CookieSegura:         cfg.Produccion,
 		ModoPruebas:          cfg.ModoPruebas,
 		CompraDirecta:        cfg.CompraDirecta,
+		TramiteGiroCaja:      cfg.TramiteGiroCaja,
 		PagoSimulado:         cfg.PagoSimulado,
 		OrigenPermitido:      cfg.OrigenPermitido,
 		DirectorioCliente:    cfg.DirectorioCliente,
@@ -72,6 +73,7 @@ func ejecutar(logger *slog.Logger) error {
 	ctxSenal, detenerSenal := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer detenerSenal()
 	api.IniciarCorreosCompra(ctxSenal)
+	api.IniciarVencimientoMemos(ctxSenal)
 	errores := make(chan error, 1)
 	go func() {
 		logger.Info("API de aridos iniciada", "direccion", servidor.Addr, "cliente", cfg.DirectorioCliente)

@@ -34,17 +34,17 @@
     } @else if (!error()) { <p role="status">Consultando existencias…</p> }
   </fieldset>
   @if (error()) { <div class="alerta alerta--error" role="alert">{{ error() }} @if (!opciones()) { <button class="boton boton--texto" type="button" (click)="cargarOpciones()">Reintentar</button> }</div> }
-  <footer class="banda pie"><div><small>Monto para el giro</small><strong class="total">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+  <footer class="banda pie"><div><small>Total del memo</small><strong class="total">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
     <div class="acciones-pie">
     <button type="button" class="boton boton--secundario" (click)="imprimirPresupuesto()" [disabled]="enviando() || total() <= 0"><span aria-hidden="true">🖨️</span> Imprimir presupuesto (sin reservar)</button>
-    <button type="submit" class="boton" [disabled]="enviando() || !filas().length"><app-icono nombre="cheque" />{{ enviando() ? 'Registrando…' : 'Autorizar y reservar material' }}</button>
+    <button type="submit" class="boton" [disabled]="enviando() || !filas().length"><app-icono nombre="cheque" />{{ enviando() ? 'Registrando…' : 'Emitir memo y reservar material' }}</button>
     </div></footer>
 </form>
 @if (presupuesto(); as p) {
   <section class="documento presupuesto solo-impresion" aria-label="Presupuesto para imprimir">
     <small>Ministerio de Obras Públicas · Rapa Nui</small>
     <h2>Presupuesto de áridos</h2>
-    <p class="presupuesto__aviso"><strong>Esto no reserva material.</strong> Es solo para que sepas cuánto cuesta. El material se aparta cuando el MOP autoriza la solicitud, según lo que haya ese día, y el precio puede cambiar.</p>
+    <p class="presupuesto__aviso"><strong>Esto no reserva material.</strong> Es solo para que sepas cuánto cuesta. El material se aparta cuando el MOP emite el memo, según lo que haya ese día, y el precio puede cambiar.</p>
     <dl class="presupuesto__datos">
       <div><dt>Fecha</dt><dd>{{ p.fecha | date:'dd/MM/yyyy' }}</dd></div>
       @if (p.cliente) { <div><dt>Para</dt><dd>{{ p.cliente }}</dd></div> }
@@ -61,9 +61,9 @@
       <ul>
         <li><span aria-hidden="true">🪪</span> Tu cédula</li>
         <li><span aria-hidden="true">📄</span> Este papel</li>
-        <li><span aria-hidden="true">💵</span> Más o menos {{ p.total | currency:'CLP':'symbol-narrow':'1.0-0' }} para pagar en Caja</li>
+        <li><span aria-hidden="true">💵</span> Más o menos {{ p.total | currency:'CLP':'symbol-narrow':'1.0-0' }} para pagar en el banco</li>
       </ul>
-      <p>Vuelve al MOP cuando quieras pedir el material. Ahí te lo autorizan, y después sigues con el giro en Atención municipal y el pago en Caja.</p>
+      <p>Vuelve al MOP cuando quieras pedir el material. Ahí te emiten el memo. Con él pagas en el banco, la Municipalidad te da el CIM y vuelves al MOP por la fecha de retiro.</p>
     </div>
   </section>
 }

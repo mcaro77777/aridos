@@ -27,6 +27,10 @@ export interface FichaRetiroQr extends Omit<ResumenRetiroQr, 'comprobante' | 'pl
   rut: string;
   giroMunicipal?: string;
   comprobanteCaja?: string;
+  /** Flujo memo + CIM: el cliente presenta el CIM timbrado por el MOP. */
+  cim?: string;
+  memo?: string;
+  retiroVenceEn?: string;
   puedeEmitir: boolean;
   fechaMinimaRetiro?: string;
   puedeEntregar: boolean;

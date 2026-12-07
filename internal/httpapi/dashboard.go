@@ -471,8 +471,8 @@ func pesosSinSigno(n int64) string { return strings.TrimPrefix(pesosCompra(n), "
 // 4. Material pagado que todavía está en planta.
 func indicadorPagadoSinRetirar(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
 	ind := indicadorDashboard{Clave: "pagado-sin-retirar", Titulo: "Pagado sin retirar", Listo: true, Unidad: unidadM3, Periodo: "hoy",
-		Calculo: "m³ con pago confirmado que todavía no se cargan, valorizados al precio de la compra. Se marca en ámbar lo que lleva " +
-			strconv.Itoa(diasAlertaTramite) + " días o más desde el pago (plazo provisorio)."}
+		Calculo: "m³ con pago confirmado (CIM registrado en el MOP) que todavía no se cargan, valorizados al precio de la compra. Se marca en ámbar lo que pasó el plazo de retiro del memo: " +
+			strconv.Itoa(diasPlazoRetiro) + " días desde el registro del CIM."}
 	rows, err := tx.QueryContext(ctx, `SELECT m.nombre,
 		SUM(a.cantidad_m3-a.entregado_m3-a.liberado_m3),
 		SUM((a.cantidad_m3-a.entregado_m3-a.liberado_m3)*cm.precio_unitario_clp),
@@ -485,7 +485,7 @@ func indicadorPagadoSinRetirar(ctx context.Context, tx *sql.Tx, c contextoDashbo
 		JOIN cotizaciones_aridos_materiales cm ON cm.cotizacion_id=o.cotizacion_id AND cm.material_id=a.material_id
 		JOIN materiales m ON m.id=a.material_id
 		WHERE a.cantidad_m3>a.entregado_m3+a.liberado_m3 AND `+ordenRealDashboardSQL+`
-		GROUP BY m.id,m.nombre ORDER BY m.nombre`, c.ahora.UTC().AddDate(0, 0, -diasAlertaTramite), c.ahora.UTC().AddDate(0, 0, -diasAlertaTramite))
+		GROUP BY m.id,m.nombre ORDER BY m.nombre`, c.ahora.UTC().AddDate(0, 0, -diasPlazoRetiro), c.ahora.UTC().AddDate(0, 0, -diasPlazoRetiro))
 	if err != nil {
 		return ind, err
 	}
@@ -510,7 +510,7 @@ func indicadorPagadoSinRetirar(ctx context.Context, tx *sql.Tx, c contextoDashbo
 	}
 	ind.Valor = numero(redondear(total, 1))
 	ind.Texto = pesosCompra(int64(math.Round(monto))) + " pagados · " + plural(tramites, "trámite", "trámites")
-	extra := linea("Con "+strconv.Itoa(diasAlertaTramite)+" días o más desde el pago", redondear(antiguo, 1), unidadM3)
+	extra := linea("Fuera del plazo de "+strconv.Itoa(diasPlazoRetiro)+" días", redondear(antiguo, 1), unidadM3)
 	extra.Nota = plural(antiguos, "trámite", "trámites")
 	if antiguos > 0 {
 		ind.Tono, extra.Tono = tonoAlerta, tonoAlerta
@@ -518,7 +518,7 @@ func indicadorPagadoSinRetirar(ctx context.Context, tx *sql.Tx, c contextoDashbo
 		if antiguos == 1 {
 			verbo = " lleva "
 		}
-		ind.Texto += " · " + strconv.Itoa(antiguos) + verbo + strconv.Itoa(diasAlertaTramite) + " días o más"
+		ind.Texto += " · " + strconv.Itoa(antiguos) + verbo + "más de " + strconv.Itoa(diasPlazoRetiro) + " días"
 	}
 	ind.Detalle = append(ind.Detalle, linea("Valor de lo pendiente", math.Round(monto), unidadPesos), extra)
 	return ind, nil
@@ -586,7 +586,7 @@ func indicadorContinuidad(ctx context.Context, tx *sql.Tx, c contextoDashboard) 
 // 6. Paso más lento del trámite municipal (últimos 90 días), el mismo cálculo de ¿Cómo va?
 func indicadorPasoLento(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
 	ind := indicadorDashboard{Clave: "paso-lento", Titulo: "Paso más lento", Listo: true, Unidad: unidadDias, Periodo: "últimos 90 días",
-		Calculo: "Días promedio de cada paso del trámite municipal en los últimos 90 días y cuántos trámites esperan hoy en cada uno."}
+		Calculo: "Días promedio de cada paso en los últimos 90 días y cuántos trámites esperan hoy en cada uno: del memo al CIM registrado (banco y Municipalidad) y del CIM a la primera carga."}
 	tiempos, err := calcularTiemposTramite(ctx, tx, c.ahora)
 	if tablaMySQLNoExiste(err) {
 		ind.Texto = "Sin trámites municipales"
@@ -701,7 +701,7 @@ func leerCuadratura(ctx context.Context, tx *sql.Tx, r rangoDashboard) (cuadratu
 
 func indicadorVentasPagosDepositos(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
 	ind := indicadorDashboard{Clave: "ventas-pagos-depositos", Titulo: "Ventas, pagos y depósitos", Listo: true, Unidad: unidadPesos, Periodo: c.mes.nombreMes(),
-		Calculo: "Vendido: órdenes de pago emitidas en el mes. Pagado: pagos confirmados en el mes. Depositado: abonos de la cartola del mes más las comisiones de Flow. Lo de Caja municipal no se deposita en este sistema, por eso la cuadratura con la cartola usa solo transferencias y Flow."}
+		Calculo: "Vendido: memos y órdenes de pago emitidos en el mes. Pagado: CIM registrados por el MOP y otros pagos confirmados en el mes. Depositado: abonos de la cartola del mes más las comisiones de Flow. Lo de Caja municipal no se deposita en este sistema, por eso la cuadratura con la cartola usa solo transferencias y Flow."}
 	actual, err := leerCuadratura(ctx, tx, c.mes)
 	if err != nil {
 		return ind, err

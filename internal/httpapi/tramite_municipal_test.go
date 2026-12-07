@@ -121,7 +121,11 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 			return "", err
 		}
 		var folio string
-		err := transaccion(func(tx *sql.Tx) error { f, err := registrarSolicitudMunicipal(ctx, tx, mop, e); folio = f; return err })
+		err := transaccion(func(tx *sql.Tx) error {
+			f, err := registrarSolicitudMunicipal(ctx, tx, mop, e, modalidadGiroCaja)
+			folio = f
+			return err
+		})
 		return folio, err
 	}
 	documento := func(p perfil, folio, accion string, d documentoMunicipal) error {
@@ -511,7 +515,7 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 	if w := consultar(mop, "/api/tramites-municipales/tiempos", s.tiemposTramites); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &tiempos) != nil {
 		t.Fatalf("tiempos: %d %s", w.Code, w.Body)
 	}
-	if len(tiempos.Etapas) != 4 || !tiempos.ConEncuesta || tiempos.Encuestas["3"] < 1 || tiempos.Etapas[0].Casos == 0 || tiempos.Etapas[0].PromedioDias == nil {
+	if len(tiempos.Etapas) != 2 || !tiempos.ConEncuesta || tiempos.Encuestas["3"] < 1 || tiempos.Etapas[0].Casos == 0 || tiempos.Etapas[0].PromedioDias == nil {
 		t.Fatalf("tiempos incompletos: %+v", tiempos)
 	}
 	if w := consultar(atencion, "/api/tramites-municipales/tiempos", s.tiemposTramites); w.Code != 403 {

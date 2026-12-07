@@ -29,6 +29,7 @@ export class QueLlevarComponent {
   readonly estado = input.required<string>();
   readonly total = input(0);
   readonly idioma = input<Idioma>('es');
-  readonly cosas = computed(() => queLlevar(this.estado(), this.total(), this.idioma()));
+  readonly modalidad = input<string | undefined>(undefined);
+  readonly cosas = computed(() => queLlevar(this.estado(), this.total(), this.idioma(), this.modalidad()));
   readonly titulo = computed(() => texto('queLlevar', this.idioma()));
 }

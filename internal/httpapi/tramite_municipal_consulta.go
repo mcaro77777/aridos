@@ -18,12 +18,17 @@ JOIN retiros_aridos re ON re.orden_id=o.id
 LEFT JOIN pagos_aridos pg ON pg.id=t.pago_id
 LEFT JOIN control_retiros_aridos q ON q.orden_id=o.id `
 
+// En la modalidad memo_cim el trámite espera el CIM (memo_emitido) hasta que el MOP lo registra
+// con la fecha de retiro; los trámites giro_caja conservan las etapas de giro, Caja y visación.
 const estadoTramiteMunicipalSQL = `CASE
 WHEN t.anulado_en IS NOT NULL THEN 'anulado'
-WHEN t.giro IS NULL THEN 'pendiente_giro'
+WHEN t.modalidad='memo_cim' AND t.pago_id IS NULL AND (o.estado='vencida' OR t.memo_vence_hasta<=UTC_TIMESTAMP(3)) THEN 'memo_vencido'
+WHEN t.modalidad='memo_cim' AND t.pago_id IS NULL THEN 'memo_emitido'
+WHEN t.giro IS NULL AND t.modalidad<>'memo_cim' THEN 'pendiente_giro'
 WHEN t.pago_id IS NULL THEN 'pendiente_pago'
 WHEN q.retiro_id IS NULL THEN 'pendiente_visacion'
 WHEN re.estado='cerrado' THEN 'entregado'
+WHEN t.modalidad='memo_cim' AND t.retiro_vence_hasta<=UTC_TIMESTAMP(3) THEN 'retiro_vencido'
 WHEN EXISTS(SELECT 1 FROM reservas_aridos a WHERE a.retiro_id=re.id AND a.entregado_m3>0) THEN 'parcial'
 ELSE 'autorizado' END`
 
@@ -37,7 +42,7 @@ COALESCE(q.emitido_en,t.creado_en),COALESCE((SELECT MAX(mi.registrado_en) FROM m
 const diasSinMovimientoSQL = `TIMESTAMPDIFF(DAY,` + ultimaActividadTramiteSQL + `,UTC_TIMESTAMP())`
 
 // etapasEnEspera son las etapas en que el trámite depende de que el vecino vuelva.
-const etapasEnEsperaSQL = `('pendiente_giro','pendiente_pago','pendiente_visacion','autorizado','parcial')`
+const etapasEnEsperaSQL = `('memo_emitido','pendiente_giro','pendiente_pago','pendiente_visacion','autorizado','parcial','retiro_vencido')`
 
 type materialMunicipal struct {
 	MaterialID int64   `json:"materialId"`
@@ -74,6 +79,15 @@ type tramiteMunicipal struct {
 	AutorizadoPor     string              `json:"autorizadoPor,omitempty"`
 	GiradoPor         string              `json:"giradoPor,omitempty"`
 	PagoRegistradoPor string              `json:"pagoRegistradoPor,omitempty"`
+	Modalidad         string              `json:"modalidad"`
+	NumeroMemo        int64               `json:"numeroMemo,omitempty"`
+	AnioMemo          int64               `json:"anioMemo,omitempty"`
+	Memo              string              `json:"memo,omitempty"`
+	MemoVenceEn       string              `json:"memoVenceEn,omitempty"`
+	CIM               string              `json:"cim,omitempty"`
+	CIMTimbrado       bool                `json:"cimTimbrado"`
+	RetiroVenceEn     string              `json:"retiroVenceEn,omitempty"`
+	FechaRetiro       string              `json:"fechaRetiro,omitempty"`
 	Materiales        []materialMunicipal `json:"materiales"`
 }
 
@@ -158,10 +172,13 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 			}
 			patron := "%" + escaparBusquedaFlujo.Replace(buscar) + "%"
 			rut, _ := normalizarRUTRetiro(buscar)
+			memo := strings.TrimPrefix(strings.TrimPrefix(strings.ToUpper(buscar), "N°"), "MEMO")
+			memo = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(memo), "N°"))
 			where += ` AND (o.folio LIKE ? ESCAPE '!' OR CONCAT(t.nombre,' ',t.apellido) LIKE ? ESCAPE '!'
 				OR t.giro LIKE ? ESCAPE '!' OR pg.referencia_caja LIKE ? ESCAPE '!' OR t.correo LIKE ? ESCAPE '!'
-				OR t.rut LIKE ? ESCAPE '!' OR t.rut=? OR t.celular LIKE ? ESCAPE '!')`
-			args = append(args, patron, patron, patron, patron, patron, patron, rut, patron)
+				OR t.rut LIKE ? ESCAPE '!' OR t.rut=? OR t.celular LIKE ? ESCAPE '!' OR t.cim=?
+				OR CONCAT(t.numero_memo,'/',t.anio_memo)=? OR CAST(t.numero_memo AS CHAR)=?)`
+			args = append(args, patron, patron, patron, patron, patron, patron, rut, patron, buscar, memo, memo)
 		}
 	}
 	ctx := r.Context()
@@ -212,7 +229,9 @@ func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []
 	const campos = `SELECT o.id,o.folio,t.rut,CONCAT(t.nombre,' ',t.apellido),t.celular,t.correo,t.planta_id,pl.nombre,COALESCE(pl.ubicacion,''),
 		t.creado_en,o.monto_clp,COALESCE(t.giro,''),COALESCE(pg.referencia_caja,''),COALESCE(DATE_FORMAT(pg.pagado_en,'%Y-%m-%d'),''),
 		COALESCE(q.token,''),COALESCE(q.comprobante_folio,''),COALESCE(t.motivo_anulacion,''),t.anulado_en,t.girado_en,` + diasSinMovimientoSQL + `,
-		um.nombre,COALESCE(ug.nombre,''),COALESCE(ut.nombre,''),`
+		um.nombre,COALESCE(ug.nombre,''),COALESCE(ut.nombre,''),t.modalidad,COALESCE(t.numero_memo,0),COALESCE(t.anio_memo,0),
+		COALESCE(DATE_FORMAT(t.memo_vence_en,'%Y-%m-%d'),''),COALESCE(t.cim,''),t.cim_timbrado,COALESCE(DATE_FORMAT(t.retiro_vence_en,'%Y-%m-%d'),''),
+		COALESCE(DATE_FORMAT(q.fecha_retiro,'%Y-%m-%d'),''),`
 	rows, err := tx.QueryContext(ctx, campos+estadoTramiteMunicipalSQL+desdeTramiteMunicipalSQL+` JOIN usuarios um ON um.id=t.creado_por LEFT JOIN usuarios ug ON ug.id=t.girado_por LEFT JOIN usuarios ut ON ut.id=pg.confirmado_por WHERE `+where+" ORDER BY o.id DESC LIMIT 50 OFFSET ?", append(args, desde)...)
 	if err != nil {
 		return nil, err
@@ -223,7 +242,8 @@ func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []
 	for rows.Next() {
 		var f tramiteMunicipal
 		var anulado, girado sql.NullTime
-		if err = rows.Scan(&f.orden, &f.Folio, &f.RUT, &f.Cliente, &f.Celular, &f.Correo, &f.PlantaID, &f.Planta, &f.Ubicacion, &f.CreadoEn, &f.Total, &f.Giro, &f.Comprobante, &f.FechaPago, &f.Token, &f.FolioRetiro, &f.MotivoAnulacion, &anulado, &girado, &f.DiasSinMovimiento, &f.AutorizadoPor, &f.GiradoPor, &f.PagoRegistradoPor, &f.Estado); err != nil {
+		if err = rows.Scan(&f.orden, &f.Folio, &f.RUT, &f.Cliente, &f.Celular, &f.Correo, &f.PlantaID, &f.Planta, &f.Ubicacion, &f.CreadoEn, &f.Total, &f.Giro, &f.Comprobante, &f.FechaPago, &f.Token, &f.FolioRetiro, &f.MotivoAnulacion, &anulado, &girado, &f.DiasSinMovimiento, &f.AutorizadoPor, &f.GiradoPor, &f.PagoRegistradoPor,
+			&f.Modalidad, &f.NumeroMemo, &f.AnioMemo, &f.MemoVenceEn, &f.CIM, &f.CIMTimbrado, &f.RetiroVenceEn, &f.FechaRetiro, &f.Estado); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -233,6 +253,7 @@ func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []
 		if girado.Valid {
 			f.GiradoEn = &girado.Time
 		}
+		f.Memo = numeroMemoTexto(f.NumeroMemo, f.AnioMemo)
 		f.Materiales = []materialMunicipal{}
 		ids = append(ids, f.orden)
 		indices[f.orden] = len(filas)

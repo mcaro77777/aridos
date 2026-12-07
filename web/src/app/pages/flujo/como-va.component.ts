@@ -9,7 +9,7 @@ import { mensajeError } from '../../core/errores';
 type Etapa = { clave: string; paso: string; casos: number; promedioDias: number | null; detenidos: number };
 type Tiempos = { desde: string; etapas: Etapa[]; encuestas: Record<'1' | '2' | '3', number>; conEncuesta: boolean };
 
-const dibujos: Record<string, string> = { pendiente_giro: '🏛️', pendiente_pago: '💵', pendiente_visacion: '🧾', autorizado: '🚚' };
+const dibujos: Record<string, string> = { memo_emitido: '🏦', pendiente_giro: '🏛️', pendiente_pago: '💵', pendiente_visacion: '🧾', autorizado: '🚚' };
 
 /** Administración: cuánto se demora cada paso y dónde se quedan esperando los vecinos. */
 @Component({

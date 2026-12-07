@@ -4,7 +4,7 @@
 } @else if (modo === 'lista') {
   <section class="tarjeta ficha">
     <form class="herramientas solo-pantalla" role="search" (ngSubmit)="filtrar()">
-      <label class="campo"><span>{{ oficina() === 'tesoreria' ? 'Buscar giro' : 'Buscar trámite' }}</span><input name="buscar" type="search" maxlength="120" [placeholder]="oficina() === 'tesoreria' ? 'N.º de giro, folio MOP o RUT' : oficina() === 'atencion' && filtro === 'girados' ? 'N.º de giro, folio MOP, RUT o nombre' : 'Folio MOP, RUT o nombre'" [(ngModel)]="buscar" /></label>
+      <label class="campo"><span>{{ oficina() === 'tesoreria' ? 'Buscar giro' : 'Buscar trámite' }}</span><input name="buscar" type="search" maxlength="120" [placeholder]="oficina() === 'tesoreria' ? 'N.º de giro, folio MOP o RUT' : oficina() === 'atencion' && filtro === 'girados' ? 'N.º de giro, folio MOP, RUT o nombre' : 'N.º de memo, CIM, RUT o nombre'" [(ngModel)]="buscar" /></label>
       @if (oficina() === 'tesoreria') {
         <label class="campo"><span>Mostrar pagos</span><select name="pagos" [ngModel]="filtro" (ngModelChange)="filtro = $event; filtrar()">
           <option value="pendiente_pago">Pendientes</option><option value="pagados">Pagados</option><option value="dia">Resumen del día</option>
@@ -55,10 +55,10 @@
       }
     } @else if (filas().length) {
       <div class="tabla-scroll"><table>
-        <thead><tr><th>Folio MOP<app-ayuda termino="folio" etiqueta="Folio" /></th><th>Solicitante</th>@if (oficina() === 'tesoreria') { <th>Giro municipal<app-ayuda termino="giro" etiqueta="Giro" /></th><th>Comprobante de Caja<app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></th> } @else if (oficina() === 'atencion' && filtro === 'girados') { <th>Giro municipal</th><th>Pago</th> } @else { <th>Planta</th><th>Etapa</th> }<th>Monto</th><th><span class="solo-lector">Acción</span></th></tr></thead>
+        <thead><tr><th>{{ oficina() === 'mop' ? 'Memo / folio' : 'Folio MOP' }}<app-ayuda termino="folio" etiqueta="Folio" /></th><th>Solicitante</th>@if (oficina() === 'tesoreria') { <th>Giro municipal<app-ayuda termino="giro" etiqueta="Giro" /></th><th>Comprobante de Caja<app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></th> } @else if (oficina() === 'atencion' && filtro === 'girados') { <th>Giro municipal</th><th>Pago</th> } @else { <th>Planta</th><th>Etapa</th> }<th>Monto</th><th><span class="solo-lector">Acción</span></th></tr></thead>
         <tbody>@for (t of filas(); track t.folio) {
-          <tr><td><strong>{{ t.folio }}</strong><small>{{ t.creadoEn | date:'dd/MM/yyyy' }}</small></td><td>{{ t.cliente }}<small>{{ t.rut }}</small></td>
-            @if (oficina() === 'tesoreria') { <td>{{ t.giro || 'Sin giro' }}</td><td>@if (t.estado === 'anulado') { <span class="etapa no-cobrar">Anulado · no cobrar</span> } @else { {{ t.comprobante || (t.giro ? 'Por pagar' : 'Falta el giro') }} }</td> } @else if (oficina() === 'atencion' && filtro === 'girados') { <td>{{ t.giro }}</td><td>{{ t.estado === 'anulado' ? 'Anulado' : t.comprobante ? 'Pagado' : 'Pendiente de pago' }}</td> } @else { <td>{{ t.planta }}</td><td><span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span>@if (oficina() === 'mop' && (t.diasSinMovimiento ?? 0) >= 7 && t.estado !== 'entregado' && t.estado !== 'anulado') { <small class="dias-espera">Sin movimiento hace {{ t.diasSinMovimiento }} días</small> }</td> }
+          <tr><td><strong>{{ t.memo ? 'Memo N° ' + t.memo : t.folio }}</strong><small>{{ t.creadoEn | date:'dd/MM/yyyy' }}@if (t.cim) { · CIM {{ t.cim }} }</small></td><td>{{ t.cliente }}<small>{{ t.rut }}</small></td>
+            @if (oficina() === 'tesoreria') { <td>{{ t.giro || 'Sin giro' }}</td><td>@if (t.estado === 'anulado') { <span class="etapa no-cobrar">Anulado · no cobrar</span> } @else { {{ t.comprobante || (t.giro ? 'Por pagar' : 'Falta el giro') }} }</td> } @else if (oficina() === 'atencion' && filtro === 'girados') { <td>{{ t.giro }}</td><td>{{ t.estado === 'anulado' ? 'Anulado' : t.comprobante ? 'Pagado' : 'Pendiente de pago' }}</td> } @else { <td>{{ t.planta }}</td><td><span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span>@if (t.estado === 'memo_emitido' && t.memoVenceEn) { <small>Vence el {{ t.memoVenceEn.split('-').reverse().join('/') }}</small> }@if ((t.estado === 'autorizado' || t.estado === 'parcial') && t.fechaRetiro) { <small>Retiro el {{ t.fechaRetiro.split('-').reverse().join('/') }}</small> }@if (oficina() === 'mop' && (t.diasSinMovimiento ?? 0) >= 7 && t.estado !== 'entregado' && t.estado !== 'anulado') { <small class="dias-espera">Sin movimiento hace {{ t.diasSinMovimiento }} días</small> }</td> }
             <td>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
             <td><button type="button" class="boton boton--secundario" (click)="navegar({folio: t.folio})">{{ accionFila(t) }}</button></td></tr>
         }</tbody>
@@ -80,7 +80,7 @@
 } @else {
   <div class="banda solo-pantalla">
     <button class="boton boton--secundario" type="button" (click)="navegar({folio: null, nueva: null})" [disabled]="enviando()"><app-icono nombre="volver" /> Volver a trámites</button>
-    @if (seleccion(); as t) { @if (oficina() !== 'tesoreria') { <button class="boton boton--secundario" type="button" (click)="imprimir()"><app-icono nombre="imprimir" /> {{ t.estado === 'anulado' ? 'Imprimir constancia de anulación' : 'Imprimir autorización' }}</button> } }
+    @if (seleccion(); as t) { @if (oficina() !== 'tesoreria') { <button class="boton boton--secundario" type="button" (click)="imprimir()"><app-icono nombre="imprimir" /> {{ t.estado === 'anulado' ? 'Imprimir constancia de anulación' : esMemo(t) ? 'Imprimir memo' : 'Imprimir autorización' }}</button> } }
   </div>
   @if (cargando()) { <p class="mensaje" role="status">Abriendo el trámite…</p> }
   @if (error()) { <div class="alerta alerta--error solo-pantalla" role="alert">{{ error() }} <button class="boton boton--texto" type="button" (click)="actualizar()" [disabled]="enviando()">Actualizar ficha</button></div> }
@@ -88,7 +88,7 @@
     <section class="tarjeta ficha siguiente-paso solo-pantalla" [attr.data-estado]="t.estado" aria-labelledby="titulo-siguiente-paso">
       <small>Qué hacer ahora</small>
       <h2 id="titulo-siguiente-paso">{{ tarea(t) }}</h2>
-      <app-pasos-tramite [estado]="t.estado" />
+      <app-pasos-tramite [estado]="t.estado" [modalidad]="t.modalidad" />
       @if (oficina() === 'mop' && esperaVecino(t) && enlaceWhatsapp(t); as wa) {
         <p class="whatsapp"><a class="boton boton--whatsapp" [href]="wa" target="_blank" rel="noopener"><span aria-hidden="true">💬</span> Escribir por WhatsApp a {{ t.cliente.split(' ')[0] }}</a>
           <small>Se abre WhatsApp con el mensaje listo para revisar y enviar.@if ((t.diasSinMovimiento ?? 0) >= 7) { Lleva {{ t.diasSinMovimiento }} días sin moverse. }</small></p>
@@ -107,6 +107,30 @@
         @if (t.estado === 'anulado') { <p class="alerta alerta--error" role="alert"><span><strong>No cobres este giro.</strong> El MOP anuló el trámite{{ t.anuladoEn ? ' el ' + (t.anuladoEn | date:'dd/MM/yyyy') : '' }}. Motivo: {{ t.motivoAnulacion }}.</span></p> }
         @if (t.comprobante) { <p>Comprobante de Caja <strong>{{ t.comprobante }}</strong> · Pagado el {{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</p> }
       </article>
+    } @else if (esMemo(t)) {
+      <app-memorandum class="documento" [tramite]="t" />
+      <article class="tarjeta ficha solo-pantalla">
+        <header class="banda"><h2>Memo N° {{ t.memo }}</h2><span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span></header>
+        <dl class="datos">
+          <div><dt>Cliente</dt><dd>{{ t.cliente }}<small>RUT {{ t.rut }}</small></dd></div>
+          <div><dt>Planta</dt><dd>{{ t.planta }}@if (t.ubicacion) { <small>{{ t.ubicacion }}</small> }</dd></div>
+          <div><dt>Emitido</dt><dd>{{ t.creadoEn | date:'dd/MM/yyyy' }}@if (t.autorizadoPor) { <small>por {{ t.autorizadoPor }}</small> }</dd></div>
+          @if (t.memoVenceEn) { <div><dt>Vence (15 días)</dt><dd>{{ t.memoVenceEn | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+          @if (t.cim) { <div><dt>CIM<app-ayuda termino="cim" etiqueta="CIM" /></dt><dd>{{ t.cim }}@if (t.cimTimbrado) { <small>Timbrado</small> }</dd></div> }
+          @if (t.fechaPago) { <div><dt>Pagado en el banco</dt><dd>{{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+          @if (t.pagoRegistradoPor) { <div><dt>Registró el CIM</dt><dd>{{ t.pagoRegistradoPor }}</dd></div> }
+          @if (t.fechaRetiro) { <div><dt>Fecha de retiro</dt><dd>{{ t.fechaRetiro | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+          @if (t.retiroVenceEn) { <div><dt>Plazo para retirar</dt><dd>hasta el {{ t.retiroVenceEn | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+        </dl>
+        <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Autorizado</th><th>Precio por m³</th><th>Entregado</th></tr></thead>
+          <tbody>@for (m of t.materiales; track m.materialId) {
+            <tr><td><app-material [nombre]="m.material" /></td><td><strong>{{ m.cantidadM3 | number:'1.0-3' }} m³</strong></td>
+              <td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ m.entregadoM3 | number:'1.0-3' }} m³</td></tr>
+          }</tbody>
+        </table></div>
+        <div class="banda pie"><p>{{ indicacionMemo(t) }}</p><div><small>Total del memo</small><strong class="total">{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div></div>
+        @if (t.motivoAnulacion) { <p><strong>Motivo de anulación</strong> · {{ t.motivoAnulacion }}</p> }
+      </article>
     } @else {
     <article class="tarjeta ficha documento">
       <header class="banda">
@@ -116,12 +140,12 @@
       <div class="vecino solo-impresion">
         <div class="vecino__texto"><small>Qué hacer ahora</small><p>{{ vecino(t) }}</p>
           <p class="vecino__lugar">Retiras en <strong>{{ t.planta }}</strong>{{ t.ubicacion ? ' · ' + t.ubicacion : '' }}. Lleva siempre tu cédula.</p>
-          <app-que-llevar [estado]="t.estado" [total]="t.total" /></div>
+          <app-que-llevar [estado]="t.estado" [total]="t.total" [modalidad]="t.modalidad" /></div>
         @if (t.seguimiento && t.estado !== 'anulado') {
           <figure class="vecino__qr"><img [src]="'/api/seguimiento/' + t.seguimiento + '/qr'" width="110" height="110" alt="" /><figcaption>Escanea con tu celular para ver en qué va tu trámite</figcaption></figure>
         }
       </div>
-      <app-pasos-tramite class="solo-impresion" [estado]="t.estado" />
+      <app-pasos-tramite class="solo-impresion" [estado]="t.estado" [modalidad]="t.modalidad" />
       <dl class="datos">
         <div><dt>Solicitante</dt><dd>{{ t.cliente }}</dd></div><div><dt>RUT</dt><dd>{{ t.rut }}</dd></div>
         <div><dt>Planta<app-ayuda termino="planta" etiqueta="Planta" /></dt><dd>{{ t.planta }}@if (t.ubicacion) { <small>{{ t.ubicacion }}</small> }</dd></div><div><dt>Fecha de solicitud</dt><dd>{{ t.creadoEn | date:'dd/MM/yyyy' }}</dd></div>
@@ -168,14 +192,50 @@
         </div>
       </form>
     }
-    @if (oficina() === 'mop' && t.token && (t.estado === 'pendiente_visacion' || t.folioRetiro)) {
+    @if (puedeRegistrarCIM(t)) {
+      <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrarCIM()">
+        <h2>Registrar el CIM y dar fecha de retiro</h2>
+        <p class="monto-esperado">El memo N° {{ t.memo }} es por <strong>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong> a nombre de {{ t.cliente }} (RUT {{ t.rut }}).
+          @if (t.estado === 'memo_vencido') { <br><strong>El memo venció el {{ t.memoVenceEn | date:'dd/MM/yyyy':'UTC' }}.</strong> Solo registra el CIM si el pago es de esa fecha o antes; el material se volverá a reservar si hay disponible. }</p>
+        <div class="campos">
+          <label class="campo"><span>RUT de la cédula</span><input name="rutCIM" [(ngModel)]="rutCIM" required maxlength="12" autocomplete="off" placeholder="Ej. 17.059.670-6" />
+            @if (rutCIM.trim()) { @if (rutCoincide(t)) { <small class="coincide">✓ Es el titular del memo</small> } @else { <small class="no-coincide">✗ No es el RUT del memo</small> } }</label>
+          <label class="campo"><span>Folio del CIM<app-ayuda termino="cim" etiqueta="CIM" /></span><input name="cim" appFormato="documento" [(ngModel)]="cim" required maxlength="30" placeholder="Ej. 95863" /></label>
+          <label class="campo"><span>Fecha de pago del CIM</span><input type="date" name="fechaPago" [(ngModel)]="fechaPago" required [attr.min]="diaRapaNui(t.creadoEn)" [max]="hoy" /></label>
+          <label class="campo"><span>Total girado del CIM ($)</span><input type="number" name="montoCIM" appFormato="entero" [(ngModel)]="montoCIM" required min="1" step="1" inputmode="numeric" placeholder="Monto impreso" />
+            @if (montoCIM !== null && montoCIM !== undefined) {
+              @if (montoCIM === t.total) { <small class="coincide">✓ Coincide con el memo</small> }
+              @else { <small class="no-coincide">✗ No coincide: el memo es por {{ montoTexto(t.total) }}</small> }
+            }</label>
+          <label class="campo"><span>Fecha de retiro en {{ t.planta }}</span><input type="date" name="fechaRetiro" [(ngModel)]="fechaRetiro" required [min]="hoy" [max]="limiteRetiro" />
+            <small>Hasta el {{ limiteRetiro.split('-').reverse().join('/') }} (21 días)</small></label>
+        </div>
+        <label class="confirmacion"><input type="checkbox" name="timbrado" [(ngModel)]="timbrado" required /> Timbré el CIM con el timbre de agua y se lo devolví al cliente.</label>
+        <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !cim.trim() || montoCIM !== t.total || !rutCoincide(t) || !fechaRetiro || !timbrado"><app-icono nombre="cheque" /> Registrar CIM y fecha de retiro</button></div>
+      </form>
+    }
+    @if (puedeReprogramar(t)) {
+      @if (!mostrandoReprogramacion()) { <button type="button" class="boton boton--secundario solo-pantalla" (click)="mostrandoReprogramacion.set(true)"><app-icono nombre="calendario" /> Cambiar la fecha de retiro</button> }
+      @else {
+        <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="reprogramar()"><h2>Nueva fecha de retiro</h2>
+          <p>Úsalo por caso fortuito o fuerza mayor (por ejemplo, falla de la chancadora o temporal). El plazo de 21 días vuelve a contar desde hoy.</p>
+          <div class="campos">
+            <label class="campo"><span>Nueva fecha</span><input type="date" name="nuevaFecha" [(ngModel)]="fechaRetiro" required [min]="hoy" [max]="limiteRetiro" /></label>
+            <label class="campo"><span>Motivo</span><input name="motivoFecha" required maxlength="255" [(ngModel)]="motivoFecha" placeholder="Ej. Falla en la chancadora" /></label>
+          </div>
+          <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !fechaRetiro || !motivoFecha.trim()">Guardar nueva fecha</button>
+            <button type="button" class="boton boton--texto" [disabled]="enviando()" (click)="mostrandoReprogramacion.set(false)">Volver</button></div>
+        </form>
+      }
+    }
+    @if (oficina() === 'mop' && t.token && !esMemo(t) && (t.estado === 'pendiente_visacion' || t.folioRetiro)) {
       <a class="boton solo-pantalla" [routerLink]="['/retiro', t.token]"><app-icono [nombre]="t.folioRetiro ? 'imprimir' : 'cheque'" />{{ t.folioRetiro ? 'Ver comprobante de retiro' : 'Verificar identidad y autorizar retiro' }}</a>
     }
-    @if (oficina() === 'mop' && (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago')) {
-      @if (!mostrandoAnulacion()) { <button type="button" class="boton boton--texto solo-pantalla" (click)="mostrandoAnulacion.set(true)">Anular solicitud</button> }
+    @if (oficina() === 'mop' && (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago' || t.estado === 'memo_emitido')) {
+      @if (!mostrandoAnulacion()) { <button type="button" class="boton boton--texto solo-pantalla" (click)="mostrandoAnulacion.set(true)">{{ esMemo(t) ? 'Anular memo' : 'Anular solicitud' }}</button> }
       @else {
         <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('anular')"><h2>Anular solicitud</h2>
-          <p>Los m³ volverán a estar disponibles en la planta.<app-ayuda termino="anular" etiqueta="Anular" /></p>
+          <p>Los m³ volverán a estar disponibles en la planta.@if (esMemo(t)) { Pide al cliente que no pague este memo. }<app-ayuda termino="anular" etiqueta="Anular" /></p>
           @if (t.giro) {
             <p class="alerta alerta--info"><span>Este trámite ya tiene el giro <strong>{{ t.giro }}</strong>. Si el vecino lo paga después de anular, Caja cobraría sin entregar material.</span></p>
             <label class="confirmacion"><input type="checkbox" name="giroSinEfecto" [(ngModel)]="giroSinEfecto" required /> La Municipalidad confirmó que el giro {{ t.giro }} quedó sin efecto.</label>

@@ -40,8 +40,8 @@
           </div>
         </header>
       }
-      @if (compra.giroMunicipal && etapaTramite()) {
-        <app-pasos-tramite class="pasos-retiro" [estado]="etapaTramite()" />
+      @if ((compra.giroMunicipal || compra.cim) && etapaTramite()) {
+        <app-pasos-tramite class="pasos-retiro" [estado]="etapaTramite()" [modalidad]="compra.cim ? 'memo_cim' : 'giro_caja'" />
       }
       @if (esCliente() && compra.estado !== 'revocado' && compra.estado !== 'pago_no_vigente') {
         <section class="tarjeta tarjeta__contenido siguiente-retiro" aria-labelledby="titulo-siguiente-retiro">
@@ -148,13 +148,15 @@
             </p>
             @if (comprobante.ubicacion) { <p>{{ comprobante.ubicacion }}</p> }
             <p>Comprobante <strong>{{ comprobante.folio }}</strong> · Emitido por {{ comprobante.emitidoPor }} el {{ comprobante.emitidoEn | date:'dd/MM/yyyy HH:mm' }}</p>
-            @if (compra.comprobanteCaja) {
+            @if (compra.cim) {
+              <p>Memo N° <strong>{{ compra.memo }}</strong> · CIM <strong>{{ compra.cim }}</strong>@if (compra.retiroVenceEn) { · Plazo para retirar hasta el <strong>{{ compra.retiroVenceEn.split('-').reverse().join('/') }}</strong> }</p>
+            } @else if (compra.comprobanteCaja) {
               <p>Giro municipal <strong>{{ compra.giroMunicipal }}</strong> · Comprobante de Caja <strong>{{ compra.comprobanteCaja }}</strong></p>
             }
             @if (compra.estado === 'autorizado' && puedeImprimir()) {
               <p>Aplica el timbre seco al papel y entrégalo al cliente para que lo presente en la planta con su cédula.</p>
             } @else if (compra.puedeEntregar && !enVenta()) {
-              <p>Verifica el comprobante con timbre seco y la cédula antes de entregar.</p>
+              <p>{{ compra.cim ? 'Verifica el CIM con el timbre de agua y la cédula antes de entregar.' : 'Verifica el comprobante con timbre seco y la cédula antes de entregar.' }}</p>
             }
           </div>
           <div class="acciones">
@@ -205,7 +207,9 @@
           <p>Control de Áridos · Rapa Nui</p>
           <h1>Comprobante de retiro</h1>
           <p><strong>{{ comprobante.folio }}</strong> · Compra {{ compra.folio }}</p>
-          @if (compra.comprobanteCaja) {
+          @if (compra.cim) {
+            <p>Memo N° {{ compra.memo }} · CIM {{ compra.cim }}</p>
+          } @else if (compra.comprobanteCaja) {
             <p>Giro municipal {{ compra.giroMunicipal }} · Comprobante de Caja {{ compra.comprobanteCaja }}</p>
           }
           <p class="hoja__fecha"><strong>Fecha de retiro</strong> ·

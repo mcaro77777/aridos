@@ -13,13 +13,16 @@ import (
 )
 
 type entradaEntregaRetiroQR struct {
-	RUT                    string       `json:"rut"`
-	IdentidadVerificada    bool         `json:"identidadVerificada"`
-	FolioComprobante       string       `json:"folioComprobante"`
-	Operacion              string       `json:"operacion"`
-	Fecha                  string       `json:"fecha"`
-	Chofer                 int64        `json:"chofer"`
-	Vehiculo               int64        `json:"vehiculo"`
+	RUT                 string `json:"rut"`
+	IdentidadVerificada bool   `json:"identidadVerificada"`
+	FolioComprobante    string `json:"folioComprobante"`
+	Operacion           string `json:"operacion"`
+	Fecha               string `json:"fecha"`
+	Chofer              int64  `json:"chofer"`
+	Vehiculo            int64  `json:"vehiculo"`
+	// Conductor y Patente permiten anotar lo que indica el cliente cuando aún no está en el catálogo.
+	Conductor              string       `json:"conductor"`
+	Patente                string       `json:"patente"`
 	Lineas                 []lineaFlujo `json:"lineas"`
 	ReferenciaContingencia string       `json:"referenciaContingencia"`
 }
@@ -90,10 +93,28 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	rut, valido := normalizarRUTRetiro(datos.RUT)
 	datos.FolioComprobante = strings.TrimSpace(datos.FolioComprobante)
 	if !datos.IdentidadVerificada || !valido || datos.FolioComprobante == "" || len(datos.FolioComprobante) > 32 {
-		return conflicto("Coteja la cédula y el folio del comprobante timbrado")
+		return conflicto("Coteja la cédula y el folio del CIM timbrado o del comprobante de retiro")
 	}
-	if !fechaValida(datos.Fecha) || datos.Chofer <= 0 || datos.Vehiculo <= 0 {
-		return conflicto("Indica fecha efectiva, chofer y vehículo")
+	datos.Conductor = strings.Join(strings.Fields(datos.Conductor), " ")
+	patente, patenteOK := normalizarPatente(datos.Patente)
+	if strings.TrimSpace(datos.Patente) == "" {
+		patenteOK = true
+	}
+	datos.Patente = patente
+	if datos.Chofer > 0 {
+		datos.Conductor = ""
+	}
+	if datos.Vehiculo > 0 {
+		datos.Patente = ""
+	}
+	if datos.Vehiculo <= 0 && !patenteOK {
+		return conflicto("Escribe la patente con 5 o 6 letras y números, por ejemplo BBBB12 o AB1234")
+	}
+	if !fechaValida(datos.Fecha) || (datos.Chofer <= 0 && datos.Conductor == "") || (datos.Vehiculo <= 0 && datos.Patente == "") {
+		return conflicto("Indica fecha efectiva, conductor y patente")
+	}
+	if datos.Conductor != "" && (!textoTramiteValido(datos.Conductor, 255) || strings.ContainsAny(datos.Conductor, "<>")) {
+		return conflicto("Escribe el nombre del conductor")
 	}
 	if err := validarLineasFlujo(datos.Lineas, false); err != nil {
 		return err
@@ -119,7 +140,9 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 		Vehiculo     int64
 		Lineas       []lineaFlujo
 		Contingencia string
-	}{datos.Fecha, datos.Chofer, datos.Vehiculo, datos.Lineas, datos.ReferenciaContingencia})
+		Conductor    string `json:",omitempty"`
+		Patente      string `json:",omitempty"`
+	}{datos.Fecha, datos.Chofer, datos.Vehiculo, datos.Lineas, datos.ReferenciaContingencia, strings.ToUpper(datos.Conductor), datos.Patente})
 	if err != nil {
 		return err
 	}
@@ -153,7 +176,12 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	if err = comprobarPlantaActiva(ctx, tx, planta.Int64); err != nil {
 		return err
 	}
-	if rut != rutComprador || !strings.EqualFold(datos.FolioComprobante, folio.String) {
+	var cim string
+	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(t.cim),'') FROM tramites_municipales_aridos t WHERE t.orden_id=?`, orden).Scan(&cim); err != nil && !columnaMySQLNoExiste(err) {
+		return err
+	}
+	folioValido := strings.EqualFold(datos.FolioComprobante, folio.String) || (cim != "" && strings.EqualFold(datos.FolioComprobante, cim))
+	if rut != rutComprador || !folioValido {
 		return conflicto("El RUT o el folio no coinciden con el comprobante de retiro. Revisa la cédula y el papel timbrado; si no coinciden, no cargues")
 	}
 	o, err := leerOrden(ctx, tx, orden)
@@ -215,6 +243,16 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 	if err != nil {
 		return err
 	}
+	if datos.Chofer <= 0 {
+		if datos.Chofer, err = choferPorNombre(ctx, tx, datos.Conductor); err != nil {
+			return err
+		}
+	}
+	if datos.Vehiculo <= 0 {
+		if datos.Vehiculo, err = vehiculoPorPatente(ctx, tx, datos.Patente); err != nil {
+			return err
+		}
+	}
 	if _, err = despacharViajeFlujo(ctx, tx, p, entradaFlujo{
 		ID: viaje, Fecha: datos.Fecha, Chofer: datos.Chofer, Vehiculo: datos.Vehiculo, Lineas: datos.Lineas, Nota: nota,
 	}, true); err != nil {
@@ -235,4 +273,42 @@ func (s *Servidor) registrarEntregaRetiroQR(ctx context.Context, p perfil, token
 		return err
 	}
 	return tx.Commit()
+}
+
+// choferPorNombre usa el conductor activo con ese nombre o lo agrega al catálogo.
+func choferPorNombre(ctx context.Context, tx *sql.Tx, nombre string) (int64, error) {
+	var id int64
+	var activo bool
+	err := tx.QueryRowContext(ctx, `SELECT id,activo FROM choferes WHERE nombre=? ORDER BY activo DESC,id LIMIT 1 FOR UPDATE`, nombre).Scan(&id, &activo)
+	if err == nil {
+		if !activo {
+			return 0, conflicto("El conductor " + nombre + " está desactivado en el catálogo. Pide a Administración que lo reactive")
+		}
+		return id, nil
+	}
+	if err != sql.ErrNoRows {
+		return 0, err
+	}
+	return insertarID(ctx, tx, `INSERT INTO choferes(nombre) VALUES(?)`, nombre)
+}
+
+// vehiculoPorPatente usa el vehículo activo con esa patente o lo agrega al catálogo.
+func vehiculoPorPatente(ctx context.Context, tx *sql.Tx, patente string) (int64, error) {
+	var id int64
+	var activo bool
+	err := tx.QueryRowContext(ctx, `SELECT id,activo FROM vehiculos WHERE patente_normalizada=? FOR UPDATE`, patente).Scan(&id, &activo)
+	if err == nil {
+		if !activo {
+			return 0, conflicto("La patente " + patente + " está desactivada en el catálogo. Pide a Administración que la reactive")
+		}
+		return id, nil
+	}
+	if err != sql.ErrNoRows {
+		return 0, err
+	}
+	id, err = insertarID(ctx, tx, `INSERT INTO vehiculos(patente,descripcion) VALUES(?,'Registrado en planta al retirar')`, patente)
+	if duplicadoRegistro(err) {
+		return 0, conflicto("Otra persona registró la misma patente al mismo tiempo. Vuelve a intentar")
+	}
+	return id, err
 }

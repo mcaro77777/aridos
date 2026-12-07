@@ -85,11 +85,11 @@ interface Paso { numero: number; dibujo: string; lugar: string; titulo: string; 
 })
 export class ComoFuncionaComponent {
   readonly pasos: readonly Paso[] = [
-    { numero: 1, dibujo: '🏛️', lugar: 'MOP', titulo: 'Pide el material', detalle: 'Dices qué material y cuántos m³ necesitas. El MOP revisa que haya y lo guarda para ti.', llevar: ['🪪 Cédula'] },
-    { numero: 2, dibujo: '🏢', lugar: 'Atención municipal', titulo: 'Te dan el giro', detalle: 'El giro es la orden para pagar. Te dicen cuánto es.', llevar: ['🪪 Cédula', '📄 Papel del MOP'] },
-    { numero: 3, dibujo: '💵', lugar: 'Caja municipal', titulo: 'Pagas', detalle: 'Pagas el monto del giro y te dan un comprobante. Guárdalo.', llevar: ['🪪 Cédula', '📄 Giro', '💵 Monto del giro'] },
-    { numero: 4, dibujo: '🏛️', lugar: 'MOP', titulo: 'Te dan el permiso para retirar', detalle: 'El MOP revisa tu pago y te entrega el comprobante de retiro timbrado.', llevar: ['🪪 Cédula', '🧾 Comprobante de Caja'] },
-    { numero: 5, dibujo: '🚚', lugar: 'Planta', titulo: 'Retiras tu material', detalle: 'En la planta cargan tu camión. Si no cabe todo, puedes volver por lo que falta.', llevar: ['🪪 Cédula', '📄 Comprobante de retiro', '🚚 Camión'] },
+    { numero: 1, dibujo: '🏛️', lugar: 'MOP', titulo: 'Pide el material', detalle: 'Dices qué material y cuántos m³ necesitas. El MOP revisa que haya, lo guarda para ti y te imprime el memo. El memo vale 15 días.', llevar: ['🪪 Cédula'] },
+    { numero: 2, dibujo: '🏦', lugar: 'Banco', titulo: 'Pagas', detalle: 'Pagas el total del memo en el banco y te dan un comprobante. Guárdalo.', llevar: ['📄 Memo', '💵 Total del memo'] },
+    { numero: 3, dibujo: '🏢', lugar: 'Municipalidad', titulo: 'Te dan el CIM', detalle: 'Con el comprobante del banco y el memo, la Municipalidad te imprime el CIM.', llevar: ['🪪 Cédula', '📄 Memo', '🧾 Comprobante del banco'] },
+    { numero: 4, dibujo: '🏛️', lugar: 'MOP', titulo: 'Te dan la fecha de retiro', detalle: 'El MOP registra tu CIM, te da la fecha para retirar y timbra el CIM. Tienes 21 días para retirar.', llevar: ['🪪 Cédula', '🧾 CIM'] },
+    { numero: 5, dibujo: '🚚', lugar: 'Planta', titulo: 'Retiras tu material', detalle: 'En la planta indicas la patente del camión y el nombre del conductor. Si no cabe todo, puedes volver por lo que falta.', llevar: ['🪪 Cédula', '🧾 CIM timbrado', '🚚 Camión'] },
   ];
 
   imprimir(): void { window.print(); }

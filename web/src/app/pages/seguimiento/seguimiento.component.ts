@@ -16,6 +16,7 @@ interface MaterialSeguimiento { material: string; cantidadM3: number; entregadoM
 interface Seguimiento {
   folio: string; estado: keyof typeof nombresEstadoTramite; creadoEn: string; total: number; giro: string; fechaPago: string;
   planta: string; ubicacion: string; fechaRetiro: string; m3PorCamion: number; materiales: MaterialSeguimiento[];
+  modalidad?: string; memo?: string; memoVenceEn?: string; cim?: string; retiroVenceEn?: string;
   puedeOpinar: boolean; encuesta: number;
 }
 
@@ -69,8 +70,8 @@ export function textoParaVoz(texto: string): string {
           </div>
           <h2 id="titulo-estado">{{ titulo() }}</h2>
           <div class="ahora"><small>{{ t('ahoraTeToca') }}</small><p>{{ queHacer() }}</p></div>
-          <app-que-llevar [estado]="d.estado" [total]="d.total" [idioma]="idioma()" />
-          <app-pasos-tramite [estado]="d.estado" />
+          <app-que-llevar [estado]="d.estado" [total]="d.total" [idioma]="idioma()" [modalidad]="d.modalidad" />
+          <app-pasos-tramite [estado]="d.estado" [modalidad]="d.modalidad" />
         </section>
 
         @if (d.puedeOpinar) {
@@ -112,6 +113,9 @@ export function textoParaVoz(texto: string): string {
             <div><dt>{{ t('dondeRetiras') }}<app-ayuda termino="planta" etiqueta="Planta" /></dt><dd>{{ d.planta }}@if (d.ubicacion) { <small>{{ d.ubicacion }}</small> }</dd></div>
             @if (d.fechaRetiro) { <div><dt>{{ t('fechaRetiro') }}</dt><dd>{{ d.fechaRetiro | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
             <div><dt>{{ t('totalPagar') }}</dt><dd>{{ d.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</dd></div>
+            @if (d.memo) { <div><dt>{{ t('memo') }}<app-ayuda termino="memo" etiqueta="Memo" /></dt><dd>N° {{ d.memo }}@if (d.memoVenceEn && !d.cim) { <small>{{ t('venceEl') }} {{ d.memoVenceEn | date:'dd/MM/yyyy':'UTC' }}</small> }</dd></div> }
+            @if (d.cim) { <div><dt>CIM<app-ayuda termino="cim" etiqueta="CIM" /></dt><dd>{{ d.cim }}</dd></div> }
+            @if (d.retiroVenceEn) { <div><dt>{{ t('plazoRetiro') }}</dt><dd>{{ d.retiroVenceEn | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
             @if (d.giro) { <div><dt>{{ t('giro') }}<app-ayuda termino="giro" etiqueta="Giro" /></dt><dd>{{ d.giro }}</dd></div> }
             @if (d.fechaPago) { <div><dt>{{ t('pagasteEl') }}</dt><dd>{{ d.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
             <div><dt>{{ t('solicitudEl') }}</dt><dd>{{ d.creadoEn | date:'dd/MM/yyyy' }}</dd></div>
@@ -197,7 +201,7 @@ export class SeguimientoComponent implements OnInit {
   });
   readonly queHacer = computed(() => {
     const d = this.datos();
-    return d ? queHacerVecino(d.estado, d.total, d.planta, this.idioma()) : '';
+    return d ? queHacerVecino(d.estado, d.total, d.planta, this.idioma(), d.modalidad, { vence: d.memoVenceEn, retiro: d.fechaRetiro }) : '';
   });
 
   constructor() {
@@ -251,7 +255,7 @@ export class SeguimientoComponent implements OnInit {
     if (this.hablando()) { this.detenerVoz(); return; }
     const d = this.datos();
     if (!d) return;
-    const llevar = queLlevar(d.estado, d.total, this.idioma()).map((c) => c.texto);
+    const llevar = queLlevar(d.estado, d.total, this.idioma(), d.modalidad).map((c) => c.texto);
     const frases = [this.titulo() + '.', this.t('ahoraTeToca') + ': ' + this.queHacer()];
     if (llevar.length) frases.push(this.t('queLlevar') + ': ' + llevar.join(', ') + '.');
     const voz = new SpeechSynthesisUtterance(textoParaVoz(frases.join(' ')));

@@ -41,7 +41,7 @@ import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
             <h3>{{ tramite.folio }}</h3>
             <strong class="insignia">{{ estados[tramite.estado] }}</strong>
           </div>
-          <app-pasos-tramite [estado]="tramite.estado" />
+          <app-pasos-tramite [estado]="tramite.estado" [modalidad]="tramite.modalidad" />
           <p class="ahora"><small>Ahora te toca</small>{{ vecino(tramite) }}</p>
           @if (tramite.estado === 'autorizado' || tramite.estado === 'parcial') {
             <p>Tu material te espera en {{ tramite.planta }}. {{ saldo(tramite) }}</p>
@@ -82,7 +82,7 @@ export class MisTramitesComponent implements OnInit {
   readonly cargando = signal(false);
   readonly error = signal('');
   readonly estados = nombresEstadoTramite;
-  readonly vecino = (t: TramiteMunicipal) => queHacerVecino(t.estado, t.total, t.planta);
+  readonly vecino = (t: TramiteMunicipal) => queHacerVecino(t.estado, t.total, t.planta, 'es', t.modalidad, { vence: t.memoVenceEn, retiro: t.fechaRetiro });
   readonly camion = (m3: number) => camionadas(m3);
   readonly saldo = (t: TramiteMunicipal) => saldoEnPalabras(t.materiales);
   pagina = 1;

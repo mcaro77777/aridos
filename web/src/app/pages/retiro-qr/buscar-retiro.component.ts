@@ -12,7 +12,7 @@ import { IconoComponent } from '../../shared/icono.component';
 import { LectorQrComponent } from '../../shared/lector-qr.component';
 import { EntregaVentaDialogoComponent } from './entrega-venta-dialogo.component';
 
-type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendienteM3: number };
+type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendienteM3: number; cim?: string; memo?: string };
 type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; atrasados: number; cargas: number; cargadoM3: number; retirosManana: number };
 
 @Component({
@@ -39,9 +39,9 @@ type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; a
       </header>
       <form class="buscador" role="search" aria-label="Buscar entregas" (ngSubmit)="buscar()">
         <div class="campo campo-busqueda">
-          <label class="campo__etiqueta" for="busqueda-retiro">Folio de compra, comprobante o enlace del QR</label>
+          <label class="campo__etiqueta" for="busqueda-retiro">Folio del CIM, N° de memo, RUT o enlace del QR</label>
           <input #campoBusqueda id="busqueda-retiro" type="search" name="busqueda" [(ngModel)]="busqueda"
-            placeholder="Escribe el folio o pega el enlace" maxlength="500" autocomplete="off" spellcheck="false">
+            placeholder="Ej. 95863, 8/2026 o 17.059.670-6" maxlength="500" autocomplete="off" spellcheck="false">
         </div>
         <div class="acciones">
           <button type="button" class="boton escanear" (click)="escaneando.set(true)"><app-icono nombre="qr" /> Escanear QR</button>
@@ -62,7 +62,7 @@ type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; a
             <tbody>
               @for (fila of filas(); track fila.token) {
                 <tr>
-                  <td data-etiqueta="Compra"><div><strong>{{ fila.folio }}</strong><small>Comprobante {{ fila.comprobante }}</small></div></td>
+                  <td data-etiqueta="Compra"><div><strong>{{ fila.cim ? 'CIM ' + fila.cim : fila.folio }}</strong><small>{{ fila.memo ? 'Memo N° ' + fila.memo : 'Comprobante ' + fila.comprobante }}@if (fila.fechaRetiro) { · retiro el {{ fila.fechaRetiro.split('-').reverse().join('/') }} }</small></div></td>
                   <td data-etiqueta="Cliente">{{ fila.cliente }}</td>
                   <td data-etiqueta="Planta">{{ fila.planta }}</td>
                   <td data-etiqueta="Fecha de retiro">{{ (fila.fechaRetiro | date:'dd/MM/yyyy') || 'Sin registrar' }}@if (fila.fechaRetiro === hoy) { <span class="insignia insignia--confirmada">Hoy</span> }</td>

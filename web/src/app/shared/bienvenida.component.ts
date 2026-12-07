@@ -6,8 +6,8 @@ interface Lamina { icono: string; titulo: string; texto: string; }
 /** Tres láminas por oficina: qué hace esa persona, qué revisar y qué hacer si se equivoca. */
 export const recorridos: Record<string, readonly Lamina[]> = {
   mop: [
-    { icono: 'inicio', titulo: 'Tú autorizas el material', texto: 'Cuando un vecino pide áridos, revisas que haya material y creas la solicitud. El sistema lo deja guardado para él.' },
-    { icono: 'cheque', titulo: 'Después revisas el pago', texto: 'El vecino vuelve con su cédula y el comprobante de Caja. Escribe el RUT que lees en la cédula: si coincide, entregas el comprobante de retiro timbrado.' },
+    { icono: 'inicio', titulo: 'Tú emites el memo', texto: 'Cuando un cliente pide áridos, revisas que haya material y emites el memo. Lo imprimes y se lo entregas para que pague en el banco.' },
+    { icono: 'cheque', titulo: 'Después registras el CIM', texto: 'El cliente vuelve con el CIM de la Municipalidad. Coteja su cédula y el total, escribe el folio del CIM, dale la fecha de retiro y timbra el CIM.' },
     { icono: 'grafico', titulo: 'Tu inicio es un semáforo', texto: 'Verde: lo que puedes autorizar. Amarillo: quién está esperando. Rojo: lo que hay que revisar.' },
   ],
   atencion: [
@@ -22,7 +22,7 @@ export const recorridos: Record<string, readonly Lamina[]> = {
   ],
   chancadora: [
     { icono: 'camion', titulo: 'Tú cargas el material', texto: 'En la lista ves los retiros listos para cargar. Busca por folio o toca «Escanear QR» para usar la cámara.' },
-    { icono: 'cheque', titulo: 'Revisa antes de cargar', texto: 'Compara la cédula con el RUT y escribe el folio del papel timbrado. Si no coinciden, no cargues.' },
+    { icono: 'cheque', titulo: 'Revisa antes de cargar', texto: 'Compara la cédula con el RUT, escribe el folio del CIM timbrado y anota la patente y el conductor. Si no coinciden, no cargues.' },
     { icono: 'editar', titulo: 'Si te equivocas, se corrige', texto: 'Antes de guardar verás un resumen. Si ya guardaste mal, abre el retiro y toca «Me equivoqué, corregir esta carga».' },
   ],
   administracion: [
@@ -32,7 +32,7 @@ export const recorridos: Record<string, readonly Lamina[]> = {
   ],
   portal: [
     { icono: 'inicio', titulo: 'Aquí ves tus trámites', texto: 'Cada trámite muestra en qué paso va y qué te toca hacer ahora.' },
-    { icono: 'solicitudes', titulo: 'Son 5 pasos', texto: '1 El MOP autoriza. 2 Atención municipal te da el giro. 3 Pagas en Caja. 4 El MOP te da el comprobante de retiro. 5 Retiras en la planta.' },
+    { icono: 'solicitudes', titulo: 'Son 5 pasos', texto: '1 El MOP te da el memo. 2 Pagas en el banco. 3 La Municipalidad te da el CIM. 4 El MOP registra el CIM, te da la fecha y lo timbra. 5 Retiras en la planta.' },
     { icono: 'cheque', titulo: 'Lleva tu cédula', texto: 'En cada oficina te pedirán tu cédula. Si tienes dudas, muestra el folio de tu trámite.' },
   ],
 };

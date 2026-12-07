@@ -1,6 +1,19 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-/** Etapas del trámite presencial en el orden en que el vecino recorre las oficinas. */
+/** Etapas del trámite con memo y CIM, en el orden en que el vecino recorre las oficinas. */
+export const pasosMemoCIM = [
+  { titulo: 'MOP', detalle: 'Emite el memo' },
+  { titulo: 'Banco', detalle: 'Pago' },
+  { titulo: 'Municipalidad', detalle: 'Emite el CIM' },
+  { titulo: 'MOP', detalle: 'Registra el CIM y la fecha' },
+  { titulo: 'Planta', detalle: 'Carga del material' },
+] as const;
+
+const pasoMemoPorEstado: Record<string, number> = {
+  memo_emitido: 2, memo_vencido: 2, autorizado: 5, parcial: 5, retiro_vencido: 5, entregado: 6,
+};
+
+/** Etapas de los trámites anteriores, con giro y pago en Caja municipal. */
 export const pasosTramite = [
   { titulo: 'MOP', detalle: 'Autoriza el material' },
   { titulo: 'Giro', detalle: 'Atención municipal' },
@@ -18,7 +31,7 @@ const pasoPorEstado: Record<string, number> = {
   selector: 'app-pasos-tramite',
   template: `
     <ol class="pasos" [class.pasos--anulado]="anulado()" [attr.aria-label]="resumen()">
-      @for (p of pasos; track $index; let i = $index) {
+      @for (p of pasos(); track $index; let i = $index) {
         <li [class.hecho]="i + 1 < actual()" [class.actual]="i + 1 === actual()" [attr.aria-current]="i + 1 === actual() ? 'step' : null">
           <span class="marca" aria-hidden="true">{{ i + 1 < actual() ? '✓' : i + 1 }}</span>
           <span class="texto"><strong>{{ p.titulo }}</strong><small>{{ p.detalle }}</small></span>
@@ -45,14 +58,17 @@ const pasoPorEstado: Record<string, number> = {
 })
 export class PasosTramiteComponent {
   readonly estado = input.required<string>();
-  readonly pasos = pasosTramite;
+  /** Sin modalidad se asume el flujo vigente con memo y CIM, salvo en los estados de giro y Caja. */
+  readonly modalidad = input<string | undefined>(undefined);
+  private readonly memo = computed(() => this.modalidad() ? this.modalidad() === 'memo_cim' : !(this.estado() in pasoPorEstado) || this.estado() in pasoMemoPorEstado);
+  readonly pasos = computed<readonly { titulo: string; detalle: string }[]>(() => this.memo() ? pasosMemoCIM : pasosTramite);
   readonly anulado = computed(() => this.estado() === 'anulado');
-  readonly actual = computed(() => pasoPorEstado[this.estado()] ?? 0);
+  readonly actual = computed(() => (this.memo() ? pasoMemoPorEstado : pasoPorEstado)[this.estado()] ?? 0);
   readonly resumen = computed(() => {
     const actual = this.actual();
     if (this.anulado()) return 'Trámite anulado';
-    if (actual > pasosTramite.length) return 'Trámite completo: los 5 pasos están hechos';
-    const paso = pasosTramite[actual - 1];
+    if (actual > this.pasos().length) return 'Trámite completo: los 5 pasos están hechos';
+    const paso = this.pasos()[actual - 1];
     return paso ? `Paso ${actual} de 5: ${paso.titulo}, ${paso.detalle}` : 'Pasos del trámite';
   });
 }

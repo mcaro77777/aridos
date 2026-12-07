@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -64,6 +65,8 @@ func (s *Servidor) registrarRutasTramitesMunicipales(mux *http.ServeMux) {
 	registrar("GET "+base+"/resumen-dia", s.resumenDiaMunicipal, "mop", "atencion_municipal", "tesoreria")
 	registrar("GET "+base+"/tiempos", s.tiemposTramites, "mop")
 	registrar("POST "+base, s.crearTramiteMunicipal, "mop")
+	registrar("POST "+base+"/{folio}/cim", s.registrarCIMTramite, "mop")
+	registrar("POST "+base+"/{folio}/reprogramar", s.reprogramarRetiroTramite, "mop")
 	for accion, rol := range map[string]string{"giro": "atencion_municipal", "pago": "tesoreria", "anular": "mop"} {
 		registrar("POST "+base+"/{folio}/"+accion, func(w http.ResponseWriter, r *http.Request) {
 			s.actualizarTramiteMunicipal(w, r, accion)
@@ -139,7 +142,11 @@ func (s *Servidor) crearTramiteMunicipal(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	defer tx.Rollback()
-	folio, err := registrarSolicitudMunicipal(ctx, tx, perfilActual(r), e)
+	modalidad := modalidadMemoCIM
+	if s.tramiteGiroCaja {
+		modalidad = modalidadGiroCaja
+	}
+	folio, err := registrarSolicitudMunicipal(ctx, tx, perfilActual(r), e, modalidad)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -151,7 +158,8 @@ func (s *Servidor) crearTramiteMunicipal(w http.ResponseWriter, r *http.Request)
 	s.obtenerTramiteMunicipal(w, r)
 }
 
-func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e solicitudMunicipal) (string, error) {
+func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e solicitudMunicipal, modalidad string) (string, error) {
+	memo := modalidad == modalidadMemoCIM
 	if err := accesoPlanta(ctx, tx, p, e.Planta); err != nil {
 		return "", err
 	}
@@ -186,6 +194,22 @@ func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e so
 	}
 	if !plantaActiva {
 		return "", conflicto("Selecciona una planta activa")
+	}
+	// El correlativo del año se toma antes de revisar las compras pendientes: su bloqueo ordena
+	// dos memos simultáneos del mismo RUT y el segundo ve al primero.
+	hoy, err := diaRapaNui(ahoraTramite())
+	if err != nil {
+		return "", err
+	}
+	anioMemo, _ := strconv.Atoi(hoy[:4])
+	var numeroMemo int64
+	if memo {
+		if numeroMemo, err = asignarNumeroMemo(ctx, tx, anioMemo); err != nil {
+			return "", err
+		}
+		if err = comprobarComprasPendientes(ctx, tx, e.RUT); err != nil {
+			return "", err
+		}
 	}
 	compra := entradaCompraDirecta{Total: e.Total}
 	var solicitadas []lineaFlujo
@@ -229,7 +253,7 @@ func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e so
 		return "", err
 	}
 	orden, err := insertarID(ctx, tx, `INSERT INTO ordenes_pago_aridos(folio,cotizacion_id,cuenta_recaudadora_id,monto_clp,instrucciones_pago,emitida_por,emitida_en)
-		VALUES(?,?,?,?,'Presenta la autorización del MOP para obtener el giro municipal.',?,UTC_TIMESTAMP(3))`, folio, cotizacion, cuenta, e.Total, p.ID)
+		VALUES(?,?,?,?,'Paga en el banco y lleva el comprobante con este memo a la Municipalidad para obtener el CIM.',?,UTC_TIMESTAMP(3))`, folio, cotizacion, cuenta, e.Total, p.ID)
 	if err != nil {
 		return "", err
 	}
@@ -252,10 +276,21 @@ func registrarSolicitudMunicipal(ctx context.Context, tx *sql.Tx, p perfil, e so
 	if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET orden_id=? WHERE creado_por=? AND operacion=? AND orden_id IS NULL`, orden, p.ID, e.Operacion)); err != nil {
 		return "", err
 	}
+	if memo {
+		if err = prepararMemo(ctx, tx, orden, anioMemo, numeroMemo, hoy); err != nil {
+			return "", err
+		}
+	} else if _, err = tx.ExecContext(ctx, `UPDATE ordenes_pago_aridos SET instrucciones_pago='Presenta la autorización del MOP para obtener el giro municipal.' WHERE id=?`, orden); err != nil {
+		return "", err
+	}
 	if err = encolarAvisoTramite(ctx, tx, orden, avisoRegistrado, ""); err != nil {
 		return "", err
 	}
-	return folio, auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "autorizar_disponibilidad", nil)
+	if !memo {
+		return folio, auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "autorizar_disponibilidad", nil)
+	}
+	detalle, _ := json.Marshal(map[string]string{"memo": numeroMemoTexto(numeroMemo, int64(anioMemo))})
+	return folio, auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "emitir_memo", string(detalle))
 }
 
 func (s *Servidor) actualizarTramiteMunicipal(w http.ResponseWriter, r *http.Request, accion string) {
@@ -289,12 +324,13 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 	var rut, correo, giro, comprobante, fecha, motivo string
 	var anulado, pagado bool
 	var girado sql.NullTime
-	err := tx.QueryRowContext(ctx, `SELECT o.id,t.planta_id,o.cuenta_recaudadora_id,o.monto_clp,re.id,t.rut,t.correo,
+	var modalidad string
+	err := tx.QueryRowContext(ctx, `SELECT t.modalidad,o.id,t.planta_id,o.cuenta_recaudadora_id,o.monto_clp,re.id,t.rut,t.correo,
 		COALESCE(t.giro,''),t.girado_en,t.pago_id IS NOT NULL,COALESCE(pg.referencia_caja,''),COALESCE(DATE_FORMAT(pg.pagado_en,'%Y-%m-%d'),''),
 		t.anulado_en IS NOT NULL,COALESCE(t.motivo_anulacion,'')
 		FROM ordenes_pago_aridos o JOIN tramites_municipales_aridos t ON t.orden_id=o.id
 		JOIN retiros_aridos re ON re.orden_id=o.id LEFT JOIN pagos_aridos pg ON pg.id=t.pago_id
-		WHERE o.folio=? FOR UPDATE OF o,t`, folio).Scan(&orden, &planta, &cuenta, &total, &retiro, &rut, &correo, &giro, &girado, &pagado, &comprobante, &fecha, &anulado, &motivo)
+		WHERE o.folio=? FOR UPDATE OF o,t`, folio).Scan(&modalidad, &orden, &planta, &cuenta, &total, &retiro, &rut, &correo, &giro, &girado, &pagado, &comprobante, &fecha, &anulado, &motivo)
 	if err != nil {
 		return err
 	}
@@ -308,6 +344,9 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 	}
 	if anulado {
 		return conflicto("Este trámite está anulado. No hagas más pasos: no se cobra ni se entrega material")
+	}
+	if modalidad == modalidadMemoCIM && accion != "anular" {
+		return conflicto("Este trámite usa memo y CIM: el cliente paga en el banco, la Municipalidad emite el CIM y el MOP lo registra")
 	}
 	switch accion {
 	case "giro":
@@ -415,38 +454,10 @@ func fechaLegible(fecha string) string {
 }
 
 func anularReservaMunicipal(ctx context.Context, tx *sql.Tx, p perfil, orden, retiro, planta int64, motivo string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT material_id,cantidad_m3 FROM reservas_aridos WHERE retiro_id=? AND planta_id=? AND liberado_m3=0 AND entregado_m3=0 ORDER BY material_id FOR UPDATE`, retiro, planta)
-	if err != nil {
+	if err := liberarReservasTramite(ctx, tx, p, retiro, planta, motivo); err != nil {
 		return err
 	}
-	var lineas []lineaFlujo
-	for rows.Next() {
-		var l lineaFlujo
-		if err = rows.Scan(&l.Material, &l.Cantidad); err != nil {
-			rows.Close()
-			return err
-		}
-		lineas = append(lineas, l)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return err
-	}
-	if len(lineas) == 0 {
-		return conflicto("La reserva ya no está disponible para anular")
-	}
-	for _, l := range lineas {
-		if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE inventario_aridos SET reservado_m3=reservado_m3-? WHERE planta_id=? AND material_id=? AND reservado_m3>=?`, m3(l.Cantidad), planta, l.Material, m3(l.Cantidad))); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE reservas_aridos SET liberado_m3=cantidad_m3 WHERE retiro_id=? AND planta_id=? AND material_id=?`, retiro, planta, l.Material); err != nil {
-			return err
-		}
-		if err = movimientoFlujo(ctx, tx, p, planta, l.Material, retiro, nil, "liberacion", motivo, "", 0, -l.Cantidad); err != nil {
-			return err
-		}
-	}
+	var err error
 	if err = cambioRequerido(tx.ExecContext(ctx, `UPDATE retiros_aridos SET estado='revocado',motivo_revocacion=? WHERE id=? AND estado='pendiente_visacion'`, motivo, retiro)); err != nil {
 		return err
 	}

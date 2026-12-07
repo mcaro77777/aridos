@@ -82,6 +82,10 @@ type alertasResumenMOP struct {
 	DiasAlerta      int64 `json:"diasAlerta"`
 	Antiguos        int64 `json:"antiguos"`
 	AnuladosConGiro int64 `json:"anuladosConGiro"`
+	// MemosPorVencer son memos sin CIM que vencen en los próximos 3 días.
+	MemosPorVencer int64 `json:"memosPorVencer"`
+	// RetirosVencidos son CIM registrados con material por retirar después del plazo de 21 días.
+	RetirosVencidos int64 `json:"retirosVencidos"`
 }
 
 type cobrosResumenMOP struct {
@@ -312,10 +316,13 @@ func semaforoResumenMunicipal(ctx context.Context, tx *sql.Tx, p perfil, alcance
 		return err
 	}
 	return tx.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN x.etapa IN `+etapasEnEsperaSQL+` AND x.dias>=? THEN 1 END),
-		COUNT(CASE WHEN x.anulado_con_giro THEN 1 END)
+		COUNT(CASE WHEN x.anulado_con_giro THEN 1 END),
+		COUNT(CASE WHEN x.etapa='memo_emitido' AND x.vence<=UTC_TIMESTAMP(3)+INTERVAL 3 DAY THEN 1 END),
+		COUNT(CASE WHEN x.etapa='retiro_vencido' THEN 1 END)
 		FROM (SELECT `+estadoTramiteMunicipalSQL+` AS etapa,`+diasSinMovimientoSQL+` AS dias,
-			t.anulado_en IS NOT NULL AND t.giro IS NOT NULL AS anulado_con_giro`+desdeTramiteMunicipalSQL+` WHERE `+alcance+`) x`,
-		append([]any{diasAlertaTramite}, args...)...).Scan(&datos.Alertas.Antiguos, &datos.Alertas.AnuladosConGiro)
+			t.anulado_en IS NOT NULL AND t.giro IS NOT NULL AS anulado_con_giro,t.memo_vence_hasta AS vence`+desdeTramiteMunicipalSQL+` WHERE `+alcance+`) x`,
+		append([]any{diasAlertaTramite}, args...)...).Scan(&datos.Alertas.Antiguos, &datos.Alertas.AnuladosConGiro,
+		&datos.Alertas.MemosPorVencer, &datos.Alertas.RetirosVencidos)
 }
 
 func volumenResumenVentasMOP(comprado, entregado int64) avanceResumenVentasMOP {

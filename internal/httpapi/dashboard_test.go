@@ -171,7 +171,7 @@ func TestDashboardMySQL(t *testing.T) {
 	var folio string
 	transaccion(func(tx *sql.Tx) error {
 		var e2 error
-		folio, e2 = registrarSolicitudMunicipal(ctx, tx, mop, e)
+		folio, e2 = registrarSolicitudMunicipal(ctx, tx, mop, e, modalidadGiroCaja)
 		return e2
 	})
 	hoy, err := fechaMinimaRetiroQR(time.Now())
@@ -235,7 +235,7 @@ func TestDashboardMySQL(t *testing.T) {
 	if v := valor(ind["ventas-pagos-depositos"]); v != 600 || ind["ventas-pagos-depositos"].Tono != tonoBien && ind["ventas-pagos-depositos"].Tono != "" {
 		t.Fatalf("ventas del mes: %+v", ind["ventas-pagos-depositos"])
 	}
-	if !ind["paso-lento"].Listo || len(ind["paso-lento"].Detalle) != 4 {
+	if !ind["paso-lento"].Listo || len(ind["paso-lento"].Detalle) != 2 {
 		t.Fatalf("pasos del trámite: %+v", ind["paso-lento"])
 	}
 

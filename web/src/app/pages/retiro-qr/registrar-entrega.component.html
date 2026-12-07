@@ -1,15 +1,17 @@
 <form class="formulario-dialogo" (ngSubmit)="revisando() ? registrar() : revisar()" aria-labelledby="titulo-dialogo-entrega-venta">
   <fieldset class="paso" [disabled]="revisando()">
     <legend>1. Verifica los documentos</legend>
-    @if (compra().comprobanteCaja) {
+    @if (compra().cim) {
+      <p>Memo N° <strong>{{ compra().memo }}</strong> · CIM <strong>{{ compra().cim }}</strong></p>
+    } @else if (compra().comprobanteCaja) {
       <p>Giro municipal <strong>{{ compra().giroMunicipal }}</strong> · Comprobante de Caja <strong>{{ compra().comprobanteCaja }}</strong></p>
     }
     <p class="titular">Titular <strong>{{ compra().cliente }}</strong> · RUT <strong>{{ rut() }}</strong><br><small>Compara este nombre y RUT con la cédula que te muestran.</small></p>
     <div class="campos">
       <label class="campo">
-        <span class="campo__etiqueta">Folio escrito en el comprobante timbrado<app-ayuda termino="folioRetiro" etiqueta="Folio del comprobante" /></span>
+        <span class="campo__etiqueta">Folio del CIM timbrado<app-ayuda termino="cim" etiqueta="CIM" /></span>
         <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="32" autocomplete="off" required
-          placeholder="Ej. RET-…" [attr.aria-invalid]="folio().trim() && !folioCoincide() ? 'true' : null" aria-describedby="folio-cotejo">
+          placeholder="Ej. 95863" [attr.aria-invalid]="folio().trim() && !folioCoincide() ? 'true' : null" aria-describedby="folio-cotejo">
         @if (folio().trim()) {
           <small id="folio-cotejo" [class.coincide]="folioCoincide()" [class.error-campo]="!folioCoincide()">{{ folioCoincide() ? '✓ Coincide con este retiro' : '✗ No coincide con este retiro' }}</small>
         }
@@ -17,7 +19,7 @@
     </div>
     <label class="verificacion">
       <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
-      La cédula corresponde al titular y el comprobante tiene timbre seco.
+      La cédula corresponde al titular y {{ compra().cim ? 'el CIM tiene el timbre de agua del MOP' : 'el comprobante tiene timbre seco' }}.
     </label>
   </fieldset>
 
@@ -72,26 +74,23 @@
           @if (compra().comprobante?.fechaRetiro; as acordada) { <small>Fecha acordada en el MOP: {{ acordada.split('-').reverse().join('/') }}</small> }
         </label>
         <label class="campo">
-          <span class="campo__etiqueta">Chofer</span>
-          <select name="chofer" [ngModel]="chofer()" (ngModelChange)="chofer.set($event)" [disabled]="cargando() || guardando()" required>
-            <option [ngValue]="null">Selecciona un chofer</option>
-            @for (opcion of choferes(); track opcion.id) { <option [ngValue]="opcion.id">{{ opcion.nombre }}</option> }
-          </select>
+          <span class="campo__etiqueta">Conductor</span>
+          <input type="text" name="conductor" list="lista-choferes" [ngModel]="conductor()" (ngModelChange)="conductor.set($event)" [disabled]="guardando()" required maxlength="120" autocomplete="off" placeholder="Nombre que indica el cliente">
+          <datalist id="lista-choferes">@for (opcion of choferes(); track opcion.id) { <option [value]="opcion.nombre ?? ''"></option> }</datalist>
+          @if (conductor().trim() && !chofer()) { <small>Nuevo: se agregará al catálogo</small> }
         </label>
         <label class="campo">
-          <span class="campo__etiqueta">Vehículo</span>
-          <select name="vehiculo" [ngModel]="vehiculo()" (ngModelChange)="vehiculo.set($event)" [disabled]="cargando() || guardando()" required>
-            <option [ngValue]="null">Selecciona una patente</option>
-            @for (opcion of vehiculos(); track opcion.id) { <option [ngValue]="opcion.id">{{ opcion.patente }}</option> }
-          </select>
+          <span class="campo__etiqueta">Patente del camión</span>
+          <input type="text" name="patente" list="lista-patentes" [ngModel]="patenteEscrita()" (ngModelChange)="patenteEscrita.set($event)" [disabled]="guardando()" required maxlength="10" autocomplete="off" placeholder="Ej. BBBB12"
+            [attr.aria-invalid]="patenteEscrita().trim() && !vehiculo() && !patenteValida() ? 'true' : null">
+          <datalist id="lista-patentes">@for (opcion of vehiculos(); track opcion.id) { <option [value]="opcion.patente ?? ''"></option> }</datalist>
+          @if (patenteEscrita().trim() && !vehiculo()) { <small [class.error-campo]="!patenteValida()">{{ patenteValida() ? 'Nueva: se agregará al catálogo' : 'Usa 5 o 6 letras y números' }}</small> }
         </label>
       </div>
       @if (errorCatalogos()) {
         <p class="alerta alerta--error" role="alert">{{ errorCatalogos() }} <button type="button" class="boton boton--texto" (click)="cargarCatalogos()"><app-icono nombre="actualizar" /> Reintentar</button></p>
       } @else if (cargando()) {
         <p role="status">Cargando choferes y vehículos…</p>
-      } @else if (!choferes().length || !vehiculos().length) {
-        <p class="alerta alerta--info" role="status">Pide que registren en Catálogos el chofer o el vehículo que falta para esta carga.</p>
       }
     </fieldset>
   }
@@ -101,7 +100,7 @@
       <h3 id="titulo-confirmar-carga">Vas a registrar {{ volumenCarga() | number:'1.0-3' }} m³ en esta carga</h3>
       <ul id="detalle-confirmar-carga">
         @for (linea of detalleCarga(); track linea.nombre) { <li><strong>{{ linea.cantidad | number:'1.0-3' }} m³</strong> de <app-material [nombre]="linea.nombre" />@if (camion(linea.cantidad); as c) { <small> (más o menos {{ c }})</small> }</li> }
-        <li>Camión <strong>{{ patente() }}</strong> · fecha {{ fecha().split('-').reverse().join('/') }}</li>
+        <li>Camión <strong>{{ patente() }}</strong> · conductor {{ conductor().trim() }} · fecha {{ fecha().split('-').reverse().join('/') }}</li>
         <li>Después de esta carga quedan <strong>{{ saldoTrasCarga() | number:'1.0-3' }} m³</strong> por retirar.</li>
       </ul>
       <p>¿Es lo que va en el camión?</p>

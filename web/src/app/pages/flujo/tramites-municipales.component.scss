@@ -104,3 +104,12 @@ tr.anulada td small { text-decoration: none; display: block; }
 .presupuesto__llevar li { padding: .3rem .7rem; border: 1px solid #999; border-radius: 12px; font-weight: 600; }
 .presupuesto__llevar li span { font-size: 1.3rem; }
 .presupuesto__llevar p { margin: 0; }
+
+// Flujo memo + CIM.
+.etapa[data-estado="memo_emitido"] { color: #784707; background: #fff3dc; }
+.etapa[data-estado="memo_vencido"], .etapa[data-estado="retiro_vencido"] { color: var(--peligro); background: var(--peligro-suave); }
+.etapa[data-estado="parcial"] { color: #146246; background: #e4f5ec; }
+.etapa + small { display: block; margin-top: .2rem; }
+@media print {
+  app-memorandum.documento { display: block; }
+}

@@ -75,7 +75,7 @@
     </div>
   } @else if (configuracion(); as config) {
     @if (!config.compraDirectaHabilitada) {
-      <p class="tarjeta tarjeta__contenido">Inicia la solicitud desde Trámites y registra el pago de la Caja municipal en Tesorería.</p>
+      <p class="tarjeta tarjeta__contenido">Inicia la solicitud desde Trámites con «Nueva solicitud»: el MOP emite el memo y después registra el CIM.</p>
     } @else if (!tarifas().length) {
       <section class="tarjeta">
         <app-estado-vacio titulo="Aún no hay materiales con precio" detalle="Pide a Administración que defina las tarifas para empezar a vender." icono="catalogos" />

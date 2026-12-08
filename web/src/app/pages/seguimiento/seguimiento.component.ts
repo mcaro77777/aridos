@@ -116,7 +116,6 @@ export function textoParaVoz(texto: string): string {
             @if (d.memo) { <div><dt>{{ t('memo') }}<app-ayuda termino="memo" etiqueta="Memo" /></dt><dd>N° {{ d.memo }}@if (d.memoVenceEn && !d.cim) { <small>{{ t('venceEl') }} {{ d.memoVenceEn | date:'dd/MM/yyyy':'UTC' }}</small> }</dd></div> }
             @if (d.cim) { <div><dt>CIM<app-ayuda termino="cim" etiqueta="CIM" /></dt><dd>{{ d.cim }}</dd></div> }
             @if (d.retiroVenceEn) { <div><dt>{{ t('plazoRetiro') }}</dt><dd>{{ d.retiroVenceEn | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
-            @if (d.giro) { <div><dt>{{ t('giro') }}<app-ayuda termino="giro" etiqueta="Giro" /></dt><dd>{{ d.giro }}</dd></div> }
             @if (d.fechaPago) { <div><dt>{{ t('pagasteEl') }}</dt><dd>{{ d.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
             <div><dt>{{ t('solicitudEl') }}</dt><dd>{{ d.creadoEn | date:'dd/MM/yyyy' }}</dd></div>
           </dl>

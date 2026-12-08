@@ -97,9 +97,9 @@ import { mensajeError } from '../../core/errores';
             <p>Muestra el QR y tu cédula en el MOP. Lleva el comprobante timbrado y tu cédula a la planta.</p>
           </li>
           } @else {
-            <li><h3>Solicita el material en el MOP</h3><p>Indica el árido y los metros cúbicos que necesitas. Guarda el folio de autorización.</p></li>
-            <li><h3>Paga en la Municipalidad</h3><p>Presenta tu autorización, solicita el giro y paga en la Caja municipal. Guarda el comprobante municipal.</p></li>
-            <li><h3>Autoriza el retiro y ve a la planta</h3><p>Presenta el comprobante en el MOP. Cuando tengas la autorización de retiro, lleva tu cédula y el comprobante timbrado a la chancadora.</p></li>
+            <li><h3>Pide el material en el MOP</h3><p>Indica el árido y los m³ que necesitas. El MOP te imprime el memo, que vale 15 días.</p></li>
+            <li><h3>Paga en el banco y pide el CIM</h3><p>Paga el total del memo en el banco. Con el comprobante y el memo, la Municipalidad te entrega el CIM.</p></li>
+            <li><h3>Vuelve al MOP y retira</h3><p>El MOP timbra tu CIM y anota la fecha, el camión y el conductor. Con tu cédula y el CIM timbrado retiras en la chancadora.</p></li>
           }
         </ol>
       </section>

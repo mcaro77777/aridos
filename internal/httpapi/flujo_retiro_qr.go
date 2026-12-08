@@ -679,7 +679,7 @@ func comprobarPagoRetiroQR(ctx context.Context, tx *sql.Tx, orden, monto int64, 
 		}
 	}
 	if !confirmado {
-		return conflicto("El pago todavía no está confirmado. Pide al vecino el comprobante de Caja o revisa con Tesorería")
+		return conflicto("El pago todavía no está registrado. Revisa el trámite en el MOP")
 	}
 	return nil
 }

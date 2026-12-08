@@ -5,9 +5,6 @@
       @if (compra().cim) {
         <div><dt>Memo N°</dt><dd>{{ compra().memo }}</dd></div>
         <div><dt>CIM</dt><dd>{{ compra().cim }}</dd></div>
-      } @else if (compra().comprobanteCaja) {
-        <div><dt>Giro municipal</dt><dd>{{ compra().giroMunicipal }}</dd></div>
-        <div><dt>Comprobante de Caja</dt><dd>{{ compra().comprobanteCaja }}</dd></div>
       }
       <div><dt>Titular</dt><dd>{{ compra().cliente }}</dd></div>
       <div><dt>RUT</dt><dd>{{ rut() }}</dd></div>

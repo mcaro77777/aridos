@@ -26,7 +26,7 @@ const diasPlazoRetiro = 21;
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
 const textosAlerta: Record<Alerta, string> = {
   antiguos: 'trámites sin movimiento hace 30 días o más',
-  anulados_giro: 'trámites anulados que ya tenían giro municipal',
+  anulados_giro: 'trámites antiguos anulados que tenían orden de pago municipal',
 };
 const indicaciones: Record<EstadoTramite, string> = {
   memo_emitido: 'Paga en el banco y lleva el comprobante con este memo a la Municipalidad para obtener el CIM. Después vuelve al MOP con el CIM y la patente y el conductor del camión.',
@@ -34,7 +34,7 @@ const indicaciones: Record<EstadoTramite, string> = {
   retiro_vencido: 'Pasó el plazo de 21 días para retirar. El MOP debe dar una nueva fecha de retiro.',
   pendiente_giro: 'Presenta esta autorización en Atención municipal para obtener el giro.',
   pendiente_pago: 'Presenta el giro en la Caja municipal para pagar.',
-  pendiente_visacion: 'Presenta el comprobante municipal y tu cédula en el MOP para autorizar el retiro.',
+  pendiente_visacion: 'Trámite antiguo ya pagado. Revisa la cédula del cliente y autoriza el retiro.',
   autorizado: 'Acude a la planta con tu cédula y el comprobante de retiro timbrado.',
   parcial: 'Puedes retirar el material pendiente en la misma planta.',
   entregado: 'La planta completó la entrega.',
@@ -231,7 +231,7 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   prepararAnulacionAntigua(): void {
-    if (!this.motivo.trim()) this.motivo = 'Recorrido antiguo con giro y Caja: se emite un memo nuevo';
+    if (!this.motivo.trim()) this.motivo = 'Trámite anterior al memo sin pagar: se emite un memo nuevo';
     this.mostrandoAnulacion.set(true);
     afterNextRender(() => document.querySelector('form [name=motivo]')?.scrollIntoView({ block: 'center' }), { injector: this.inyector });
   }
@@ -429,9 +429,9 @@ export class TramitesMunicipalesComponent implements OnInit {
     if (this.esMemo(t) && (t.estado === 'autorizado' || t.estado === 'parcial')) {
       return 'El cliente retira en ' + t.planta + (t.fechaRetiro ? ' el ' + t.fechaRetiro.split('-').reverse().join('/') : '') + ' con el CIM timbrado. ' + this.saldo(t);
     }
-    if (t.estado === 'pendiente_visacion') return 'Revisa la cédula y el comprobante de Caja, y autoriza el retiro.';
+    if (t.estado === 'pendiente_visacion') return oficina === 'mop' ? 'Trámite antiguo ya pagado: revisa la cédula del cliente y autoriza el retiro.' : 'Revisa la cédula y el comprobante de Caja, y autoriza el retiro.';
     if ((t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago') && oficina === 'mop') {
-      return 'Este trámite es del recorrido antiguo con giro y Caja, que ya no se usa. Anúlalo y emite un memo nuevo al cliente.';
+      return 'Este trámite es anterior al memo y nunca se pagó. Anúlalo y emite un memo nuevo al cliente.';
     }
     if (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago') return 'Entrega esta autorización impresa al vecino. ' + indicaciones[t.estado];
     if (t.estado === 'autorizado' || t.estado === 'parcial') return 'El vecino ya puede retirar en ' + t.planta + '. ' + this.saldo(t);

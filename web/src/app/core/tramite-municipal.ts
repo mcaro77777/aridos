@@ -3,8 +3,8 @@ import { ClaveTexto, Idioma, texto } from './idioma';
 export const nombresEstadoTramite = {
   memo_emitido: 'Memo emitido · espera el CIM',
   memo_vencido: 'Memo vencido sin CIM',
-  pendiente_giro: 'Pendiente de giro',
-  pendiente_pago: 'Pendiente de pago en Caja',
+  pendiente_giro: 'Antiguo · sin pagar',
+  pendiente_pago: 'Antiguo · sin pagar',
   pendiente_visacion: 'Pagado · falta pasar por el MOP',
   autorizado: 'Listo para retirar',
   parcial: 'Entrega parcial',
@@ -112,9 +112,8 @@ export function queLlevar(estado: string, total: number, idioma: Idioma = 'es', 
     case 'memo_emitido': return [cedula, { icono: '📄', texto: t('llevar_memo') }, { icono: '💵', texto: t('llevar_dineroBanco') }];
     case 'autorizado_cim': case 'parcial_cim': return [cedula, { icono: '📄', texto: t('llevar_cimTimbrado') }, { icono: '🚚', texto: t('llevar_patenteConductor') }];
     case 'retiro_vencido': return [cedula, { icono: '📄', texto: t('llevar_cimTimbrado') }];
-    case 'pendiente_giro': return [cedula, { icono: '📄', texto: t('llevar_autorizacion') }];
-    case 'pendiente_pago': return [cedula, { icono: '📄', texto: t('llevar_giro') }, { icono: '💵', texto: t('llevar_dinero') }];
-    case 'pendiente_visacion': return [cedula, { icono: '🧾', texto: t('llevar_comprobanteCaja') }];
+    case 'pendiente_giro': case 'pendiente_pago': return [cedula];
+    case 'pendiente_visacion': return [cedula];
     case 'autorizado': case 'parcial': return [cedula, { icono: '📄', texto: t('llevar_comprobanteRetiro') }, { icono: '🚚', texto: t('llevar_camion') }];
     default: return [];
   }

@@ -177,7 +177,7 @@ func registrarCIM(ctx context.Context, tx *sql.Tx, p perfil, folio string, e ent
 		return err
 	}
 	if modalidad != modalidadMemoCIM {
-		return conflicto("Este trámite es anterior al memo: sigue con el giro y el pago en Caja municipal")
+		return conflicto("Este trámite es anterior al memo: no lleva CIM")
 	}
 	if anulado {
 		return conflicto("Este memo está anulado. No registres el CIM: el cliente debe pedir un memo nuevo")

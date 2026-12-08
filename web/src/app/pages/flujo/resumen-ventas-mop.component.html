@@ -71,14 +71,14 @@
               @if (antiguos()) {
                 <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', estado: 'antiguos' }">
                   <strong>{{ antiguos() }}</strong>
-                  <span>Del recorrido antiguo con giro y Caja<small>Ya no pueden avanzar: anúlalos y emite un memo nuevo</small></span>
+                  <span>Trámites antiguos sin pagar<small>Son de antes del memo: anúlalos y emite un memo nuevo</small></span>
                   <app-icono class="flecha" nombre="volver" />
                 </a></li>
               }
               @if (alertas.anuladosConGiro) {
                 <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'anulados_giro', estado: 'todos' }">
                   <strong>{{ alertas.anuladosConGiro }}</strong>
-                  <span>Anulados con giro emitido<small>Confirma con Tesorería que no se cobraron</small></span>
+                  <span>Antiguos anulados con orden de pago<small>Confirma con la Municipalidad que no se cobraron</small></span>
                   <app-icono class="flecha" nombre="volver" />
                 </a></li>
               }

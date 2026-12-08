@@ -29,7 +29,7 @@ type estadoPagoPortal struct {
 	Motivo                  string `json:"motivo,omitempty"`
 }
 
-const mensajeCompraPresencial = "Inicia tu trámite en el MOP y paga el giro en Tesorería municipal."
+const mensajeCompraPresencial = "Inicia tu trámite en el MOP: te emiten el memo para pagar en el banco."
 
 func (s *Servidor) usaPagoSimulado() bool {
 	return s.compraDirecta && (s.modoPruebas || s.pagoSimulado)

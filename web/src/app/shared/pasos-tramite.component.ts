@@ -13,11 +13,11 @@ const pasoMemoPorEstado: Record<string, number> = {
   memo_emitido: 2, memo_vencido: 2, autorizado: 5, parcial: 5, retiro_vencido: 5, entregado: 6,
 };
 
-/** Etapas de los trámites anteriores, con giro y pago en Caja municipal. */
+/** Etapas de los trámites anteriores al memo (orden de pago y pago en la Municipalidad). */
 export const pasosTramite = [
   { titulo: 'MOP', detalle: 'Autoriza el material' },
-  { titulo: 'Giro', detalle: 'Atención municipal' },
-  { titulo: 'Caja', detalle: 'Pago municipal' },
+  { titulo: 'Municipalidad', detalle: 'Orden de pago' },
+  { titulo: 'Municipalidad', detalle: 'Pago' },
   { titulo: 'MOP', detalle: 'Autoriza el retiro' },
   { titulo: 'Planta', detalle: 'Carga del material' },
 ] as const;

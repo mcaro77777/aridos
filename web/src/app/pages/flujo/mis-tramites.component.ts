@@ -59,8 +59,6 @@ import { PasosTramiteComponent } from '../../shared/pasos-tramite.component';
               }
             </ul>
             <p>Total <strong>{{ tramite.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></p>
-            @if (tramite.giro) { <p>Giro municipal <strong>{{ tramite.giro }}</strong><app-ayuda termino="giro" etiqueta="Giro" /></p> }
-            @if (tramite.comprobante) { <p>Comprobante de Caja <strong>{{ tramite.comprobante }}</strong><app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></p> }
             @if (tramite.folioRetiro) { <p>Comprobante de retiro <strong>{{ tramite.folioRetiro }}</strong><app-ayuda termino="comprobanteRetiro" etiqueta="Comprobante de retiro" /></p> }
             @if (tramite.token && tramite.comprobante && tramite.estado !== 'anulado') {
               <a class="boton boton--secundario" [href]="'/api/flujo/retiro-qr/' + tramite.token + '/comprobante-pago'" download>Descargar constancia de pago municipal</a>

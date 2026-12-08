@@ -19,7 +19,7 @@ const etapasOcasionales: readonly string[] = ['memo_vencido', 'pendiente_visacio
 const etapas: { clave: Etapa; nombre: string; icono: string }[] = [
   { clave: 'memo_emitido', nombre: 'Memos esperando el CIM', icono: 'tesoreria' },
   { clave: 'memo_vencido', nombre: 'Memos vencidos sin CIM', icono: 'alerta' },
-  { clave: 'pendiente_visacion', nombre: 'Antiguos pagados en Caja, por visar', icono: 'solicitudes' },
+  { clave: 'pendiente_visacion', nombre: 'Antiguos ya pagados, por autorizar', icono: 'solicitudes' },
   { clave: 'autorizado', nombre: 'Listos para retirar', icono: 'camion' },
   { clave: 'parcial', nombre: 'Retiro parcial', icono: 'camion' },
   { clave: 'retiro_vencido', nombre: 'Fuera del plazo de retiro', icono: 'camion' },

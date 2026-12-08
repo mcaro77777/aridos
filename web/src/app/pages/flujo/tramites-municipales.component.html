@@ -15,7 +15,7 @@
         </select></label>
       } @else {
       <label class="campo"><span>Etapa</span><select name="estado" [(ngModel)]="filtro" (ngModelChange)="filtrar()">
-        <option value="todos">Todas las etapas</option>@for (e of clavesMop; track e) { <option [value]="e">{{ estados[e] }}</option> }<option value="antiguos">Recorrido antiguo sin pagar (giro y Caja)</option>
+        <option value="todos">Todas las etapas</option>@for (e of clavesMop; track e) { <option [value]="e">{{ estados[e] }}</option> }<option value="antiguos">Trámites antiguos sin pagar</option>
       </select></label>
       }
       <button type="submit" class="boton boton--secundario"><app-icono nombre="buscar" /> Buscar</button>
@@ -90,7 +90,7 @@
       <h2 id="titulo-siguiente-paso">{{ tarea(t) }}</h2>
       @if (antiguoSinPagar(t)) {
         <p><button type="button" class="boton" (click)="prepararAnulacionAntigua()"><app-icono nombre="cerrar" /> Anular este trámite</button></p>
-      } @else {
+      } @else if (esMemo(t) || oficina() !== 'mop') {
       <app-pasos-tramite [estado]="t.estado" [modalidad]="t.modalidad" />
       }
       @if (oficina() === 'mop' && !antiguoSinPagar(t) && esperaVecino(t) && enlaceWhatsapp(t); as wa) {
@@ -139,7 +139,7 @@
     } @else {
     <article class="tarjeta ficha documento">
       <header class="banda">
-        <div><small class="solo-impresion">Ministerio de Obras Públicas · Rapa Nui</small><h2>{{ t.estado === 'anulado' ? 'Constancia de solicitud anulada' : 'Autorización de disponibilidad' }}</h2><strong>{{ t.folio }}</strong></div>
+        <div><small class="solo-impresion">Ministerio de Obras Públicas · Rapa Nui</small><h2>{{ t.estado === 'anulado' ? 'Constancia de solicitud anulada' : oficina() === 'mop' ? 'Trámite antiguo (antes del memo)' : 'Autorización de disponibilidad' }}</h2><strong>{{ t.folio }}</strong></div>
         <span class="etapa" [attr.data-estado]="t.estado">{{ estados[t.estado] }}</span>
       </header>
       <div class="vecino solo-impresion">
@@ -150,16 +150,18 @@
           <figure class="vecino__qr"><img [src]="'/api/seguimiento/' + t.seguimiento + '/qr'" width="110" height="110" alt="" /><figcaption>Escanea con tu celular para ver en qué va tu trámite</figcaption></figure>
         }
       </div>
-      <app-pasos-tramite class="solo-impresion" [estado]="t.estado" [modalidad]="t.modalidad" />
+      @if (oficina() !== 'mop') { <app-pasos-tramite class="solo-impresion" [estado]="t.estado" [modalidad]="t.modalidad" /> }
       <dl class="datos">
         <div><dt>Solicitante</dt><dd>{{ t.cliente }}</dd></div><div><dt>RUT</dt><dd>{{ t.rut }}</dd></div>
         <div><dt>Planta<app-ayuda termino="planta" etiqueta="Planta" /></dt><dd>{{ t.planta }}@if (t.ubicacion) { <small>{{ t.ubicacion }}</small> }</dd></div><div><dt>Fecha de solicitud</dt><dd>{{ t.creadoEn | date:'dd/MM/yyyy' }}</dd></div>
         @if (t.autorizadoPor) { <div><dt>Autorizó en el MOP</dt><dd>{{ t.autorizadoPor }}</dd></div> }
+        @if (oficina() !== 'mop') {
         @if (t.giro) { <div><dt>Giro municipal<app-ayuda termino="giro" etiqueta="Giro" /></dt><dd>{{ t.giro }}</dd></div> }
         @if (t.comprobante) { <div><dt>Comprobante de Caja<app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></dt><dd>{{ t.comprobante }}</dd></div> }
-        @if (t.fechaPago) { <div><dt>Fecha de pago</dt><dd>{{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
         @if (t.giradoPor) { <div><dt>Registró el giro</dt><dd>{{ t.giradoPor }}</dd></div> }
         @if (t.pagoRegistradoPor) { <div><dt>Acreditó el pago</dt><dd>{{ t.pagoRegistradoPor }}</dd></div> }
+        }
+        @if (t.fechaPago) { <div><dt>Pagado el</dt><dd>{{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
         @if (t.folioRetiro) { <div><dt>Comprobante de retiro<app-ayuda termino="comprobanteRetiro" etiqueta="Comprobante de retiro" /></dt><dd>{{ t.folioRetiro }}</dd></div> }
       </dl>
       <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Cantidad<app-ayuda termino="m3" etiqueta="m³" /></th><th>Precio por m³</th><th>Entregado</th></tr></thead>
@@ -168,7 +170,7 @@
             <td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ m.entregadoM3 | number:'1.0-3' }} m³</td></tr>
         }</tbody>
       </table></div>
-      <div class="banda pie"><p>{{ antiguoSinPagar(t) ? 'Trámite del recorrido antiguo: no se puede continuar. Anúlalo y emite un memo nuevo.' : indicaciones[t.estado] }}</p><div><small>Total del trámite</small><strong class="total">{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div></div>
+      <div class="banda pie"><p>{{ antiguoSinPagar(t) ? 'Trámite del recorrido antiguo: no se puede continuar. Anúlalo y emite un memo nuevo.' : indicaciones[t.estado] }}</p><div><small>Total</small><strong class="total">{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div></div>
       @if (t.motivoAnulacion) { <p><strong>Motivo de anulación</strong> · {{ t.motivoAnulacion }}</p> }
     </article>
     }
@@ -253,8 +255,8 @@
         <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('anular')"><h2>Anular solicitud</h2>
           <p>Los m³ volverán a estar disponibles en la planta.@if (esMemo(t)) { Pide al cliente que no pague este memo. }<app-ayuda termino="anular" etiqueta="Anular" /></p>
           @if (t.giro) {
-            <p class="alerta alerta--info"><span>Este trámite ya tiene el giro <strong>{{ t.giro }}</strong>. Si el vecino lo paga después de anular, Caja cobraría sin entregar material.</span></p>
-            <label class="confirmacion"><input type="checkbox" name="giroSinEfecto" [(ngModel)]="giroSinEfecto" required /> La Municipalidad confirmó que el giro {{ t.giro }} quedó sin efecto.</label>
+            <p class="alerta alerta--info"><span>Este trámite antiguo ya tenía una orden de pago municipal (N° {{ t.giro }}). Avisa a la Municipalidad para que no la cobre.</span></p>
+            <label class="confirmacion"><input type="checkbox" name="giroSinEfecto" [(ngModel)]="giroSinEfecto" required /> La Municipalidad confirmó que esa orden de pago quedó sin efecto.</label>
           }
           <div class="herramientas"><label class="campo"><span>Motivo</span><input name="motivo" required maxlength="255" [(ngModel)]="motivo" /></label>
             <button type="submit" class="boton boton--secundario" [disabled]="enviando() || !motivo.trim() || (!!t.giro && !giroSinEfecto)">Confirmar anulación</button>

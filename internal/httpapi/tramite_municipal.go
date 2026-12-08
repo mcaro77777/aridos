@@ -426,7 +426,7 @@ func (s *Servidor) registrarDocumentoMunicipal(ctx context.Context, tx *sql.Tx, 
 		}
 		// Pendiente de confirmar con la Municipalidad quién deja sin efecto un giro emitido.
 		if giro != "" && !e.GiroSinEfecto {
-			return conflicto("Este trámite ya tiene el giro " + giro + ". Confirma con la Municipalidad que quedó sin efecto antes de anular")
+			return conflicto("Este trámite antiguo tiene la orden de pago " + giro + ". Confirma con la Municipalidad que quedó sin efecto antes de anular")
 		}
 		err = anularReservaMunicipal(ctx, tx, p, orden, retiro, planta, e.Motivo)
 		if err == nil {

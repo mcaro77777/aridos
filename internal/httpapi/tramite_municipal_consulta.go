@@ -93,6 +93,10 @@ type tramiteMunicipal struct {
 	Materiales        []materialMunicipal `json:"materiales"`
 }
 
+// retiroMemoCIMSQL deja en la chancadora solo los retiros con memo y CIM cuando la compra directa
+// está apagada: las ventas antiguas (giro y Caja, compras y ventas presenciales) ya no se entregan.
+const retiroMemoCIMSQL = "EXISTS(SELECT 1 FROM tramites_municipales_aridos tmm WHERE tmm.orden_id=o.id AND tmm.modalidad='memo_cim')"
+
 // soloMemoCIMSQL deja fuera los trámites antiguos con giro y Caja (modalidad giro_caja).
 const soloMemoCIMSQL = "t.modalidad='memo_cim'"
 

@@ -140,6 +140,9 @@ func (s *Servidor) resumenHoyChancadora(w http.ResponseWriter, r *http.Request) 
 	manana := diaHoy.AddDate(0, 0, 1).Format(time.DateOnly)
 	ctx := r.Context()
 	datos := resumenHoyPlanta{Fecha: hoy}
+	if !s.compraDirecta {
+		alcance += " AND " + retiroMemoCIMSQL
+	}
 	err = s.db.QueryRowContext(ctx, `SELECT
 		COALESCE(SUM(q.fecha_retiro=?),0),COALESCE(SUM(IF(q.fecha_retiro=?,reserva.pendiente,0)),0),
 		COALESCE(SUM(q.fecha_retiro<?),0),COALESCE(SUM(q.fecha_retiro=?),0)`+desdeRetiroQR+`

@@ -323,7 +323,7 @@ import { FormatoDirective } from '../../shared/formato.directive';
           <app-ficha-retiro [tokenVenta]="token" (emitiendo)="guardando.set($event)" />
         }
       } @else if (enChancadora && pantalla.clave === 'comprobantes-retiro') {
-        <app-buscar-retiro [mostrarStock]="true" />
+        <app-buscar-retiro />
       } @else if (pantalla.clave === 'correos-copia') {
         <app-correos-copia />
       } @else if (pantalla.clave === 'como-va') {

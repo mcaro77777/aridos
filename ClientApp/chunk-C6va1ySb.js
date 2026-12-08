@@ -1,1 +1,0 @@
-import{n as k}from"./chunk-m3U5PoAz.js";import"./main-OVICJEEF.js";export{k as ComprobanteCompraComponent};

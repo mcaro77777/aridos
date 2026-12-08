@@ -458,6 +458,9 @@ func (s *Servidor) listarRetirosQR(w http.ResponseWriter, r *http.Request) {
 		reservas = ` JOIN LATERAL (SELECT SUM(a.cantidad_m3-a.entregado_m3-a.liberado_m3) AS pendiente
 			FROM reservas_aridos a WHERE a.retiro_id=q.retiro_id AND a.planta_id=q.planta_id) reserva ON TRUE`
 		saldo = "reserva.pendiente"
+		if !s.compraDirecta {
+			alcance += " AND " + retiroMemoCIMSQL
+		}
 		if buscar != "" {
 			// Al buscar un folio también aparecen los retiros completos, para corregir una carga mal registrada.
 			alcance += " AND p.activa=1 AND (" + estadoRetiroQR + ") IN ('autorizado','cerrado')"

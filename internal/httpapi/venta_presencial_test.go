@@ -201,10 +201,8 @@ func TestVentaPresencialMySQL(t *testing.T) {
 			peticion.SetPathValue("recurso", recurso)
 			respuesta := httptest.NewRecorder()
 			s.listarFlujo(respuesta, peticion)
+			// El MOP también los consulta: anota el camión y el conductor al timbrar el CIM.
 			esperado := http.StatusOK
-			if actor.ID == funcionario.ID {
-				esperado = http.StatusForbidden
-			}
 			if respuesta.Code != esperado {
 				t.Fatalf("catálogo %s para %v: %d, esperado %d", recurso, actor.Roles, respuesta.Code, esperado)
 			}

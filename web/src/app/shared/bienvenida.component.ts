@@ -8,7 +8,7 @@ export const recorridos: Record<string, readonly Lamina[]> = {
   mop: [
     { icono: 'inicio', titulo: 'Tú emites el memo', texto: 'Cuando un cliente pide áridos, revisas que haya material y emites el memo. Lo imprimes y se lo entregas para que pague en el banco.' },
     { icono: 'cheque', titulo: 'Después registras el CIM', texto: 'El cliente vuelve con el CIM de la Municipalidad. Coteja su cédula y el total, escribe el folio del CIM, dale la fecha de retiro y timbra el CIM.' },
-    { icono: 'grafico', titulo: 'Tu inicio es un semáforo', texto: 'Verde: lo que puedes autorizar. Amarillo: quién está esperando. Rojo: lo que hay que revisar.' },
+    { icono: 'solicitudes', titulo: 'Tu inicio es Trámites', texto: 'Ahí ves cada memo y en qué paso va. Para atender a un cliente nuevo, presiona «Nueva solicitud». En Resumen ves el semáforo del día.' },
   ],
   atencion: [
     { icono: 'solicitudes', titulo: 'Tú das el giro', texto: 'El vecino llega con la autorización del MOP. Emites el giro en el sistema municipal y escribes aquí su número.' },

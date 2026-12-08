@@ -1,44 +1,66 @@
 <form class="tarjeta ficha solo-pantalla" #formulario="ngForm" ngNativeValidate (ngSubmit)="guardar()" (input)="limpiarErrores()">
   <header class="banda"><h2>Nueva solicitud</h2><button type="button" class="boton boton--texto" (click)="cancelar.emit()" [disabled]="enviando()">Volver</button></header>
-  <fieldset class="sin-borde" [disabled]="enviando()">
-    <legend>Datos del solicitante</legend>
+  <ol class="guia" aria-label="Cómo emitir el memo">
+    <li [class.hecha]="pasoCliente()"><span class="guia__numero" aria-hidden="true">{{ pasoCliente() ? '✓' : '1' }}</span><span><strong>Quién pide</strong><small>RUT o nombre del cliente</small></span></li>
+    <li [class.hecha]="total() > 0 && !hayExceso()"><span class="guia__numero" aria-hidden="true">{{ total() > 0 && !hayExceso() ? '✓' : '2' }}</span><span><strong>Cuánto quiere</strong><small>m³ de cada material</small></span></li>
+    <li><span class="guia__numero" aria-hidden="true">3</span><span><strong>Emite el memo</strong><small>Se imprime para el cliente</small></span></li>
+  </ol>
+  <fieldset class="sin-borde paso" [disabled]="enviando()">
+    <legend><span class="paso__numero" aria-hidden="true">1</span> ¿Quién pide el material?</legend>
+    <p class="paso__ayuda">Escribe el RUT o el nombre. Si el cliente ya vino antes, elígelo de la lista y sus datos se llenan solos.</p>
     <div class="campos">
-      <label class="campo"><span>RUT</span><input name="rut" appFormato="rut" [(ngModel)]="cliente.rut" placeholder="13701161-1" required maxlength="12" spellcheck="false" autocapitalize="characters" [attr.aria-invalid]="errores().rut ? 'true' : null" />@if (errores().rut; as e) { <small class="error-campo">{{ e }}</small> }</label>
+      <div class="campo"><span id="etiqueta-rut">RUT</span><app-buscador-cliente etiqueta="etiqueta-rut" [clientes]="clientes()" [valor]="cliente.rut" (valorChange)="cliente.rut = $event; limpiarErrores()" (elegido)="elegirCliente($event)" [invalido]="!!errores().rut" />@if (errores().rut; as e) { <small class="error-campo">{{ e }}</small> }</div>
       <label class="campo"><span>Nombre</span><input name="nombre" appFormato="nombre" autocomplete="off" [(ngModel)]="cliente.nombre" required maxlength="120" [attr.aria-invalid]="errores().nombre ? 'true' : null" />@if (errores().nombre; as e) { <small class="error-campo">{{ e }}</small> }</label>
       <label class="campo"><span>Apellido</span><input name="apellido" appFormato="nombre" autocomplete="off" [(ngModel)]="cliente.apellido" required maxlength="120" [attr.aria-invalid]="errores().apellido ? 'true' : null" />@if (errores().apellido; as e) { <small class="error-campo">{{ e }}</small> }</label>
       <label class="campo"><span>Celular (opcional)</span><input #telefono name="celular" type="tel" inputmode="numeric" appFormato="celular" pattern="[0-9]{9}" maxlength="9" placeholder="912345678" title="9 dígitos, por ejemplo 912345678" [value]="cliente.celular" (input)="digitarCelular(telefono)" [attr.aria-invalid]="errores().celular ? 'true' : null" />@if (errores().celular; as e) { <small class="error-campo">{{ e }}</small> }</label>
       <label class="campo"><span>Correo (opcional)</span><input type="email" name="correo" inputmode="email" placeholder="nombre@gmail.com" [(ngModel)]="cliente.correo" maxlength="254" [attr.aria-invalid]="errores().correo ? 'true' : null" />@if (errores().correo; as e) { <small class="error-campo">{{ e }}</small> }</label>
     </div>
   </fieldset>
-  <fieldset class="sin-borde" [disabled]="enviando()">
-    <legend>Disponibilidad de material</legend>
+  <fieldset class="sin-borde paso" [disabled]="enviando()">
+    <legend><span class="paso__numero" aria-hidden="true">2</span> ¿Cuánto material quiere?</legend>
     @if (opciones(); as datos) {
-      @if (datos.plantas.length === 1) {
-        <p>Planta <strong>{{ datos.plantas[0].nombre }}</strong></p>
-      } @else if (datos.plantas.length) {
+      @if (datos.plantas.length > 1) {
         <label class="campo"><span>Planta de retiro</span><select name="planta" required [ngModel]="plantaId()" (ngModelChange)="cambiarPlanta($event)">
           <option [ngValue]="null">Selecciona la planta</option>
           @for (p of datos.plantas; track p.id) { <option [ngValue]="p.id">{{ p.nombre }}</option> }
         </select></label>
-      } @else { <p>Tu cuenta necesita una planta asignada para autorizar material.</p> }
+      } @else if (!datos.plantas.length) { <p>Tu cuenta necesita una planta asignada para emitir memos.</p> }
       @if (filas().length) {
-        <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Disponible</th><th>Precio por m³</th><th>Solicitados (m³)</th><th>Aprobados (m³)</th></tr></thead><tbody>
+        <p class="paso__ayuda">Escribe los m³ de cada material. La barra muestra cuánto hay hoy en {{ nombrePlanta() }}: la parte oscura es lo que pide el cliente.</p>
+        <ul class="materiales">
           @for (m of filas(); track m.materialId) {
-            <tr><td><app-material [nombre]="m.nombre" /></td><td>{{ m.disponibleM3 | number:'1.0-3' }} m³</td><td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td>
-              <td><input type="text" inputmode="decimal" appFormato="decimal" maxlength="12" [attr.aria-label]="'m³ solicitados de ' + m.nombre" [name]="'sol-' + m.materialId" placeholder="0" [ngModel]="m.valores.solicitada" (ngModelChange)="editarCantidad(m, 'solicitada', $event)" /></td>
-              <td><input type="text" inputmode="decimal" appFormato="decimal" maxlength="12" [attr.aria-label]="'m³ aprobados de ' + m.nombre" [name]="'apr-' + m.materialId" placeholder="0" [ngModel]="m.valores.aprobada" (ngModelChange)="editarCantidad(m, 'aprobada', $event)" /></td>
-            </tr>
+            <li class="material-fila" [class.excede]="m.excede" [style.--mat-color]="m.estilo.color" [style.--mat-fondo]="m.estilo.fondo">
+              <div class="material-fila__nombre"><app-material [nombre]="m.nombre" /><small>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }} por m³</small></div>
+              <div class="material-fila__stock">
+                <div class="barra" role="img" [attr.aria-label]="'Hay ' + (m.disponibleM3 | number:'1.0-3') + ' m³ de ' + m.nombre + (m.pedidoM3 ? ', el cliente pide ' + (m.pedidoM3 | number:'1.0-3') + ' m³' : '')">
+                  <span class="barra__hay" [style.width.%]="m.anchoHay"></span>
+                  <span class="barra__pide" [style.width.%]="m.anchoPide"></span>
+                </div>
+                <small>
+                  @if (m.excede) { <strong>No alcanza: hay {{ m.disponibleM3 | number:'1.0-3' }} m³.</strong> Pide como máximo esa cantidad. }
+                  @else if (m.pedidoM3) { Hay {{ m.disponibleM3 | number:'1.0-3' }} m³ · después de este memo quedan {{ m.disponibleM3 - m.pedidoM3 | number:'1.0-3' }} m³ }
+                  @else { Hay {{ m.disponibleM3 | number:'1.0-3' }} m³ disponibles · {{ m.camionesHay }} }
+                </small>
+              </div>
+              <label class="material-fila__cantidad"><span>m³ que pide</span>
+                <input type="text" inputmode="decimal" appFormato="decimal" maxlength="12" [name]="'sol-' + m.materialId" placeholder="0" [ngModel]="m.valor" (ngModelChange)="editarCantidad(m, $event)" [attr.aria-invalid]="m.invalida ? 'true' : null" />
+                @if (m.subtotal) { <small>{{ m.camionesPide }} · {{ m.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small> }
+              </label>
+            </li>
           }
-        </tbody></table></div>
+        </ul>
       } @else if (plantaId()) { <p>No hay material disponible con tarifa vigente en esta planta.</p> }
     } @else if (!error()) { <p role="status">Consultando existencias…</p> }
   </fieldset>
   @if (error()) { <div class="alerta alerta--error" role="alert">{{ error() }} @if (!opciones()) { <button class="boton boton--texto" type="button" (click)="cargarOpciones()">Reintentar</button> }</div> }
-  <footer class="banda pie"><div><small>Total del memo</small><strong class="total">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
+  <footer class="banda pie">
+    <div><small><span class="paso__numero" aria-hidden="true">3</span> Total del memo</small><strong class="total">{{ total() | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div>
     <div class="acciones-pie">
-    <button type="button" class="boton boton--secundario" (click)="imprimirPresupuesto()" [disabled]="enviando() || total() <= 0"><span aria-hidden="true">🖨️</span> Imprimir presupuesto (sin reservar)</button>
-    <button type="submit" class="boton" [disabled]="enviando() || !filas().length"><app-icono nombre="cheque" />{{ enviando() ? 'Registrando…' : 'Emitir memo y reservar material' }}</button>
-    </div></footer>
+      <button type="button" class="boton boton--secundario" (click)="imprimirPresupuesto()" [disabled]="enviando() || total() <= 0"><span aria-hidden="true">🖨️</span> Solo cotizar (no aparta material)</button>
+      <button type="submit" class="boton" [disabled]="enviando() || !filas().length"><app-icono nombre="cheque" />{{ enviando() ? 'Emitiendo…' : 'Emitir memo' }}</button>
+    </div>
+    <p class="pie__ayuda">Al emitir el memo, el material queda apartado por 15 días. Imprímelo y entrégalo al cliente para que pague en el banco.</p>
+  </footer>
 </form>
 @if (presupuesto(); as p) {
   <section class="documento presupuesto solo-impresion" aria-label="Presupuesto para imprimir">

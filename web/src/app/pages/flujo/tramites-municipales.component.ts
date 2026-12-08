@@ -371,13 +371,16 @@ export class TramitesMunicipalesComponent implements OnInit {
     if (oficina === 'atencion') return t.estado === 'pendiente_pago' ? 'El giro ya está registrado. El vecino debe pagarlo en la Caja municipal.' : 'El giro ya está pagado. No hay nada pendiente en Atención municipal.';
     if (oficina === 'tesoreria' && t.estado === 'pendiente_pago') return 'Recibe el pago de ' + clp.format(t.total) + ' y escribe el número, la fecha y el monto del comprobante de Caja.';
     if (oficina === 'tesoreria') return t.comprobante ? 'Este giro ya está pagado con el comprobante ' + t.comprobante + '. No lo cobres de nuevo.' : 'Este trámite todavía no tiene giro. Envía al vecino a Atención municipal.';
-    if (t.estado === 'memo_emitido') return 'Entrega el memo impreso al cliente. Cuando vuelva con el CIM, coteja su cédula y el total, timbra el CIM y registra aquí su folio con la fecha de retiro.';
+    if (t.estado === 'memo_emitido') return 'Imprime el memo y entrégaselo al cliente. Con él paga en el banco y pide el CIM en la Municipalidad. Cuando vuelva con el CIM, revisa su cédula y regístralo aquí.';
     if (t.estado === 'memo_vencido') return 'El memo venció sin CIM y su material quedó libre. Si el cliente pagó antes del vencimiento, registra el CIM; si no, emite un memo nuevo.';
     if (t.estado === 'retiro_vencido') return 'Pasó el plazo de retiro. ' + this.saldo(t) + ' Da una nueva fecha si corresponde (fuerza mayor o acuerdo con el cliente).';
     if (this.esMemo(t) && (t.estado === 'autorizado' || t.estado === 'parcial')) {
       return 'El cliente retira en ' + t.planta + (t.fechaRetiro ? ' el ' + t.fechaRetiro.split('-').reverse().join('/') : '') + ' con el CIM timbrado. ' + this.saldo(t);
     }
     if (t.estado === 'pendiente_visacion') return 'Revisa la cédula y el comprobante de Caja, y autoriza el retiro.';
+    if ((t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago') && oficina === 'mop') {
+      return 'Este trámite es del recorrido antiguo con giro y Caja, que ya no se usa. Anúlalo (abajo) y emite un memo nuevo al cliente.';
+    }
     if (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago') return 'Entrega esta autorización impresa al vecino. ' + indicaciones[t.estado];
     if (t.estado === 'autorizado' || t.estado === 'parcial') return 'El vecino ya puede retirar en ' + t.planta + '. ' + this.saldo(t);
     return indicaciones[t.estado];

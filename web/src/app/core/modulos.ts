@@ -10,8 +10,8 @@ export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', '
 export const seccionesTesoreria = new Set(['tramites', 'abonos', 'rendiciones']);
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes', 'pagos', 'inventario']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
-// El MOP parte en el resumen del día, que muestra lo que requiere su acción.
-export const seccionesMop = ['resumen-ventas', 'dashboard', 'tramites', 'inventario'];
+// El MOP parte en Trámites: ahí emite el memo y sigue cada trámite hasta el retiro.
+export const seccionesMop = ['tramites', 'resumen-ventas', 'dashboard', 'inventario'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
@@ -28,8 +28,8 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
     descripcion: 'Consulta el stock de la planta y registra las entregas de áridos.',
   },
   {
-    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'resumen-ventas',
-    descripcion: 'Autoriza la disponibilidad de material y habilita los retiros pagados.',
+    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'tramites',
+    descripcion: 'Emite el memo, registra el CIM y da la fecha de retiro.',
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',

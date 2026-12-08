@@ -62,6 +62,7 @@ func (s *Servidor) registrarRutasTramitesMunicipales(mux *http.ServeMux) {
 	registrar("GET "+base, s.listarTramitesMunicipales, lectores...)
 	registrar("GET "+base+"/{folio}", s.obtenerTramiteMunicipal, lectores...)
 	registrar("GET "+base+"/opciones", s.opcionesTramiteMunicipal, "mop")
+	registrar("GET "+base+"/clientes", s.clientesTramiteMunicipal, "mop")
 	registrar("GET "+base+"/resumen-dia", s.resumenDiaMunicipal, "mop", "atencion_municipal", "tesoreria")
 	registrar("GET "+base+"/tiempos", s.tiemposTramites, "mop")
 	registrar("POST "+base, s.crearTramiteMunicipal, "mop")

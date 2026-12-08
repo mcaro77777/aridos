@@ -55,6 +55,7 @@ const encabezadosTesoreria: Record<string, { titulo: string; ayuda: string }> = 
 };
 
 const encabezadosMop: Record<string, { titulo: string; ayuda: string }> = {
+  tramites: { titulo: 'Trámites', ayuda: 'Emite el memo con «Nueva solicitud» y sigue cada trámite hasta que el cliente retira en la planta.' },
   'comprobantes-retiro': { titulo: 'Ventas directas', ayuda: 'Consulta las compras registradas y sus retiros.' },
   'venta-presencial': { titulo: 'Venta presencial', ayuda: 'Ingresa los datos del cliente, el material y el medio de pago.' },
   panel: { titulo: 'Resumen', ayuda: 'Revisa las compras, la recaudación y las entregas por período.' },

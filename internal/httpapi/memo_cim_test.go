@@ -3,7 +3,9 @@ package httpapi
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
@@ -164,6 +166,27 @@ func TestMemoCIMMySQL(t *testing.T) {
 	}
 	if detalle(otro).NumeroMemo != f.NumeroMemo+1 {
 		t.Fatal("El número de memo no es correlativo")
+	}
+	// La lista de clientes del formulario trae cada RUT una vez, con sus datos del último trámite.
+	{
+		w := httptest.NewRecorder()
+		s.clientesTramiteMunicipal(w, httptest.NewRequest("GET", "/api/tramites-municipales/clientes", nil))
+		var clientes []clienteTramite
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &clientes) != nil {
+			t.Fatalf("clientes: %d %s", w.Code, w.Body.String())
+		}
+		vistos := 0
+		for _, c := range clientes {
+			if c.RUT == "17059670-6" {
+				vistos++
+				if c.Nombre != "Hopu Manu Nicolás" || c.Apellido != "Rapu Tuki" || c.Correo != "vecino@example.test" {
+					t.Fatalf("datos del cliente: %+v", c)
+				}
+			}
+		}
+		if vistos != 1 {
+			t.Fatalf("el RUT debe aparecer una vez y aparece %d", vistos)
+		}
 	}
 	// Los pasos de giro y Caja no aplican a los memos.
 	err = transaccion(func(tx *sql.Tx) error {

@@ -329,3 +329,47 @@ func (s *Servidor) opcionesTramiteMunicipal(w http.ResponseWriter, r *http.Reque
 	}
 	escribirJSON(w, 200, map[string]any{"plantas": plantas, "materiales": materiales})
 }
+
+// clienteTramite son los datos con que el MOP atendió antes a un RUT, para no escribirlos de nuevo.
+type clienteTramite struct {
+	RUT      string `json:"rut"`
+	Nombre   string `json:"nombre"`
+	Apellido string `json:"apellido"`
+	Celular  string `json:"celular"`
+	Correo   string `json:"correo"`
+}
+
+const maximoClientesTramite = 5000
+
+// clientesTramiteMunicipal lista cada RUT atendido una vez, con los datos de su trámite más reciente.
+// Suma los RUT de las ventas presenciales que aún no tienen trámite, con el nombre completo en Nombre.
+func (s *Servidor) clientesTramiteMunicipal(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.db.QueryContext(r.Context(), `SELECT rut,nombre,apellido,celular,correo FROM (
+			SELECT t.rut,t.nombre,t.apellido,t.celular,t.correo,t.creado_en AS fecha,
+				ROW_NUMBER() OVER (PARTITION BY t.rut ORDER BY t.creado_en DESC,t.operacion DESC) AS n
+			FROM tramites_municipales_aridos t
+		) x WHERE n=1
+		UNION ALL
+		SELECT c.rut,s.nombre,'','','' FROM clientes_presenciales_aridos c JOIN solicitantes s ON s.id=c.solicitante_id
+		WHERE s.activo=1 AND NOT EXISTS(SELECT 1 FROM tramites_municipales_aridos t WHERE t.rut=c.rut)
+		ORDER BY nombre,apellido,rut LIMIT ?`, maximoClientesTramite)
+	if err != nil {
+		s.errorTramite(w, err)
+		return
+	}
+	defer rows.Close()
+	clientes := []clienteTramite{}
+	for rows.Next() {
+		var c clienteTramite
+		if err = rows.Scan(&c.RUT, &c.Nombre, &c.Apellido, &c.Celular, &c.Correo); err != nil {
+			s.errorFlujo(w, err)
+			return
+		}
+		clientes = append(clientes, c)
+	}
+	if err = rows.Err(); err != nil {
+		s.errorTramite(w, err)
+		return
+	}
+	escribirJSON(w, 200, clientes)
+}

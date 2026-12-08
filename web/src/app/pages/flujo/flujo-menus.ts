@@ -80,7 +80,7 @@ export const secciones: Seccion[] = [
   { clave: 'inventario', titulo: 'Inventario', ayuda: 'Consulta el saldo y el historial de cada material por planta.', roles: [operador, atencion, tesoreria, mop, 'administrador'], acciones: [] },
   // Conserva el destino de los enlaces antiguos de /gestion.
   { clave: 'movimientos', titulo: 'Movimientos de stock', ayuda: 'Consulta producción, ingresos, ajustes, reservas y salidas.', roles: [operador, mop], acciones: [] },
-  { clave: 'comprobantes-retiro', titulo: 'Entregas', ayuda: 'Busca el comprobante y registra cuánto material se lleva el cliente.', roles: [mop, operador, tesoreria], acciones: [] },
+  { clave: 'comprobantes-retiro', titulo: 'Entregas', ayuda: 'Busca el CIM del cliente, revisa su cédula y registra qué camión se lleva el material.', roles: [mop, operador, tesoreria], acciones: [] },
   { clave: 'retiros', titulo: 'Retiros autorizados', ayuda: 'Coordina la llegada del camión para cargar los materiales reservados.', roles: [operador, tesoreria, mop], acciones: [
     { clave: 'coordinar', titulo: 'Programar viaje', roles: [operador], campos: [
       ['id', 'Retiro autorizado', 'retiros', true], ['planta', 'Planta', 'plantas', true], ['fecha', 'Fecha del viaje', 'date', true], ['nota', 'Horario o indicaciones', 'text'],

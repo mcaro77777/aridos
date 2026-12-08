@@ -1,38 +1,45 @@
 <form class="formulario-dialogo" (ngSubmit)="revisando() ? registrar() : revisar()" aria-labelledby="titulo-dialogo-entrega-venta">
   <fieldset class="paso" [disabled]="revisando()">
-    <legend>1. Verifica los documentos</legend>
-    @if (compra().cim) {
-      <p>Memo N° <strong>{{ compra().memo }}</strong> · CIM <strong>{{ compra().cim }}</strong></p>
-    } @else if (compra().comprobanteCaja) {
-      <p>Giro municipal <strong>{{ compra().giroMunicipal }}</strong> · Comprobante de Caja <strong>{{ compra().comprobanteCaja }}</strong></p>
-    }
-    <p class="titular">Titular <strong>{{ compra().cliente }}</strong> · RUT <strong>{{ rut() }}</strong><br><small>Compara este nombre y RUT con la cédula que te muestran.</small></p>
+    <legend><span class="numero" aria-hidden="true">1</span> Revisa los papeles del cliente</legend>
+    <dl class="documento">
+      @if (compra().cim) {
+        <div><dt>Memo N°</dt><dd>{{ compra().memo }}</dd></div>
+        <div><dt>CIM</dt><dd>{{ compra().cim }}</dd></div>
+      } @else if (compra().comprobanteCaja) {
+        <div><dt>Giro municipal</dt><dd>{{ compra().giroMunicipal }}</dd></div>
+        <div><dt>Comprobante de Caja</dt><dd>{{ compra().comprobanteCaja }}</dd></div>
+      }
+      <div><dt>Titular</dt><dd>{{ compra().cliente }}</dd></div>
+      <div><dt>RUT</dt><dd>{{ rut() }}</dd></div>
+      @if (compra().comprobante?.fechaRetiro; as acordada) { <div><dt>Fecha de retiro</dt><dd>{{ acordada.split('-').reverse().join('/') }}</dd></div> }
+    </dl>
+    <p class="ayuda-paso">Pide la cédula y {{ compra().cim ? 'el CIM timbrado por el MOP' : 'el comprobante de retiro' }}. El nombre y el RUT deben ser iguales a los de arriba.</p>
     <div class="campos">
       <label class="campo">
-        <span class="campo__etiqueta">Folio del CIM timbrado<app-ayuda termino="cim" etiqueta="CIM" /></span>
+        <span class="campo__etiqueta">{{ compra().cim ? 'Folio del CIM que te muestran' : 'Folio del comprobante de retiro' }}@if (compra().cim) { <app-ayuda termino="cim" etiqueta="CIM" /> }</span>
         <input type="text" name="folioComprobante" [ngModel]="folio()" (ngModelChange)="folio.set($event); identidadVerificada.set(false)" [disabled]="guardando()" maxlength="32" autocomplete="off" required
-          placeholder="Ej. 95863" [attr.aria-invalid]="folio().trim() && !folioCoincide() ? 'true' : null" aria-describedby="folio-cotejo">
+          [placeholder]="compra().cim ? 'Ej. 95863' : 'Ej. RET-…'" [attr.aria-invalid]="folio().trim() && !folioCoincide() ? 'true' : null" aria-describedby="folio-cotejo">
         @if (folio().trim()) {
-          <small id="folio-cotejo" [class.coincide]="folioCoincide()" [class.error-campo]="!folioCoincide()">{{ folioCoincide() ? '✓ Coincide con este retiro' : '✗ No coincide con este retiro' }}</small>
+          <small id="folio-cotejo" [class.coincide]="folioCoincide()" [class.error-campo]="!folioCoincide()">{{ folioCoincide() ? '✓ Coincide con este retiro' : '✗ No coincide: revisa el número' }}</small>
         }
       </label>
     </div>
     <label class="verificacion">
       <input type="checkbox" name="identidadVerificada" [ngModel]="identidadVerificada()" (ngModelChange)="identidadVerificada.set($event)" [disabled]="guardando()" required>
-      La cédula corresponde al titular y {{ compra().cim ? 'el CIM tiene el timbre de agua del MOP' : 'el comprobante tiene timbre seco' }}.
+      Revisé la cédula y {{ compra().cim ? 'el CIM tiene el timbre de agua del MOP' : 'el comprobante tiene timbre seco' }}.
     </label>
   </fieldset>
 
   <fieldset class="paso" [disabled]="revisando()">
-    <legend>2. Elige cuánto vas a entregar</legend>
+    <legend><span class="numero" aria-hidden="true">2</span> ¿Cuánto lleva este camión?</legend>
     <div class="opciones-entrega">
       <label class="opcion-entrega" [class.opcion-entrega--activa]="modo() === 'total'">
         <input type="radio" name="modo" value="total" [ngModel]="modo()" (ngModelChange)="modo.set($event)" [disabled]="guardando()">
-        Entregar todo lo pendiente ({{ totalPendiente() | number:'1.0-3' }} m³)
+        Todo lo que falta ({{ totalPendiente() | number:'1.0-3' }} m³)
       </label>
       <label class="opcion-entrega" [class.opcion-entrega--activa]="modo() === 'parcial'">
         <input type="radio" name="modo" value="parcial" [ngModel]="modo()" (ngModelChange)="modo.set($event)" [disabled]="guardando()">
-        Entregar una parte
+        Solo una parte (otro camión vuelve por el resto)
       </label>
     </div>
     <ul class="materiales" aria-label="Saldo pendiente por material">
@@ -65,26 +72,27 @@
 
   @if (modo()) {
     <fieldset class="paso" [disabled]="revisando()">
-      <legend>3. Registra el viaje</legend>
+      <legend><span class="numero" aria-hidden="true">3</span> ¿Qué camión y quién maneja?</legend>
+      <p class="ayuda-paso">Anota lo que te dice el cliente. Si la patente o el conductor son nuevos, se guardan solos.</p>
       <div class="campos campos--viaje">
-        <label class="campo">
-          <span class="campo__etiqueta">Fecha de carga</span>
-          <input type="date" name="fecha" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="guardando()" required
-            [attr.min]="fechaMinima()" [attr.max]="hoy" [attr.aria-invalid]="!fechaValida() ? 'true' : null">
-          @if (compra().comprobante?.fechaRetiro; as acordada) { <small>Fecha acordada en el MOP: {{ acordada.split('-').reverse().join('/') }}</small> }
-        </label>
-        <label class="campo">
-          <span class="campo__etiqueta">Conductor</span>
-          <input type="text" name="conductor" list="lista-choferes" [ngModel]="conductor()" (ngModelChange)="conductor.set($event)" [disabled]="guardando()" required maxlength="120" autocomplete="off" placeholder="Nombre que indica el cliente">
-          <datalist id="lista-choferes">@for (opcion of choferes(); track opcion.id) { <option [value]="opcion.nombre ?? ''"></option> }</datalist>
-          @if (conductor().trim() && !chofer()) { <small>Nuevo: se agregará al catálogo</small> }
-        </label>
         <label class="campo">
           <span class="campo__etiqueta">Patente del camión</span>
           <input type="text" name="patente" list="lista-patentes" [ngModel]="patenteEscrita()" (ngModelChange)="patenteEscrita.set($event)" [disabled]="guardando()" required maxlength="10" autocomplete="off" placeholder="Ej. BBBB12"
             [attr.aria-invalid]="patenteEscrita().trim() && !vehiculo() && !patenteValida() ? 'true' : null">
           <datalist id="lista-patentes">@for (opcion of vehiculos(); track opcion.id) { <option [value]="opcion.patente ?? ''"></option> }</datalist>
-          @if (patenteEscrita().trim() && !vehiculo()) { <small [class.error-campo]="!patenteValida()">{{ patenteValida() ? 'Nueva: se agregará al catálogo' : 'Usa 5 o 6 letras y números' }}</small> }
+          @if (patenteEscrita().trim() && !vehiculo()) { <small [class.error-campo]="!patenteValida()">{{ patenteValida() ? 'Patente nueva' : 'Usa 5 o 6 letras y números' }}</small> }
+        </label>
+        <label class="campo">
+          <span class="campo__etiqueta">Conductor</span>
+          <input type="text" name="conductor" list="lista-choferes" [ngModel]="conductor()" (ngModelChange)="conductor.set($event)" [disabled]="guardando()" required maxlength="120" autocomplete="off" placeholder="Nombre y apellido">
+          <datalist id="lista-choferes">@for (opcion of choferes(); track opcion.id) { <option [value]="opcion.nombre ?? ''"></option> }</datalist>
+          @if (conductor().trim() && !chofer()) { <small>Conductor nuevo</small> }
+        </label>
+        <label class="campo">
+          <span class="campo__etiqueta">Fecha de carga</span>
+          <input type="date" name="fecha" [ngModel]="fecha()" (ngModelChange)="fecha.set($event)" [disabled]="guardando()" required
+            [attr.min]="fechaMinima()" [attr.max]="hoy" [attr.aria-invalid]="!fechaValida() ? 'true' : null">
+          <small>Normalmente es hoy.</small>
         </label>
       </div>
       @if (errorCatalogos()) {

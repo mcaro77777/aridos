@@ -322,7 +322,7 @@ import { FormatoDirective } from '../../shared/formato.directive';
           <app-ficha-retiro [tokenVenta]="token" (emitiendo)="guardando.set($event)" />
         }
       } @else if (enChancadora && pantalla.clave === 'comprobantes-retiro') {
-        <app-buscar-retiro />
+        <app-buscar-retiro [mostrarStock]="true" />
       } @else if (pantalla.clave === 'correos-copia') {
         <app-correos-copia />
       } @else if (pantalla.clave === 'como-va') {
@@ -617,7 +617,7 @@ export class FlujoComponent {
     }
     const permitidas = visibles.filter((s) => s.roles.includes(rol) || (rol === 'administrador' && s.roles.length === 0))
       .filter((s) => rol !== 'administrador' || !seccionesOcultasAdministracion.has(s.clave))
-      .filter((s) => !this.enChancadora || s.clave === 'inventario' || s.clave === 'comprobantes-retiro')
+      .filter((s) => !this.enChancadora || s.clave === 'comprobantes-retiro')
       .filter((s) => !this.enAtencion || s.clave === 'tramites')
       .filter((s) => !this.enTesoreria || seccionesTesoreria.has(s.clave))
       .map((s) => this.enTesoreria ? { ...s, ...encabezadosTesoreria[s.clave] }

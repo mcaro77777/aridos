@@ -1,8 +1,13 @@
 :host { display: block; min-width: 0; }
 .formulario-dialogo { display: grid; gap: .85rem; }
 .paso { min-width: 0; margin: 0; padding: 0; border: 0; }
-.paso legend { margin-bottom: .45rem; padding: 0; font-weight: 700; }
-.paso + .paso { border-top: 1px solid var(--borde); }
+.paso legend { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; padding: 0; font-weight: 700; font-size: 1.02rem; }
+.numero { flex: none; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--primario); color: #fff; font-size: .85rem; }
+.ayuda-paso { margin: 0 0 .55rem; color: var(--texto-suave); font-size: .92rem; }
+.documento { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; margin: 0 0 .6rem; padding: .7rem .85rem; border-radius: var(--radio-control); background: var(--campo); }
+.documento dt { font-size: .78rem; color: var(--texto-suave); }
+.documento dd { margin: .1rem 0 0; font-weight: 700; }
+.paso + .paso { padding-top: .85rem; border-top: 1px solid var(--borde); }
 .paso + .paso legend { padding-right: .65rem; }
 .opciones-entrega, .campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
 .campos--viaje { grid-template-columns: repeat(3, minmax(0, 1fr)); }

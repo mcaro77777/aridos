@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -11,13 +11,14 @@ import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
 import { LectorQrComponent } from '../../shared/lector-qr.component';
 import { EntregaVentaDialogoComponent } from './entrega-venta-dialogo.component';
+import { InventarioChancadoraComponent } from '../flujo/inventario-chancadora.component';
 
 type RetiroPendiente = ResumenRetiroQr & { fechaRetiro: string | null; pendienteM3: number; cim?: string; memo?: string };
 type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; atrasados: number; cargas: number; cargadoM3: number; retirosManana: number };
 
 @Component({
   selector: 'app-buscar-retiro',
-  imports: [DatePipe, DecimalPipe, FormsModule, EstadoVacioComponent, IconoComponent, EntregaVentaDialogoComponent, LectorQrComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, EstadoVacioComponent, IconoComponent, EntregaVentaDialogoComponent, LectorQrComponent, InventarioChancadoraComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (aviso()) { <p class="alerta alerta--exito" role="status">{{ aviso() }}</p> }
@@ -51,25 +52,25 @@ type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; a
           }
         </div>
       </form>
-      <p class="ayuda-correccion">¿Registraste mal una carga? Busca el folio, abre el retiro y usa «Me equivoqué, corregir esta carga».</p>
+      <p class="ayuda-correccion">Presiona <strong>Entregar</strong> cuando llegue el camión. ¿Registraste mal una carga? Ábrela de nuevo y usa «Me equivoqué, corregir esta carga».</p>
       @if (error()) { <p class="alerta alerta--error" role="alert">{{ error() }}</p> }
       @if (cargando()) {
         <p class="cargando" role="status">Buscando entregas…</p>
       } @else if (filas().length) {
         <div class="tabla-contenedor">
           <table class="tabla tabla--adaptable">
-            <thead><tr><th scope="col">Compra</th><th scope="col">Cliente</th><th scope="col">Planta</th><th scope="col">Fecha de retiro</th><th scope="col" class="numero">Por entregar</th><th scope="col">Acción</th></tr></thead>
+            <thead><tr><th scope="col">CIM / Memo</th><th scope="col">Cliente</th><th scope="col">Planta</th><th scope="col">Fecha de retiro</th><th scope="col" class="numero">Por entregar</th><th scope="col">Acción</th></tr></thead>
             <tbody>
               @for (fila of filas(); track fila.token) {
                 <tr>
-                  <td data-etiqueta="Compra"><div><strong>{{ fila.cim ? 'CIM ' + fila.cim : fila.folio }}</strong><small>{{ fila.memo ? 'Memo N° ' + fila.memo : 'Comprobante ' + fila.comprobante }}@if (fila.fechaRetiro) { · retiro el {{ fila.fechaRetiro.split('-').reverse().join('/') }} }</small></div></td>
+                  <td data-etiqueta="CIM / Memo"><div><strong>{{ fila.cim ? 'CIM ' + fila.cim : fila.folio }}</strong><small>{{ fila.memo ? 'Memo N° ' + fila.memo : 'Recorrido antiguo · comprobante ' + fila.comprobante }}</small></div></td>
                   <td data-etiqueta="Cliente">{{ fila.cliente }}</td>
                   <td data-etiqueta="Planta">{{ fila.planta }}</td>
                   <td data-etiqueta="Fecha de retiro">{{ (fila.fechaRetiro | date:'dd/MM/yyyy') || 'Sin registrar' }}@if (fila.fechaRetiro === hoy) { <span class="insignia insignia--confirmada">Hoy</span> }</td>
                   <td data-etiqueta="Por entregar" class="numero"><strong>{{ fila.pendienteM3 | number:'1.0-3' }} m³</strong></td>
                   <td data-etiqueta="Acción">
                     @if (fila.pendienteM3 > 0) {
-                      <button class="boton" type="button" [attr.aria-label]="'Entregar compra ' + fila.folio" (click)="abrir(fila.token)"><app-icono nombre="camion" /> Entregar</button>
+                      <button class="boton" type="button" [attr.aria-label]="'Entregar ' + (fila.cim ? 'CIM ' + fila.cim : fila.folio)" (click)="abrir(fila.token)"><app-icono nombre="camion" /> Entregar</button>
                     } @else {
                       <button class="boton boton--secundario" type="button" [attr.aria-label]="'Ver cargas de la compra ' + fila.folio" (click)="abrir(fila.token)">Ver cargas</button>
                     }
@@ -88,6 +89,13 @@ type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; a
           icono="camion" />
       }
     </section>
+    @if (mostrarStock()) {
+      <section class="stock" aria-labelledby="titulo-stock-planta">
+        <h2 id="titulo-stock-planta">Stock de la planta</h2>
+        <p class="stock__ayuda">Disponible es lo que queda libre. Reservado es lo que ya tiene memo y espera retiro: se descuenta al registrar cada carga.</p>
+        <app-inventario-chancadora [compacto]="true" [ambitoChancadora]="true" />
+      </section>
+    }
     <app-entrega-venta-dialogo [token]="tokenEntrega()" (cerrar)="cerrar()" (registrado)="entregaRegistrada($event)" />
     @if (escaneando()) { <app-lector-qr (leido)="qrLeido($event)" (cerrar)="escaneando.set(false)" /> }
   `,
@@ -101,6 +109,9 @@ type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; a
     .hoy__dato--aviso { border-color: #d97706; background: #fff7ed; }
     .visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     @media (max-width: 600px) { .hoy { grid-template-columns: 1fr 1fr; } .hoy__dato strong { font-size: 1.35rem; } }
+    .stock { display: grid; gap: .45rem; min-width: 0; }
+    .stock h2 { margin: .4rem 0 0; font-size: 1.15rem; }
+    .stock__ayuda { margin: 0; color: var(--texto-suave); font-size: .9rem; }
     .ayuda-correccion { margin: 0; padding: .5rem .9rem; font-size: .85rem; color: var(--texto-suave); }
     td .insignia { margin-left: .35rem; }
     .buscador { display: flex; align-items: end; gap: .65rem; flex-wrap: wrap; padding: .65rem .9rem; border-bottom: 1px solid var(--borde); }
@@ -125,6 +136,9 @@ type ResumenHoy = { fecha: string; retirosHoy: number; pendienteHoyM3: number; a
   `],
 })
 export class BuscarRetiroComponent implements OnInit {
+  /** En la chancadora el stock va bajo las entregas: así no necesita otra pestaña. */
+  readonly mostrarStock = input(false);
+  private readonly stock = viewChild(InventarioChancadoraComponent);
   readonly hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
   private readonly http = inject(HttpClient);
   private readonly ruta = inject(ActivatedRoute);
@@ -221,6 +235,7 @@ export class BuscarRetiroComponent implements OnInit {
 
   entregaRegistrada(ficha: FichaRetiroQr): void {
     this.cerrar();
+    this.stock()?.actualizar();
     const pendiente = ficha.materiales.reduce((total, material) => total + material.pendienteM3, 0);
     this.aviso.set(ficha.estado === 'cerrado'
       ? `Entrega completada para la compra ${ficha.folio}.`

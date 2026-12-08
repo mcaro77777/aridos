@@ -37,7 +37,8 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly choferes = signal<Catalogo['filas']>([]);
   readonly vehiculos = signal<Catalogo['filas']>([]);
   readonly cantidades = signal<Record<number, number | null>>({});
-  readonly modo = signal<ModoEntrega | null>(null);
+  /** Lo común es que el camión lleve todo lo pendiente; la planta cambia a «una parte» si no cabe. */
+  readonly modo = signal<ModoEntrega | null>('total');
   readonly cargando = signal(false);
   readonly guardando = signal(false);
   readonly errorCatalogos = signal('');
@@ -96,15 +97,15 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly saldoTrasCarga = computed(() => Math.max(0,
     this.materiales().reduce((total, material) => total + material.pendienteM3, 0) - this.volumenCarga()));
   readonly indicacion = computed(() => {
-    if (!this.modo()) return 'Elige cuánto vas a entregar.';
+    if (!this.modo()) return 'Elige cuánto lleva este camión.';
     if (!this.cantidadesValidas()) return 'Corrige las cantidades de la carga.';
     if (!this.lineas().length) return 'Escribe la cantidad que cargas de al menos un material.';
-    if (!this.fecha() || !this.conductor().trim() || !this.patenteEscrita().trim()) return 'Completa la fecha, el conductor y la patente que indica el cliente.';
+    if (!this.fecha() || !this.conductor().trim() || !this.patenteEscrita().trim()) return 'Escribe la patente y el conductor que te indica el cliente.';
     if (!this.vehiculo() && !this.patenteValida()) return 'Revisa la patente: 5 o 6 letras y números, por ejemplo BBBB12.';
     if (!this.fechaValida()) return 'La fecha de carga debe estar entre la emisión del comprobante y hoy.';
-    if (!this.folio().trim()) return 'Escribe el folio del CIM timbrado que presenta el cliente.';
-    if (!this.folioCoincide()) return 'El folio escrito no coincide con este retiro. Revisa el CIM timbrado.';
-    if (!this.identidadVerificada()) return 'Marca la casilla cuando hayas revisado ambos documentos.';
+    if (!this.folio().trim()) return this.compra().cim ? 'Escribe el folio del CIM que te muestra el cliente.' : 'Escribe el folio del comprobante de retiro.';
+    if (!this.folioCoincide()) return 'El folio no coincide con este retiro. Revisa el número; si sigue sin coincidir, no entregues y llama al MOP.';
+    if (!this.identidadVerificada()) return 'Marca la casilla cuando hayas revisado la cédula y el timbre.';
     return '';
   });
   readonly puedeGuardar = computed(() => this.compra().puedeEntregar && !this.cargando() && !this.guardando()

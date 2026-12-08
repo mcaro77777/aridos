@@ -6,7 +6,7 @@
       @if (ficha(); as retiro) {
         @if (retiro.puedeEntregar || retiro.puedeCorregir) {
           <p><strong>{{ retiro.cliente }}</strong> · {{ retiro.comprobante?.planta }}</p>
-          <small>Compra {{ retiro.folio }}</small>
+          <small>{{ retiro.memo ? 'Memo N° ' + retiro.memo + (retiro.cim ? ' · CIM ' + retiro.cim : '') : 'Compra ' + retiro.folio }}</small>
         }
       }
     </div>

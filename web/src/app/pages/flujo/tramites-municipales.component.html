@@ -178,6 +178,7 @@
       <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('giro')">
         <h2>Registrar giro municipal</h2>
         <p class="monto-esperado">Monto a girar <strong>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong> · {{ t.cliente }} · RUT {{ t.rut }}</p>
+        @if (errorAccion()) { <p class="alerta alerta--error error-formulario" role="alert"><strong>No se guardó.</strong> {{ errorAccion() }}</p> }
         <div class="herramientas"><label class="campo"><span>Número del giro emitido por la Municipalidad<app-ayuda termino="giro" etiqueta="Giro" /></span><input name="giro" appFormato="documento" [(ngModel)]="giro" required maxlength="100" placeholder="Ej. G-2026-1001" /></label>
           <button type="submit" class="boton" [disabled]="enviando() || !giro.trim()"><app-icono nombre="cheque" /> Registrar giro de {{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</button></div>
       </form>
@@ -186,6 +187,7 @@
       <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrar('pago')">
         <h2>Registrar pago</h2>
         <p class="monto-esperado">El giro {{ t.giro }} es por <strong>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong>. Escribe el monto que dice el comprobante de Caja.</p>
+        @if (errorAccion()) { <p class="alerta alerta--error error-formulario" role="alert"><strong>No se guardó.</strong> {{ errorAccion() }}</p> }
         <div class="herramientas">
           <label class="campo"><span>Número del comprobante de Caja<app-ayuda termino="comprobanteCaja" etiqueta="Comprobante de Caja" /></span><input name="recibo" appFormato="documento" [(ngModel)]="comprobante" required maxlength="100" /></label>
           <label class="campo"><span>Fecha del pago</span><input type="date" name="fechaPago" [(ngModel)]="fechaPago" required [attr.min]="diaRapaNui(t.giradoEn)" [max]="hoy" /></label>
@@ -207,7 +209,8 @@
         <div class="campos">
           <label class="campo"><span>RUT de la cédula</span><input name="rutCIM" [(ngModel)]="rutCIM" required maxlength="12" autocomplete="off" placeholder="Ej. 17.059.670-6" />
             @if (rutCIM.trim()) { @if (rutCoincide(t)) { <small class="coincide">✓ Es el titular del memo</small> } @else { <small class="no-coincide">✗ No es el RUT del memo</small> } }</label>
-          <label class="campo"><span>Folio del CIM<app-ayuda termino="cim" etiqueta="CIM" /></span><input name="cim" appFormato="documento" [(ngModel)]="cim" required maxlength="30" placeholder="Ej. 95863" /></label>
+          <label class="campo"><span>Folio del CIM<app-ayuda termino="cim" etiqueta="CIM" /></span><input name="cim" appFormato="documento" [(ngModel)]="cim" required maxlength="30" placeholder="Ej. 95863" />
+            @if (cim.trim() && !folioCIMValido(cim)) { <small class="no-coincide">✗ El folio debe tener números, como está impreso en el CIM</small> }</label>
           <label class="campo"><span>Fecha de pago del CIM</span><input type="date" name="fechaPago" [(ngModel)]="fechaPago" required [attr.min]="diaRapaNui(t.creadoEn)" [max]="hoy" /></label>
           <label class="campo"><span>Total girado del CIM ($)</span><input type="number" name="montoCIM" appFormato="entero" [(ngModel)]="montoCIM" required min="1" step="1" inputmode="numeric" placeholder="Monto impreso" />
             @if (montoCIM !== null && montoCIM !== undefined) {
@@ -224,7 +227,8 @@
         <datalist id="conductores-cim">@for (c of conductores(); track c) { <option [value]="c"></option> }</datalist>
         <p class="nota-cim">Anota en el CIM, junto al timbre, la fecha de retiro, la patente y el conductor. La chancadora verá estos mismos datos.</p>
         <label class="confirmacion"><input type="checkbox" name="timbrado" [(ngModel)]="timbrado" required /> Timbré el CIM con el timbre de agua y se lo devolví al cliente.</label>
-        <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !cim.trim() || montoCIM !== t.total || !rutCoincide(t) || !fechaRetiro || !camionListo() || !timbrado"><app-icono nombre="cheque" /> Registrar CIM y autorizar el retiro</button></div>
+        @if (errorAccion()) { <p class="alerta alerta--error error-formulario" role="alert"><strong>No se guardó.</strong> {{ errorAccion() }}</p> }
+        <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !folioCIMValido(cim) || montoCIM !== t.total || !rutCoincide(t) || !fechaRetiro || !camionListo() || !timbrado"><app-icono nombre="cheque" /> Registrar CIM y autorizar el retiro</button></div>
       </form>
     }
     @if (puedeReprogramar(t)) {
@@ -241,6 +245,7 @@
           </div>
           <datalist id="patentes-cim">@for (p of patentes(); track p) { <option [value]="p"></option> }</datalist>
           <datalist id="conductores-cim">@for (c of conductores(); track c) { <option [value]="c"></option> }</datalist>
+          @if (errorAccion()) { <p class="alerta alerta--error error-formulario" role="alert"><strong>No se guardó.</strong> {{ errorAccion() }}</p> }
           <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !fechaRetiro || !camionListo() || !motivoFecha.trim()">Guardar cambios</button>
             <button type="button" class="boton boton--texto" [disabled]="enviando()" (click)="mostrandoReprogramacion.set(false)">Volver</button></div>
         </form>
@@ -258,6 +263,7 @@
             <p class="alerta alerta--info"><span>Este trámite antiguo ya tenía una orden de pago municipal (N° {{ t.giro }}). Avisa a la Municipalidad para que no la cobre.</span></p>
             <label class="confirmacion"><input type="checkbox" name="giroSinEfecto" [(ngModel)]="giroSinEfecto" required /> La Municipalidad confirmó que esa orden de pago quedó sin efecto.</label>
           }
+          @if (errorAccion()) { <p class="alerta alerta--error error-formulario" role="alert"><strong>No se guardó.</strong> {{ errorAccion() }}</p> }
           <div class="herramientas"><label class="campo"><span>Motivo</span><input name="motivo" required maxlength="255" [(ngModel)]="motivo" /></label>
             <button type="submit" class="boton boton--secundario" [disabled]="enviando() || !motivo.trim() || (!!t.giro && !giroSinEfecto)">Confirmar anulación</button>
             <button type="button" class="boton boton--texto" [disabled]="enviando()" (click)="mostrandoAnulacion.set(false)">Volver</button></div>

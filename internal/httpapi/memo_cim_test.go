@@ -208,7 +208,7 @@ func TestMemoCIMMySQL(t *testing.T) {
 		{func(e *entradaCIM) { e.FechaPago = dia(-1) }, "anterior a la emisión"},
 		{func(e *entradaCIM) { e.FechaRetiro = dia(-1) }, "fecha de retiro"},
 		{func(e *entradaCIM) { e.FechaRetiro = dia(21) }, "plazo de 21 días"},
-		{func(e *entradaCIM) { e.CIM = "" }, "folio del CIM"},
+		{func(e *entradaCIM) { e.CIM = "" }, "folio del CIM no es válido"},
 		{func(e *entradaCIM) { e.Patente = "B1" }, "patente del camión"},
 		{func(e *entradaCIM) { e.Conductor = " " }, "conductor"},
 	} {

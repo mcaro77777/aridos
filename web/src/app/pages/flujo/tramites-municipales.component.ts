@@ -72,6 +72,8 @@ export class TramitesMunicipalesComponent implements OnInit {
   readonly cargando = signal(false);
   readonly enviando = signal(false);
   readonly error = signal('');
+  /** Error al guardar: se muestra dentro del formulario, junto al botón. */
+  readonly errorAccion = signal('');
   readonly aviso = signal('');
   readonly mostrandoAnulacion = signal(false);
   modo: 'lista' | 'nueva' | 'detalle' = 'lista';
@@ -130,6 +132,7 @@ export class TramitesMunicipalesComponent implements OnInit {
       this.pagina = Math.max(1, Number(q.get('pagina')) || 1);
       this.modo = q.has('folio') ? 'detalle' : this.oficina() === 'mop' && q.get('nueva') === '1' ? 'nueva' : 'lista';
       this.mostrandoAnulacion.set(false);
+      this.errorAccion.set('');
       this.giro = this.comprobante = this.motivo = '';
       this.cim = this.rutCIM = this.fechaRetiro = this.motivoFecha = this.patenteCIM = this.conductorCIM = '';
       this.montoCIM = null;
@@ -261,6 +264,11 @@ export class TramitesMunicipalesComponent implements OnInit {
       .subscribe({ next: d => this.conductores.set(d.filas.map(f => f.nombre ?? '').filter(Boolean)), error: () => {} });
   }
 
+  /** El folio del CIM debe traer al menos un número, como el impreso por la Municipalidad. */
+  folioCIMValido(valor: string): boolean {
+    return /\d/.test(valor) && /^[\p{L}\d\s\-\/.#º°]+$/u.test(valor.trim());
+  }
+
   /** Patente con 5 o 6 letras y números, como la valida el servidor. */
   patenteValida(valor: string): boolean {
     return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,6}$/.test(valor.toUpperCase().replace(/[\s.·-]/g, ''));
@@ -286,7 +294,7 @@ export class TramitesMunicipalesComponent implements OnInit {
     const t = this.seleccion();
     if (this.enviando() || !t) return;
     if (this.montoCIM !== t.total) {
-      this.error.set('El total girado del CIM (' + clp.format(this.montoCIM ?? 0) + ') no coincide con el memo (' + clp.format(t.total) + '). No lo registres: revisa el CIM con el cliente.'); return;
+      this.errorAccion.set('El total girado del CIM (' + clp.format(this.montoCIM ?? 0) + ') no coincide con el memo (' + clp.format(t.total) + '). No lo registres: revisa el CIM con el cliente.'); return;
     }
     this.enviar(t, 'cim', { cim: this.cim.trim(), fechaPago: this.fechaPago, monto: this.montoCIM, rut: this.rutCIM.trim(), fechaRetiro: this.fechaRetiro, timbrado: this.timbrado,
       patente: this.patenteCIM.trim(), conductor: this.conductorCIM.trim() },
@@ -303,7 +311,7 @@ export class TramitesMunicipalesComponent implements OnInit {
   private enviar(t: TramiteMunicipal, accion: string, datos: object, mensaje: (a: TramiteMunicipal) => string): void {
     this.enviando.set(true);
     this.procesando.emit(true);
-    this.error.set('');
+    this.errorAccion.set('');
     this.aviso.set('');
     this.http.post<TramiteMunicipal>(this.api + '/' + encodeURIComponent(t.folio) + '/' + accion, datos)
       .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
@@ -318,7 +326,7 @@ export class TramitesMunicipalesComponent implements OnInit {
         error: err => {
           this.procesando.emit(false);
           this.enviando.set(false);
-          this.error.set(mensajeError(err, 'No pudimos guardar el cambio. Consulta el trámite antes de reintentar.'));
+          this.errorAccion.set(mensajeError(err, 'No pudimos guardar el cambio. Consulta el trámite antes de reintentar.'));
         },
       });
   }
@@ -337,17 +345,17 @@ export class TramitesMunicipalesComponent implements OnInit {
     const t = this.seleccion();
     if (this.enviando() || !t) return;
     if (accion === 'pago' && this.pago !== t.total) {
-      this.error.set('El monto del comprobante (' + clp.format(this.pago ?? 0) + ') no coincide con el giro (' + clp.format(t.total) + '). Revisa el comprobante antes de confirmar.'); return;
+      this.errorAccion.set('El monto del comprobante (' + clp.format(this.pago ?? 0) + ') no coincide con el giro (' + clp.format(t.total) + '). Revisa el comprobante antes de confirmar.'); return;
     }
     if (accion === 'anular' && t.giro && !this.giroSinEfecto) {
-      this.error.set('Confirma con la Municipalidad que el giro ' + t.giro + ' quedó sin efecto antes de anular.'); return;
+      this.errorAccion.set('Confirma con la Municipalidad que el giro ' + t.giro + ' quedó sin efecto antes de anular.'); return;
     }
     const datos = accion === 'giro' ? { giro: this.giro.trim() } : accion === 'pago'
       ? { comprobante: this.comprobante.trim(), fecha: this.fechaPago, monto: this.pago }
       : { motivo: this.motivo.trim(), giroSinEfecto: this.giroSinEfecto };
     this.enviando.set(true);
     this.procesando.emit(true);
-    this.error.set('');
+    this.errorAccion.set('');
     this.aviso.set('');
     this.http.post<TramiteMunicipal>(this.api + '/' + encodeURIComponent(t.folio) + '/' + accion, datos)
       .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
@@ -361,7 +369,7 @@ export class TramitesMunicipalesComponent implements OnInit {
         error: err => {
           this.procesando.emit(false);
           this.enviando.set(false);
-          this.error.set(mensajeError(err, 'No pudimos guardar el cambio. Consulta el trámite antes de reintentar.'));
+          this.errorAccion.set(mensajeError(err, 'No pudimos guardar el cambio. Consulta el trámite antes de reintentar.'));
         },
       });
   }

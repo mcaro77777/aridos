@@ -196,7 +196,7 @@ func registrarCIM(ctx context.Context, tx *sql.Tx, p perfil, folio string, e ent
 		return conflicto("El RUT de la cédula no es el del memo. Solo el titular puede registrar el CIM")
 	}
 	if !numeroDocumentoValido(e.CIM, 30) {
-		return conflicto("Escribe el folio del CIM tal como aparece en el formulario: letras, números y guiones")
+		return conflicto("El folio del CIM no es válido: debe tener números. Escríbelo tal como está impreso en el CIM, por ejemplo 95863")
 	}
 	if e.Monto != total {
 		return conflicto("El total girado del CIM debe ser exactamente " + pesosCompra(total) + ", que es el total del memo")

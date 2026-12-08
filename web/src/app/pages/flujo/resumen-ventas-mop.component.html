@@ -9,7 +9,7 @@
   } @else if (resumen(); as datos) {
     <section class="semaforo" aria-label="Qué requiere tu atención hoy">
       <article class="tarjeta luz luz--verde" aria-labelledby="titulo-verde">
-        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-verde">Puedes autorizar<app-ayuda termino="disponible" etiqueta="Disponible" /></h2></header>
+        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-verde">Material para nuevos memos<app-ayuda termino="disponible" etiqueta="Disponible" /></h2></header>
         @if (datos.disponibles?.length) {
           <ul class="disponibles">
             @for (d of datos.disponibles; track d.materialId) {
@@ -19,7 +19,7 @@
                   <span class="disponible" [style.width.%]="proporcion(d.disponibleM3, d.fisicoM3)"></span>
                   <span class="reservado" [style.width.%]="proporcion(d.reservadoM3, d.fisicoM3)"></span>
                 </div>
-                <small>{{ d.fisicoM3 | number:'1.0-3' }} m³ en planta · {{ d.reservadoM3 | number:'1.0-3' }} m³ ya comprometidos</small>
+                <small>{{ d.fisicoM3 | number:'1.0-3' }} m³ en planta · {{ d.reservadoM3 | number:'1.0-3' }} m³ apartados por memos</small>
               </li>
             }
           </ul>
@@ -28,7 +28,7 @@
       </article>
 
       <article class="tarjeta luz luz--amarilla" aria-labelledby="titulo-amarillo">
-        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-amarillo">Esperando al vecino</h2></header>
+        <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-amarillo">Esperando al cliente</h2></header>
         @if (esperando().length) {
           <ul class="esperas">
             @for (e of esperando(); track e.etapa) {
@@ -39,13 +39,13 @@
               </a></li>
             }
           </ul>
-        } @else { <p>Ningún trámite está esperando al vecino.</p> }
+        } @else { <p>Ningún trámite está esperando al cliente.</p> }
       </article>
 
       <article class="tarjeta luz luz--roja" aria-labelledby="titulo-rojo">
         <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-rojo">Revisar</h2></header>
         @if (datos.alertas; as alertas) {
-          @if (alertas.antiguos || alertas.anuladosConGiro || alertas.memosPorVencer || alertas.retirosVencidos) {
+          @if (alertas.antiguos || alertas.anuladosConGiro || alertas.memosPorVencer || alertas.retirosVencidos || antiguos()) {
             <ul class="esperas">
               @if (alertas.antiguos) {
                 <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'antiguos', estado: 'todos' }">
@@ -68,6 +68,13 @@
                   <app-icono class="flecha" nombre="volver" />
                 </a></li>
               }
+              @if (antiguos()) {
+                <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', estado: 'antiguos' }">
+                  <strong>{{ antiguos() }}</strong>
+                  <span>Del recorrido antiguo con giro y Caja<small>Ya no pueden avanzar: anúlalos y emite un memo nuevo</small></span>
+                  <app-icono class="flecha" nombre="volver" />
+                </a></li>
+              }
               @if (alertas.anuladosConGiro) {
                 <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'anulados_giro', estado: 'todos' }">
                   <strong>{{ alertas.anuladosConGiro }}</strong>
@@ -83,7 +90,7 @@
 
     <section class="tarjeta panel-etapas" aria-labelledby="titulo-etapas">
       <header class="cabecera">
-        <h2 id="titulo-etapas">Trámites presenciales por etapa</h2>
+        <h2 id="titulo-etapas">Memos por etapa</h2>
         <a class="enlace" routerLink="/mop" [queryParams]="{ seccion: 'tramites' }">
           Ver trámites
           <app-icono class="flecha" nombre="volver" />
@@ -155,7 +162,7 @@
           }
         </ul>
       } @else {
-        <app-estado-vacio titulo="Aún no hay pagos municipales registrados" detalle="Cuando Tesorería acredite un pago, aquí verás el avance de la entrega." icono="camion" />
+        <app-estado-vacio titulo="Aún no hay memos con CIM registrado" detalle="Cuando registres el CIM de un memo, aquí verás el avance de la entrega." icono="camion" />
       }
     </section>
   }

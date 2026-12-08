@@ -88,6 +88,8 @@ type tramiteMunicipal struct {
 	CIMTimbrado       bool                `json:"cimTimbrado"`
 	RetiroVenceEn     string              `json:"retiroVenceEn,omitempty"`
 	FechaRetiro       string              `json:"fechaRetiro,omitempty"`
+	PatenteRetiro     string              `json:"patenteRetiro,omitempty"`
+	ConductorRetiro   string              `json:"conductorRetiro,omitempty"`
 	Materiales        []materialMunicipal `json:"materiales"`
 }
 
@@ -243,7 +245,7 @@ func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []
 		COALESCE(q.token,''),COALESCE(q.comprobante_folio,''),COALESCE(t.motivo_anulacion,''),t.anulado_en,t.girado_en,` + diasSinMovimientoSQL + `,
 		um.nombre,COALESCE(ug.nombre,''),COALESCE(ut.nombre,''),t.modalidad,COALESCE(t.numero_memo,0),COALESCE(t.anio_memo,0),
 		COALESCE(DATE_FORMAT(t.memo_vence_en,'%Y-%m-%d'),''),COALESCE(t.cim,''),t.cim_timbrado,COALESCE(DATE_FORMAT(t.retiro_vence_en,'%Y-%m-%d'),''),
-		COALESCE(DATE_FORMAT(q.fecha_retiro,'%Y-%m-%d'),''),`
+		COALESCE(DATE_FORMAT(q.fecha_retiro,'%Y-%m-%d'),''),COALESCE(t.patente_retiro,''),COALESCE(t.conductor_retiro,''),`
 	rows, err := tx.QueryContext(ctx, campos+estadoTramiteMunicipalSQL+desdeTramiteMunicipalSQL+` JOIN usuarios um ON um.id=t.creado_por LEFT JOIN usuarios ug ON ug.id=t.girado_por LEFT JOIN usuarios ut ON ut.id=pg.confirmado_por WHERE `+where+" ORDER BY o.id DESC LIMIT 50 OFFSET ?", append(args, desde)...)
 	if err != nil {
 		return nil, err
@@ -255,7 +257,7 @@ func leerFilasMunicipales(ctx context.Context, tx *sql.Tx, where string, args []
 		var f tramiteMunicipal
 		var anulado, girado sql.NullTime
 		if err = rows.Scan(&f.orden, &f.Folio, &f.RUT, &f.Cliente, &f.Celular, &f.Correo, &f.PlantaID, &f.Planta, &f.Ubicacion, &f.CreadoEn, &f.Total, &f.Giro, &f.Comprobante, &f.FechaPago, &f.Token, &f.FolioRetiro, &f.MotivoAnulacion, &anulado, &girado, &f.DiasSinMovimiento, &f.AutorizadoPor, &f.GiradoPor, &f.PagoRegistradoPor,
-			&f.Modalidad, &f.NumeroMemo, &f.AnioMemo, &f.MemoVenceEn, &f.CIM, &f.CIMTimbrado, &f.RetiroVenceEn, &f.FechaRetiro, &f.Estado); err != nil {
+			&f.Modalidad, &f.NumeroMemo, &f.AnioMemo, &f.MemoVenceEn, &f.CIM, &f.CIMTimbrado, &f.RetiroVenceEn, &f.FechaRetiro, &f.PatenteRetiro, &f.ConductorRetiro, &f.Estado); err != nil {
 			rows.Close()
 			return nil, err
 		}

@@ -32,15 +32,18 @@ type pagoCajaTramite struct {
 	giro, comprobante, fecha, correo string
 	// En el flujo memo + CIM no hay giro: el comprobante es el CIM de la Municipalidad.
 	cim, memo, retiroVence string
+	// Camión y conductor que el MOP autorizó al timbrar el CIM.
+	patente, conductor string
 }
 
 func leerPagoCajaTramite(ctx context.Context, db consultaCompraDirecta, token string) (*pagoCajaTramite, error) {
 	var caja pagoCajaTramite
 	err := db.QueryRowContext(ctx, `SELECT COALESCE(t.giro,''),pg.referencia_caja,DATE_FORMAT(pg.pagado_en,'%d/%m/%Y'),COALESCE(t.correo,''),
-		COALESCE(t.cim,''),COALESCE(CONCAT(t.numero_memo,'/',t.anio_memo),''),COALESCE(DATE_FORMAT(t.retiro_vence_en,'%Y-%m-%d'),'')
+		COALESCE(t.cim,''),COALESCE(CONCAT(t.numero_memo,'/',t.anio_memo),''),COALESCE(DATE_FORMAT(t.retiro_vence_en,'%Y-%m-%d'),''),
+		COALESCE(t.patente_retiro,''),COALESCE(t.conductor_retiro,'')
 		FROM tramites_municipales_aridos t JOIN pagos_aridos pg ON pg.id=t.pago_id
 		JOIN control_retiros_aridos q ON q.orden_id=t.orden_id
-		WHERE q.token=? AND pg.estado='confirmado'`, token).Scan(&caja.giro, &caja.comprobante, &caja.fecha, &caja.correo, &caja.cim, &caja.memo, &caja.retiroVence)
+		WHERE q.token=? AND pg.estado='confirmado'`, token).Scan(&caja.giro, &caja.comprobante, &caja.fecha, &caja.correo, &caja.cim, &caja.memo, &caja.retiroVence, &caja.patente, &caja.conductor)
 	if errors.Is(err, sql.ErrNoRows) || tablaMySQLNoExiste(err) {
 		return nil, nil
 	}

@@ -167,6 +167,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--primario); }
 .alerta--error { background: var(--peligro-suave); color: var(--peligro); }
 .alerta--info { background: var(--primario-suave); border-color: var(--primario-borde); color: var(--primario-oscuro); }
 .alerta--exito { background: var(--exito-suave); color: var(--exito); }
+.alerta--aviso { background: var(--advertencia-suave); color: var(--advertencia); }
 
 .cargando {
   display: flex;

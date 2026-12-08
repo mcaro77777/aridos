@@ -124,9 +124,10 @@
           @if (t.fechaPago) { <div><dt>Pagado en el banco</dt><dd>{{ t.fechaPago | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
           @if (t.pagoRegistradoPor) { <div><dt>Registró el CIM</dt><dd>{{ t.pagoRegistradoPor }}</dd></div> }
           @if (t.fechaRetiro) { <div><dt>Fecha de retiro</dt><dd>{{ t.fechaRetiro | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
+          @if (t.patenteRetiro) { <div><dt>Camión autorizado</dt><dd>{{ t.patenteRetiro }}<small>Conductor: {{ t.conductorRetiro }}</small></dd></div> }
           @if (t.retiroVenceEn) { <div><dt>Plazo para retirar</dt><dd>hasta el {{ t.retiroVenceEn | date:'dd/MM/yyyy':'UTC' }}</dd></div> }
         </dl>
-        <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Autorizado</th><th>Precio por m³</th><th>Entregado</th></tr></thead>
+        <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Cantidad</th><th>Precio por m³</th><th>Entregado</th></tr></thead>
           <tbody>@for (m of t.materiales; track m.materialId) {
             <tr><td><app-material [nombre]="m.material" /></td><td><strong>{{ m.cantidadM3 | number:'1.0-3' }} m³</strong></td>
               <td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ m.entregadoM3 | number:'1.0-3' }} m³</td></tr>
@@ -161,9 +162,9 @@
         @if (t.pagoRegistradoPor) { <div><dt>Acreditó el pago</dt><dd>{{ t.pagoRegistradoPor }}</dd></div> }
         @if (t.folioRetiro) { <div><dt>Comprobante de retiro<app-ayuda termino="comprobanteRetiro" etiqueta="Comprobante de retiro" /></dt><dd>{{ t.folioRetiro }}</dd></div> }
       </dl>
-      <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Solicitado</th><th>Aprobado<app-ayuda termino="m3" etiqueta="m³" /></th><th>Precio por m³</th><th>Entregado</th></tr></thead>
+      <div class="tabla-scroll"><table><thead><tr><th>Material</th><th>Cantidad<app-ayuda termino="m3" etiqueta="m³" /></th><th>Precio por m³</th><th>Entregado</th></tr></thead>
         <tbody>@for (m of t.materiales; track m.materialId) {
-          <tr><td><app-material [nombre]="m.material" /></td><td>{{ m.solicitadoM3 | number:'1.0-3' }} m³</td><td><strong>{{ m.cantidadM3 | number:'1.0-3' }} m³</strong>@if (camion(m.cantidadM3); as c) { <small class="camiones">más o menos {{ c }}</small> }</td>
+          <tr><td><app-material [nombre]="m.material" /></td><td><strong>{{ m.cantidadM3 | number:'1.0-3' }} m³</strong>@if (camion(m.cantidadM3); as c) { <small class="camiones">más o menos {{ c }}</small> }</td>
             <td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ m.entregadoM3 | number:'1.0-3' }} m³</td></tr>
         }</tbody>
       </table></div>
@@ -198,7 +199,7 @@
     }
     @if (puedeRegistrarCIM(t)) {
       <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="registrarCIM()">
-        <h2>Registrar el CIM y dar fecha de retiro</h2>
+        <h2>Registrar el CIM y autorizar el retiro</h2>
         <p class="monto-esperado">El memo N° {{ t.memo }} es por <strong>{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong> a nombre de {{ t.cliente }} (RUT {{ t.rut }}).
           @if (t.estado === 'memo_vencido') { <br><strong>El memo venció el {{ t.memoVenceEn | date:'dd/MM/yyyy':'UTC' }}.</strong> Solo registra el CIM si el pago es de esa fecha o antes; el material se volverá a reservar si hay disponible. }</p>
         <div class="campos">
@@ -213,21 +214,32 @@
             }</label>
           <label class="campo"><span>Fecha de retiro en {{ t.planta }}</span><input type="date" name="fechaRetiro" [(ngModel)]="fechaRetiro" required [min]="hoy" [max]="limiteRetiro" />
             <small>Hasta el {{ limiteRetiro.split('-').reverse().join('/') }} (21 días)</small></label>
+          <label class="campo"><span>Patente del camión que irá a retirar</span><input name="patenteCIM" list="patentes-cim" [(ngModel)]="patenteCIM" required maxlength="10" autocomplete="off" placeholder="Ej. BBBB12" />
+            @if (patenteCIM.trim() && !patenteValida(patenteCIM)) { <small class="no-coincide">Usa 5 o 6 letras y números</small> }</label>
+          <label class="campo"><span>Conductor que irá a retirar</span><input name="conductorCIM" list="conductores-cim" [(ngModel)]="conductorCIM" required maxlength="120" autocomplete="off" placeholder="Nombre y apellido" /></label>
         </div>
+        <datalist id="patentes-cim">@for (p of patentes(); track p) { <option [value]="p"></option> }</datalist>
+        <datalist id="conductores-cim">@for (c of conductores(); track c) { <option [value]="c"></option> }</datalist>
+        <p class="nota-cim">Anota en el CIM, junto al timbre, la fecha de retiro, la patente y el conductor. La chancadora verá estos mismos datos.</p>
         <label class="confirmacion"><input type="checkbox" name="timbrado" [(ngModel)]="timbrado" required /> Timbré el CIM con el timbre de agua y se lo devolví al cliente.</label>
-        <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !cim.trim() || montoCIM !== t.total || !rutCoincide(t) || !fechaRetiro || !timbrado"><app-icono nombre="cheque" /> Registrar CIM y fecha de retiro</button></div>
+        <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !cim.trim() || montoCIM !== t.total || !rutCoincide(t) || !fechaRetiro || !camionListo() || !timbrado"><app-icono nombre="cheque" /> Registrar CIM y autorizar el retiro</button></div>
       </form>
     }
     @if (puedeReprogramar(t)) {
-      @if (!mostrandoReprogramacion()) { <button type="button" class="boton boton--secundario solo-pantalla" (click)="mostrandoReprogramacion.set(true)"><app-icono nombre="calendario" /> Cambiar la fecha de retiro</button> }
+      @if (!mostrandoReprogramacion()) { <button type="button" class="boton boton--secundario solo-pantalla" (click)="abrirReprogramacion(t)"><app-icono nombre="calendario" /> Cambiar fecha, camión o conductor</button> }
       @else {
-        <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="reprogramar()"><h2>Nueva fecha de retiro</h2>
-          <p>Úsalo por caso fortuito o fuerza mayor (por ejemplo, falla de la chancadora o temporal). El plazo de 21 días vuelve a contar desde hoy.</p>
+        <form class="tarjeta ficha solo-pantalla" ngNativeValidate (ngSubmit)="reprogramar()"><h2>Cambiar fecha, camión o conductor</h2>
+          <p>Si el cliente manda otro camión o conductor, cámbialos y deja la misma fecha: el plazo no cambia. Si cambias la fecha (por ejemplo, falla de la chancadora o temporal), el plazo de 21 días vuelve a contar desde hoy.</p>
           <div class="campos">
-            <label class="campo"><span>Nueva fecha</span><input type="date" name="nuevaFecha" [(ngModel)]="fechaRetiro" required [min]="hoy" [max]="limiteRetiro" /></label>
-            <label class="campo"><span>Motivo</span><input name="motivoFecha" required maxlength="255" [(ngModel)]="motivoFecha" placeholder="Ej. Falla en la chancadora" /></label>
+            <label class="campo"><span>Fecha de retiro</span><input type="date" name="nuevaFecha" [(ngModel)]="fechaRetiro" required [min]="hoy" [max]="limiteRetiro" /></label>
+            <label class="campo"><span>Patente del camión</span><input name="patenteNueva" list="patentes-cim" [(ngModel)]="patenteCIM" required maxlength="10" autocomplete="off" placeholder="Ej. BBBB12" />
+              @if (patenteCIM.trim() && !patenteValida(patenteCIM)) { <small class="no-coincide">Usa 5 o 6 letras y números</small> }</label>
+            <label class="campo"><span>Conductor</span><input name="conductorNuevo" list="conductores-cim" [(ngModel)]="conductorCIM" required maxlength="120" autocomplete="off" placeholder="Nombre y apellido" /></label>
+            <label class="campo"><span>Motivo</span><input name="motivoFecha" required maxlength="255" [(ngModel)]="motivoFecha" placeholder="Ej. Falla en la chancadora o cambio de camión" /></label>
           </div>
-          <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !fechaRetiro || !motivoFecha.trim()">Guardar nueva fecha</button>
+          <datalist id="patentes-cim">@for (p of patentes(); track p) { <option [value]="p"></option> }</datalist>
+          <datalist id="conductores-cim">@for (c of conductores(); track c) { <option [value]="c"></option> }</datalist>
+          <div class="herramientas"><button type="submit" class="boton" [disabled]="enviando() || !fechaRetiro || !camionListo() || !motivoFecha.trim()">Guardar cambios</button>
             <button type="button" class="boton boton--texto" [disabled]="enviando()" (click)="mostrandoReprogramacion.set(false)">Volver</button></div>
         </form>
       }

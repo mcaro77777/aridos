@@ -29,7 +29,7 @@ const textosAlerta: Record<Alerta, string> = {
   anulados_giro: 'trámites anulados que ya tenían giro municipal',
 };
 const indicaciones: Record<EstadoTramite, string> = {
-  memo_emitido: 'Paga en el banco y lleva el comprobante con este memo a la Municipalidad para obtener el CIM. Después vuelve al MOP con el CIM.',
+  memo_emitido: 'Paga en el banco y lleva el comprobante con este memo a la Municipalidad para obtener el CIM. Después vuelve al MOP con el CIM y la patente y el conductor del camión.',
   memo_vencido: 'El memo venció sin CIM y el material quedó libre. Si el pago se hizo dentro de la vigencia, el MOP puede registrar el CIM.',
   retiro_vencido: 'Pasó el plazo de 21 días para retirar. El MOP debe dar una nueva fecha de retiro.',
   pendiente_giro: 'Presenta esta autorización en Atención municipal para obtener el giro.',
@@ -97,6 +97,12 @@ export class TramitesMunicipalesComponent implements OnInit {
   rutCIM = '';
   fechaRetiro = '';
   timbrado = false;
+  // Camión y conductor que el cliente indica para retirar.
+  patenteCIM = '';
+  conductorCIM = '';
+  readonly patentes = signal<string[]>([]);
+  readonly conductores = signal<string[]>([]);
+  private catalogosCargados = false;
   readonly mostrandoReprogramacion = signal(false);
   motivoFecha = '';
 
@@ -125,7 +131,7 @@ export class TramitesMunicipalesComponent implements OnInit {
       this.modo = q.has('folio') ? 'detalle' : this.oficina() === 'mop' && q.get('nueva') === '1' ? 'nueva' : 'lista';
       this.mostrandoAnulacion.set(false);
       this.giro = this.comprobante = this.motivo = '';
-      this.cim = this.rutCIM = this.fechaRetiro = this.motivoFecha = '';
+      this.cim = this.rutCIM = this.fechaRetiro = this.motivoFecha = this.patenteCIM = this.conductorCIM = '';
       this.montoCIM = null;
       this.timbrado = false;
       this.mostrandoReprogramacion.set(false);
@@ -148,6 +154,7 @@ export class TramitesMunicipalesComponent implements OnInit {
         .pipe(takeUntilDestroyed(this.destruccion)).subscribe({
           next: datos => {
             this.seleccion.set(datos);
+            if (this.puedeRegistrarCIM(datos) || this.puedeReprogramar(datos)) this.cargarCatalogos();
             // El cajero digita el monto impreso en el comprobante de Caja para compararlo con el giro.
             this.pago = null;
             this.fechaPago = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Pacific/Easter' }).format(new Date());
@@ -244,6 +251,33 @@ export class TramitesMunicipalesComponent implements OnInit {
     return this.oficina() === 'mop' && this.esMemo(t) && (t.estado === 'autorizado' || t.estado === 'parcial' || t.estado === 'retiro_vencido');
   }
 
+  /** Sugerencias de patentes y conductores ya conocidos en la planta. */
+  private cargarCatalogos(): void {
+    if (this.catalogosCargados) return;
+    this.catalogosCargados = true;
+    type Filas = { filas: { nombre?: string; patente?: string }[] };
+    this.http.get<Filas>('/api/flujo/vehiculos').pipe(takeUntilDestroyed(this.destruccion))
+      .subscribe({ next: d => this.patentes.set(d.filas.map(f => f.patente ?? '').filter(Boolean)), error: () => {} });
+    this.http.get<Filas>('/api/flujo/choferes').pipe(takeUntilDestroyed(this.destruccion))
+      .subscribe({ next: d => this.conductores.set(d.filas.map(f => f.nombre ?? '').filter(Boolean)), error: () => {} });
+  }
+
+  /** Patente con 5 o 6 letras y números, como la valida el servidor. */
+  patenteValida(valor: string): boolean {
+    return /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,6}$/.test(valor.toUpperCase().replace(/[\s.·-]/g, ''));
+  }
+
+  camionListo(): boolean {
+    return this.patenteValida(this.patenteCIM) && /\p{L}/u.test(this.conductorCIM);
+  }
+
+  abrirReprogramacion(t: TramiteMunicipal): void {
+    this.patenteCIM = t.patenteRetiro ?? '';
+    this.conductorCIM = t.conductorRetiro ?? '';
+    this.fechaRetiro = t.fechaRetiro && t.fechaRetiro >= this.hoy ? t.fechaRetiro : '';
+    this.mostrandoReprogramacion.set(true);
+  }
+
   rutCoincide(t: TramiteMunicipal): boolean {
     const limpio = (v: string) => v.replace(/[.\s-]/g, '').toUpperCase().replace(/^0+/, '');
     return !!this.rutCIM.trim() && limpio(this.rutCIM) === limpio(t.rut);
@@ -255,14 +289,15 @@ export class TramitesMunicipalesComponent implements OnInit {
     if (this.montoCIM !== t.total) {
       this.error.set('El total girado del CIM (' + clp.format(this.montoCIM ?? 0) + ') no coincide con el memo (' + clp.format(t.total) + '). No lo registres: revisa el CIM con el cliente.'); return;
     }
-    this.enviar(t, 'cim', { cim: this.cim.trim(), fechaPago: this.fechaPago, monto: this.montoCIM, rut: this.rutCIM.trim(), fechaRetiro: this.fechaRetiro, timbrado: this.timbrado },
-      a => 'CIM ' + a.cim + ' registrado. El cliente retira en ' + a.planta + ' el ' + (a.fechaRetiro ?? '').split('-').reverse().join('/') + ' con su cédula y el CIM timbrado.');
+    this.enviar(t, 'cim', { cim: this.cim.trim(), fechaPago: this.fechaPago, monto: this.montoCIM, rut: this.rutCIM.trim(), fechaRetiro: this.fechaRetiro, timbrado: this.timbrado,
+      patente: this.patenteCIM.trim(), conductor: this.conductorCIM.trim() },
+      a => 'CIM ' + a.cim + ' registrado. ' + (a.conductorRetiro ?? '') + ' retira en ' + a.planta + ' el ' + (a.fechaRetiro ?? '').split('-').reverse().join('/') + ' con el camión ' + (a.patenteRetiro ?? '') + ', la cédula del titular y el CIM timbrado.');
   }
 
   reprogramar(): void {
     const t = this.seleccion();
     if (this.enviando() || !t) return;
-    this.enviar(t, 'reprogramar', { fechaRetiro: this.fechaRetiro, motivo: this.motivoFecha.trim() },
+    this.enviar(t, 'reprogramar', { fechaRetiro: this.fechaRetiro, motivo: this.motivoFecha.trim(), patente: this.patenteCIM.trim(), conductor: this.conductorCIM.trim() },
       a => 'Nueva fecha de retiro: ' + (a.fechaRetiro ?? '').split('-').reverse().join('/') + '. El plazo corre hasta el ' + (a.retiroVenceEn ?? '').split('-').reverse().join('/') + '.');
   }
 
@@ -388,7 +423,7 @@ export class TramitesMunicipalesComponent implements OnInit {
     if (oficina === 'atencion') return t.estado === 'pendiente_pago' ? 'El giro ya está registrado. El vecino debe pagarlo en la Caja municipal.' : 'El giro ya está pagado. No hay nada pendiente en Atención municipal.';
     if (oficina === 'tesoreria' && t.estado === 'pendiente_pago') return 'Recibe el pago de ' + clp.format(t.total) + ' y escribe el número, la fecha y el monto del comprobante de Caja.';
     if (oficina === 'tesoreria') return t.comprobante ? 'Este giro ya está pagado con el comprobante ' + t.comprobante + '. No lo cobres de nuevo.' : 'Este trámite todavía no tiene giro. Envía al vecino a Atención municipal.';
-    if (t.estado === 'memo_emitido') return 'Imprime el memo y entrégaselo al cliente. Con él paga en el banco y pide el CIM en la Municipalidad. Cuando vuelva con el CIM, revisa su cédula y regístralo aquí.';
+    if (t.estado === 'memo_emitido') return 'Imprime el memo y entrégaselo al cliente. Con él paga en el banco y pide el CIM en la Municipalidad. Cuando vuelva con el CIM, revisa su cédula, regístralo aquí con la fecha, el camión y el conductor, y tímbralo.';
     if (t.estado === 'memo_vencido') return 'El memo venció sin CIM y su material quedó libre. Si el cliente pagó antes del vencimiento, registra el CIM; si no, emite un memo nuevo.';
     if (t.estado === 'retiro_vencido') return 'Pasó el plazo de retiro. ' + this.saldo(t) + ' Da una nueva fecha si corresponde (fuerza mayor o acuerdo con el cliente).';
     if (this.esMemo(t) && (t.estado === 'autorizado' || t.estado === 'parcial')) {
@@ -404,7 +439,7 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   indicacionMemo(t: TramiteMunicipal): string {
-    if (t.estado === 'autorizado' || t.estado === 'parcial') return 'Retira en la planta con tu cédula y el CIM timbrado. Indica la patente del camión y el nombre del conductor.';
+    if (t.estado === 'autorizado' || t.estado === 'parcial') return 'Retira en la planta con tu cédula y el CIM timbrado, en el camión y con el conductor que anotó el MOP.';
     return indicaciones[t.estado];
   }
 }

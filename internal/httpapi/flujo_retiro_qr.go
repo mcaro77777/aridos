@@ -42,28 +42,30 @@ type comprobanteRetiroQR struct {
 }
 
 type fichaRetiroQR struct {
-	caja              *pagoCajaTramite
-	Token             string               `json:"token"`
-	Folio             string               `json:"folio"`
-	Cliente           string               `json:"cliente"`
-	RUT               string               `json:"rut"`
-	MontoClp          int64                `json:"montoClp"`
-	PagadoEn          time.Time            `json:"pagadoEn"`
-	Simulado          bool                 `json:"simulado"`
-	Estado            string               `json:"estado"`
-	GiroMunicipal     string               `json:"giroMunicipal,omitempty"`
-	ComprobanteCaja   string               `json:"comprobanteCaja,omitempty"`
-	CIM               string               `json:"cim,omitempty"`
-	Memo              string               `json:"memo,omitempty"`
-	RetiroVenceEn     string               `json:"retiroVenceEn,omitempty"`
-	PuedeEmitir       bool                 `json:"puedeEmitir"`
-	FechaMinimaRetiro string               `json:"fechaMinimaRetiro,omitempty"`
-	PuedeEntregar     bool                 `json:"puedeEntregar"`
-	PuedeCorregir     bool                 `json:"puedeCorregir"`
-	Cargas            []cargaRetiroQR      `json:"cargas"`
-	Plantas           []plantaRetiroQR     `json:"plantas"`
-	Comprobante       *comprobanteRetiroQR `json:"comprobante"`
-	Materiales        []materialRetiroQR   `json:"materiales"`
+	caja                *pagoCajaTramite
+	Token               string               `json:"token"`
+	Folio               string               `json:"folio"`
+	Cliente             string               `json:"cliente"`
+	RUT                 string               `json:"rut"`
+	MontoClp            int64                `json:"montoClp"`
+	PagadoEn            time.Time            `json:"pagadoEn"`
+	Simulado            bool                 `json:"simulado"`
+	Estado              string               `json:"estado"`
+	GiroMunicipal       string               `json:"giroMunicipal,omitempty"`
+	ComprobanteCaja     string               `json:"comprobanteCaja,omitempty"`
+	CIM                 string               `json:"cim,omitempty"`
+	Memo                string               `json:"memo,omitempty"`
+	RetiroVenceEn       string               `json:"retiroVenceEn,omitempty"`
+	PatenteAutorizada   string               `json:"patenteAutorizada,omitempty"`
+	ConductorAutorizado string               `json:"conductorAutorizado,omitempty"`
+	PuedeEmitir         bool                 `json:"puedeEmitir"`
+	FechaMinimaRetiro   string               `json:"fechaMinimaRetiro,omitempty"`
+	PuedeEntregar       bool                 `json:"puedeEntregar"`
+	PuedeCorregir       bool                 `json:"puedeCorregir"`
+	Cargas              []cargaRetiroQR      `json:"cargas"`
+	Plantas             []plantaRetiroQR     `json:"plantas"`
+	Comprobante         *comprobanteRetiroQR `json:"comprobante"`
+	Materiales          []materialRetiroQR   `json:"materiales"`
 }
 
 // cargaRetiroQR resume cada viaje registrado en la planta para este comprobante.
@@ -319,6 +321,7 @@ func (s *Servidor) cargarFichaRetiroQR(ctx context.Context, token string, p perf
 		ficha.GiroMunicipal = caja.giro
 		ficha.ComprobanteCaja = caja.comprobante
 		ficha.CIM, ficha.Memo, ficha.RetiroVenceEn = caja.cim, caja.memo, caja.retiroVence
+		ficha.PatenteAutorizada, ficha.ConductorAutorizado = caja.patente, caja.conductor
 	}
 	if folio.Valid {
 		ficha.Comprobante = &comprobanteRetiroQR{

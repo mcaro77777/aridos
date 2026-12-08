@@ -113,3 +113,4 @@ tr.anulada td small { text-decoration: none; display: block; }
 @media print {
   app-memorandum.documento { display: block; }
 }
+.nota-cim { margin: .25rem 0 0; color: var(--texto-suave, inherit); font-size: .92rem; }

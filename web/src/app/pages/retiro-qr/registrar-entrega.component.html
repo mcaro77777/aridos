@@ -12,6 +12,7 @@
       <div><dt>Titular</dt><dd>{{ compra().cliente }}</dd></div>
       <div><dt>RUT</dt><dd>{{ rut() }}</dd></div>
       @if (compra().comprobante?.fechaRetiro; as acordada) { <div><dt>Fecha de retiro</dt><dd>{{ acordada.split('-').reverse().join('/') }}</dd></div> }
+      @if (compra().patenteAutorizada) { <div><dt>Camión autorizado</dt><dd>{{ compra().patenteAutorizada }} · {{ compra().conductorAutorizado }}</dd></div> }
     </dl>
     <p class="ayuda-paso">Pide la cédula y {{ compra().cim ? 'el CIM timbrado por el MOP' : 'el comprobante de retiro' }}. El nombre y el RUT deben ser iguales a los de arriba.</p>
     <div class="campos">
@@ -73,7 +74,7 @@
   @if (modo()) {
     <fieldset class="paso" [disabled]="revisando()">
       <legend><span class="numero" aria-hidden="true">3</span> ¿Qué camión y quién maneja?</legend>
-      <p class="ayuda-paso">Anota lo que te dice el cliente. Si la patente o el conductor son nuevos, se guardan solos.</p>
+      <p class="ayuda-paso">@if (compra().patenteAutorizada) { Ya vienen los que anotó el MOP en el CIM. Cámbialos solo si llega otro camión o conductor. } @else { Anota lo que te dice el cliente. } Si la patente o el conductor son nuevos, se guardan solos.</p>
       <div class="campos campos--viaje">
         <label class="campo">
           <span class="campo__etiqueta">Patente del camión</span>
@@ -95,6 +96,7 @@
           <small>Normalmente es hoy.</small>
         </label>
       </div>
+      @if (distintoDelMop()) { <p class="alerta alerta--aviso" role="status">{{ distintoDelMop() }}</p> }
       @if (errorCatalogos()) {
         <p class="alerta alerta--error" role="alert">{{ errorCatalogos() }} <button type="button" class="boton boton--texto" (click)="cargarCatalogos()"><app-icono nombre="actualizar" /> Reintentar</button></p>
       } @else if (cargando()) {

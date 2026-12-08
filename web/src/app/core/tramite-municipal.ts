@@ -66,6 +66,9 @@ export interface TramiteMunicipal {
   cimTimbrado?: boolean;
   retiroVenceEn?: string;
   fechaRetiro?: string;
+  /** Camión y conductor que el MOP autorizó al timbrar el CIM. */
+  patenteRetiro?: string;
+  conductorRetiro?: string;
   materiales: MaterialTramite[];
 }
 

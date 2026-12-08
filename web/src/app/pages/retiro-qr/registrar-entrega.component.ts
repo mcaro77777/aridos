@@ -56,6 +56,17 @@ export class RegistrarEntregaComponent implements OnInit {
   readonly patenteNormalizada = computed(() => this.patenteEscrita().toUpperCase().replace(/[\s.·-]/g, ''));
   readonly vehiculo = computed(() => this.vehiculos().find((v) => (v.patente ?? '').toUpperCase().replace(/[\s.·-]/g, '') === this.patenteNormalizada())?.id ?? null);
   readonly patenteValida = computed(() => /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{5,6}$/.test(this.patenteNormalizada()));
+  /** Avisa si el camión o el conductor no son los que anotó el MOP al timbrar el CIM. */
+  readonly distintoDelMop = computed(() => {
+    const c = this.compra();
+    if (!c.patenteAutorizada) return '';
+    const patente = this.patenteNormalizada() && this.patenteNormalizada() !== c.patenteAutorizada;
+    const nombre = (v: string) => v.trim().replace(/\s+/g, ' ').toLocaleUpperCase('es-CL');
+    const conductor = this.conductor().trim() && nombre(this.conductor()) !== nombre(c.conductorAutorizado ?? '');
+    if (!patente && !conductor) return '';
+    return 'Ojo: el MOP autorizó ' + (patente ? 'el camión ' + c.patenteAutorizada : '') + (patente && conductor ? ' y ' : '') +
+      (conductor ? 'al conductor ' + c.conductorAutorizado : '') + '. Confirma con el cliente antes de cargar.';
+  });
   readonly fecha = signal(diaRapaNui(new Date()));
   /** Segundo paso: la planta revisa el resumen de la carga antes de registrarla. */
   readonly revisando = signal(false);
@@ -115,6 +126,9 @@ export class RegistrarEntregaComponent implements OnInit {
     // El RUT del titular se muestra para compararlo con la cédula; el folio se digita desde el papel timbrado.
     this.rut.set(this.compra().rut ?? '');
     this.folio.set('');
+    // El MOP ya anotó el camión y el conductor al timbrar el CIM.
+    this.patenteEscrita.set(this.compra().patenteAutorizada ?? '');
+    this.conductor.set(this.compra().conductorAutorizado ?? '');
     this.cargarCatalogos();
   }
 

@@ -51,10 +51,10 @@ export const textos = {
   estado_pendiente_pago: { es: 'Falta pagar en Caja', rap: '' },
   estado_pendiente_visacion: { es: 'Pagado · falta pasar por el MOP', rap: '' },
   estado_parcial: { es: 'Entrega parcial', rap: '' },
-  hacer_memo_emitido: { es: 'Paga {monto} en el banco antes del {vence}. Lleva el comprobante del banco y el memo a la Municipalidad para que te den el CIM. Después vuelve al MOP con el CIM.', rap: '' },
+  hacer_memo_emitido: { es: 'Paga {monto} en el banco antes del {vence}. Lleva el comprobante del banco y el memo a la Municipalidad para que te den el CIM. Después vuelve al MOP con el CIM y dile qué camión y qué conductor irán a retirar.', rap: '' },
   hacer_memo_vencido: { es: 'Tu memo venció. Si pagaste antes del vencimiento, vuelve al MOP con el CIM. Si no, pide un memo nuevo en el MOP.', rap: '' },
   hacer_retiro_vencido: { es: 'Pasó el plazo de 21 días para retirar. Acércate al MOP con tu CIM timbrado para que te den una nueva fecha.', rap: '' },
-  hacer_autorizado_cim: { es: 'Ve a {planta} el {retiro} con tu cédula y el CIM timbrado. En la planta te pedirán la patente del camión y el nombre del conductor.', rap: '' },
+  hacer_autorizado_cim: { es: 'Ve a {planta} el {retiro} con tu cédula y el CIM timbrado, en el camión y con el conductor que anotó el MOP.', rap: '' },
   hacer_parcial_cim: { es: 'Ya te llevaste una parte. Vuelve a {planta} con tu cédula y el CIM timbrado para llevar lo que falta.', rap: '' },
   hacer_pendiente_giro: { es: 'Ve a Atención municipal con el papel que te dio el MOP. Ahí te darán el giro, que es la orden para pagar.', rap: '' },
   hacer_pendiente_pago: { es: 'Ve a la Caja municipal y paga {monto}. Guarda el comprobante que te entregan.', rap: '' },
@@ -74,7 +74,7 @@ export const textos = {
   llevar_memo: { es: 'El memo del MOP', rap: '' },
   llevar_dineroBanco: { es: '{monto} para pagar en el banco', rap: '' },
   llevar_cimTimbrado: { es: 'El CIM timbrado por el MOP', rap: '' },
-  llevar_patenteConductor: { es: 'La patente del camión y el nombre del conductor', rap: '' },
+  llevar_patenteConductor: { es: 'El camión y el conductor que anotó el MOP', rap: '' },
 } as const;
 
 export type ClaveTexto = keyof typeof textos;

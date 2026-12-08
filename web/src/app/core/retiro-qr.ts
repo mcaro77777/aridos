@@ -31,6 +31,9 @@ export interface FichaRetiroQr extends Omit<ResumenRetiroQr, 'comprobante' | 'pl
   cim?: string;
   memo?: string;
   retiroVenceEn?: string;
+  /** Camión y conductor que el MOP anotó al timbrar el CIM. */
+  patenteAutorizada?: string;
+  conductorAutorizado?: string;
   puedeEmitir: boolean;
   fechaMinimaRetiro?: string;
   puedeEntregar: boolean;

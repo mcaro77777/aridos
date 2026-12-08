@@ -126,6 +126,8 @@ type entradaCIM struct {
 	RUT         string `json:"rut"`
 	FechaRetiro string `json:"fechaRetiro"`
 	Timbrado    bool   `json:"timbrado"`
+	Patente     string `json:"patente"`
+	Conductor   string `json:"conductor"`
 }
 
 func (s *Servidor) registrarCIMTramite(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +232,10 @@ func registrarCIM(ctx context.Context, tx *sql.Tx, p perfil, folio string, e ent
 	if !fechaValida(e.FechaRetiro) || e.FechaRetiro < hoy || e.FechaRetiro > venceRetiro {
 		return conflicto("Elige una fecha de retiro entre hoy y el " + fechaLegible(venceRetiro) + " (plazo de 21 días)")
 	}
+	patente, conductor, err := camionRetiro(e.Patente, e.Conductor)
+	if err != nil {
+		return err
+	}
 	if estadoOrden == "vencida" || estadoRetiro == "revocado" {
 		// El memo venció sin CIM y su reserva se liberó, pero el pago se hizo dentro de la vigencia.
 		if err = reactivarReservaMemo(ctx, tx, p, orden, retiro, planta, numeroMemoTexto(numero, anio)); err != nil {
@@ -247,7 +253,8 @@ func registrarCIM(ctx context.Context, tx *sql.Tx, p perfil, folio string, e ent
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET pago_id=?,cim=?,cim_registrado_por=?,cim_registrado_en=UTC_TIMESTAMP(3),
-		cim_timbrado=1,retiro_vence_en=?,retiro_vence_hasta=? WHERE orden_id=?`, pago, e.CIM, p.ID, venceRetiro, hastaRetiro, orden)
+		cim_timbrado=1,retiro_vence_en=?,retiro_vence_hasta=?,patente_retiro=?,conductor_retiro=? WHERE orden_id=?`,
+		pago, e.CIM, p.ID, venceRetiro, hastaRetiro, patente, conductor, orden)
 	if duplicadoRegistro(err) {
 		return conflicto("El CIM " + e.CIM + " ya está registrado en otro memo")
 	}
@@ -275,16 +282,33 @@ func registrarCIM(ctx context.Context, tx *sql.Tx, p perfil, folio string, e ent
 		WHERE orden_id=? AND comprobante_folio IS NULL`, planta, idRetiro, folioRetiro, p.ID, e.FechaRetiro, orden)); err != nil {
 		return err
 	}
-	detalle, _ := json.Marshal(map[string]any{"cim": e.CIM, "fechaPago": e.FechaPago, "monto": e.Monto, "fechaRetiro": e.FechaRetiro, "timbrado": true})
+	detalle, _ := json.Marshal(map[string]any{"cim": e.CIM, "fechaPago": e.FechaPago, "monto": e.Monto, "fechaRetiro": e.FechaRetiro, "timbrado": true,
+		"patente": patente, "conductor": conductor})
 	if err = auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "registrar_cim", string(detalle)); err != nil {
 		return err
 	}
 	return encolarAvisoTramite(ctx, tx, orden, avisoAutorizado, "")
 }
 
+// camionRetiro valida el camión y el conductor que el cliente indica al MOP para retirar.
+func camionRetiro(patente, conductor string) (string, string, error) {
+	normalizada, ok := normalizarPatente(patente)
+	if !ok {
+		return "", "", conflicto("Escribe la patente del camión con 5 o 6 letras y números, por ejemplo BBBB12 o AB1234")
+	}
+	conductor = strings.ToUpper(strings.Join(strings.Fields(conductor), " "))
+	if !nombrePersonaValido(conductor, 120) {
+		return "", "", conflicto("Escribe el nombre y apellido del conductor que irá a retirar")
+	}
+	return normalizada, conductor, nil
+}
+
 type entradaFechaRetiro struct {
 	FechaRetiro string `json:"fechaRetiro"`
 	Motivo      string `json:"motivo"`
+	// Patente y Conductor son opcionales: si llegan, reemplazan el camión autorizado.
+	Patente   string `json:"patente"`
+	Conductor string `json:"conductor"`
 }
 
 func (s *Servidor) reprogramarRetiroTramite(w http.ResponseWriter, r *http.Request) {
@@ -318,11 +342,12 @@ func reprogramarRetiro(ctx context.Context, tx *sql.Tx, p perfil, folio string, 
 		return conflicto("Ingresa con una cuenta individual del MOP")
 	}
 	var orden, planta int64
-	var modalidad, estadoRetiro string
+	var modalidad, estadoRetiro, fechaActual string
 	var pagado bool
-	err := tx.QueryRowContext(ctx, `SELECT o.id,t.planta_id,t.modalidad,re.estado,t.pago_id IS NOT NULL
+	err := tx.QueryRowContext(ctx, `SELECT o.id,t.planta_id,t.modalidad,re.estado,t.pago_id IS NOT NULL,
+		COALESCE((SELECT DATE_FORMAT(q.fecha_retiro,'%Y-%m-%d') FROM control_retiros_aridos q WHERE q.orden_id=o.id),'')
 		FROM ordenes_pago_aridos o JOIN tramites_municipales_aridos t ON t.orden_id=o.id
-		JOIN retiros_aridos re ON re.orden_id=o.id WHERE o.folio=? FOR UPDATE OF o,t`, folio).Scan(&orden, &planta, &modalidad, &estadoRetiro, &pagado)
+		JOIN retiros_aridos re ON re.orden_id=o.id WHERE o.folio=? FOR UPDATE OF o,t`, folio).Scan(&orden, &planta, &modalidad, &estadoRetiro, &pagado, &fechaActual)
 	if err != nil {
 		return err
 	}
@@ -333,7 +358,24 @@ func reprogramarRetiro(ctx context.Context, tx *sql.Tx, p perfil, folio string, 
 		return conflicto("Solo se reprograma un memo con CIM registrado y material por retirar")
 	}
 	if !textoTramiteValido(e.Motivo, 255) {
-		return conflicto("Escribe el motivo del cambio de fecha")
+		return conflicto("Escribe el motivo del cambio")
+	}
+	detalle := map[string]string{"fechaRetiro": e.FechaRetiro, "motivo": e.Motivo}
+	cambiaCamion := strings.TrimSpace(e.Patente) != "" || strings.TrimSpace(e.Conductor) != ""
+	if cambiaCamion {
+		patente, conductor, err := camionRetiro(e.Patente, e.Conductor)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE tramites_municipales_aridos SET patente_retiro=?,conductor_retiro=? WHERE orden_id=?`, patente, conductor, orden); err != nil {
+			return err
+		}
+		detalle["patente"], detalle["conductor"] = patente, conductor
+	}
+	// Si la fecha no cambia, solo se cambia el camión o el conductor y el plazo sigue igual.
+	if cambiaCamion && e.FechaRetiro == fechaActual {
+		texto, _ := json.Marshal(detalle)
+		return auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "cambiar_camion_retiro", string(texto))
 	}
 	hoy, err := diaRapaNui(ahoraTramite())
 	if err != nil {
@@ -352,8 +394,8 @@ func reprogramarRetiro(ctx context.Context, tx *sql.Tx, p perfil, folio string, 
 	if _, err = tx.ExecContext(ctx, `UPDATE control_retiros_aridos SET fecha_retiro=? WHERE orden_id=?`, e.FechaRetiro, orden); err != nil {
 		return err
 	}
-	detalle, _ := json.Marshal(map[string]string{"fechaRetiro": e.FechaRetiro, "motivo": e.Motivo})
-	if err = auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "reprogramar_retiro", string(detalle)); err != nil {
+	texto, _ := json.Marshal(detalle)
+	if err = auditarAccionFlujo(ctx, tx, p.ID, orden, "tramite_municipal", "reprogramar_retiro", string(texto)); err != nil {
 		return err
 	}
 	return encolarAvisoTramite(ctx, tx, orden, avisoAutorizado, "reprogramado-"+e.FechaRetiro)

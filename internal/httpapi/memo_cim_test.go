@@ -196,7 +196,7 @@ func TestMemoCIMMySQL(t *testing.T) {
 
 	// 2. El MOP registra el CIM con la fecha de retiro.
 	folioCIM := "95" + sufijo[len(sufijo)-6:]
-	bueno := entradaCIM{CIM: folioCIM, FechaPago: hoy, Monto: 954000, RUT: rut, FechaRetiro: dia(2), Timbrado: true}
+	bueno := entradaCIM{CIM: folioCIM, FechaPago: hoy, Monto: 954000, RUT: rut, FechaRetiro: dia(2), Timbrado: true, Patente: "bb-bb 12", Conductor: "Juan  Pakarati"}
 	for _, caso := range []struct {
 		cambiar func(*entradaCIM)
 		texto   string
@@ -209,6 +209,8 @@ func TestMemoCIMMySQL(t *testing.T) {
 		{func(e *entradaCIM) { e.FechaRetiro = dia(-1) }, "fecha de retiro"},
 		{func(e *entradaCIM) { e.FechaRetiro = dia(21) }, "plazo de 21 días"},
 		{func(e *entradaCIM) { e.CIM = "" }, "folio del CIM"},
+		{func(e *entradaCIM) { e.Patente = "B1" }, "patente del camión"},
+		{func(e *entradaCIM) { e.Conductor = " " }, "conductor"},
 	} {
 		e := bueno
 		caso.cambiar(&e)
@@ -224,13 +226,14 @@ func TestMemoCIMMySQL(t *testing.T) {
 	}
 	f = detalle(folio)
 	if f.Estado != "autorizado" || f.CIM != folioCIM || !f.CIMTimbrado || f.FechaRetiro != dia(2) || f.RetiroVenceEn != dia(20) ||
-		f.Token == "" || f.FolioRetiro == "" || f.Comprobante != "CIM "+folioCIM || f.FechaPago != hoy {
+		f.Token == "" || f.FolioRetiro == "" || f.Comprobante != "CIM "+folioCIM || f.FechaPago != hoy ||
+		f.PatenteRetiro != "BBBB12" || f.ConductorRetiro != "JUAN PAKARATI" {
 		t.Fatalf("CIM registrado: %+v", f)
 	}
 	stock(arena, 40, 12)
-	esperarConflicto(cim(folio, entradaCIM{CIM: "OTRO-1", FechaPago: hoy, Monto: 954000, RUT: rut, FechaRetiro: dia(2), Timbrado: true}), "ya tiene registrado el CIM")
+	esperarConflicto(cim(folio, entradaCIM{CIM: "OTRO-1", FechaPago: hoy, Monto: 954000, RUT: rut, FechaRetiro: dia(2), Timbrado: true, Patente: "bb-bb 12", Conductor: "Juan  Pakarati"}), "ya tiene registrado el CIM")
 	// El mismo CIM no sirve para otro memo.
-	esperarConflicto(cim(otro, entradaCIM{CIM: folioCIM, FechaPago: hoy, Monto: 954000, RUT: "12.345.678-5", FechaRetiro: dia(1), Timbrado: true}), "ya está registrado en otro memo")
+	esperarConflicto(cim(otro, entradaCIM{CIM: folioCIM, FechaPago: hoy, Monto: 954000, RUT: "12.345.678-5", FechaRetiro: dia(1), Timbrado: true, Patente: "bb-bb 12", Conductor: "Juan  Pakarati"}), "ya está registrado en otro memo")
 	// Condición IV: con material por retirar tampoco se emite otro memo.
 	_, err = crear(4, rut)
 	esperarConflicto(err, "todavía no retira 12 m³")
@@ -282,13 +285,27 @@ func TestMemoCIMMySQL(t *testing.T) {
 		t.Fatal("Falta el retiro vencido")
 	}
 	err = transaccion(func(tx *sql.Tx) error {
-		return reprogramarRetiro(ctx, tx, mop, folio, entradaFechaRetiro{FechaRetiro: dia(3), Motivo: "Falla en la chancadora"})
+		return reprogramarRetiro(ctx, tx, mop, folio, entradaFechaRetiro{FechaRetiro: dia(3), Motivo: "Falla en la chancadora", Patente: "AB1234", Conductor: "Rosa Tuki"})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f = detalle(folio); f.Estado != "parcial" || f.FechaRetiro != dia(3) || f.RetiroVenceEn != dia(20) {
+	if f = detalle(folio); f.Estado != "parcial" || f.FechaRetiro != dia(3) || f.RetiroVenceEn != dia(20) ||
+		f.PatenteRetiro != "AB1234" || f.ConductorRetiro != "ROSA TUKI" {
 		t.Fatalf("retiro reprogramado: %+v", f)
+	}
+	// Con la misma fecha solo cambia el camión y el plazo queda igual.
+	if _, err = db.Exec("UPDATE tramites_municipales_aridos SET retiro_vence_en=? WHERE cim=?", dia(10), folioCIM); err != nil {
+		t.Fatal(err)
+	}
+	err = transaccion(func(tx *sql.Tx) error {
+		return reprogramarRetiro(ctx, tx, mop, folio, entradaFechaRetiro{FechaRetiro: dia(3), Motivo: "Cambio de camión", Patente: "CD5678", Conductor: "Ana Pate"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f = detalle(folio); f.FechaRetiro != dia(3) || f.RetiroVenceEn != dia(10) || f.PatenteRetiro != "CD5678" || f.ConductorRetiro != "ANA PATE" {
+		t.Fatalf("cambio de camión: %+v", f)
 	}
 	resto := carga
 	resto.Operacion = "00000000-0000-4000-9000-0000000000a2"
@@ -330,7 +347,7 @@ func TestMemoCIMMySQL(t *testing.T) {
 	}
 	stock(arena, 34, 12)
 	// El pago se hizo dentro de la vigencia (hoy): el CIM se registra y el material vuelve a reservarse.
-	if err = cim(siguiente, entradaCIM{CIM: "C-" + sufijo, FechaPago: hoy, Monto: 954000, RUT: rut, FechaRetiro: hoy, Timbrado: true}); err != nil {
+	if err = cim(siguiente, entradaCIM{CIM: "C-" + sufijo, FechaPago: hoy, Monto: 954000, RUT: rut, FechaRetiro: hoy, Timbrado: true, Patente: "bb-bb 12", Conductor: "Juan  Pakarati"}); err != nil {
 		t.Fatal(err)
 	}
 	if f = detalle(siguiente); f.Estado != "autorizado" {
@@ -345,7 +362,7 @@ func TestMemoCIMMySQL(t *testing.T) {
 	if _, err = db.Exec("UPDATE tramites_municipales_aridos SET memo_vence_en=?,memo_vence_hasta=UTC_TIMESTAMP(3)-INTERVAL 1 DAY WHERE orden_id=(SELECT id FROM ordenes_pago_aridos WHERE folio=?)", dia(-1), tarde); err != nil {
 		t.Fatal(err)
 	}
-	esperarConflicto(cim(tarde, entradaCIM{CIM: "T-" + sufijo, FechaPago: hoy, Monto: 954000, RUT: "11.111.111-1", FechaRetiro: hoy, Timbrado: true}), "después del vencimiento")
+	esperarConflicto(cim(tarde, entradaCIM{CIM: "T-" + sufijo, FechaPago: hoy, Monto: 954000, RUT: "11.111.111-1", FechaRetiro: hoy, Timbrado: true, Patente: "bb-bb 12", Conductor: "Juan  Pakarati"}), "después del vencimiento")
 	// Anular un memo sin CIM libera la reserva.
 	if err = transaccion(func(tx *sql.Tx) error {
 		return s.registrarDocumentoMunicipal(ctx, tx, mop, otro, "anular", documentoMunicipal{Motivo: "Desistimiento"})

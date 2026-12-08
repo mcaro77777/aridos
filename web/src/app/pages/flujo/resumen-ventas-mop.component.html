@@ -45,7 +45,7 @@
       <article class="tarjeta luz luz--roja" aria-labelledby="titulo-rojo">
         <header><span class="foco" aria-hidden="true"></span><h2 id="titulo-rojo">Revisar</h2></header>
         @if (datos.alertas; as alertas) {
-          @if (alertas.antiguos || alertas.anuladosConGiro || alertas.memosPorVencer || alertas.retirosVencidos || antiguos()) {
+          @if (alertas.antiguos || alertas.memosPorVencer || alertas.retirosVencidos) {
             <ul class="esperas">
               @if (alertas.antiguos) {
                 <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'antiguos', estado: 'todos' }">
@@ -65,20 +65,6 @@
                 <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', estado: 'retiro_vencido' }">
                   <strong>{{ alertas.retirosVencidos }}</strong>
                   <span>Fuera del plazo de 21 días para retirar<small>Da una nueva fecha o coordina con el cliente</small></span>
-                  <app-icono class="flecha" nombre="volver" />
-                </a></li>
-              }
-              @if (antiguos()) {
-                <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', estado: 'antiguos' }">
-                  <strong>{{ antiguos() }}</strong>
-                  <span>Trámites antiguos sin pagar<small>Son de antes del memo: anúlalos y emite un memo nuevo</small></span>
-                  <app-icono class="flecha" nombre="volver" />
-                </a></li>
-              }
-              @if (alertas.anuladosConGiro) {
-                <li><a routerLink="/mop" [queryParams]="{ seccion: 'tramites', alerta: 'anulados_giro', estado: 'todos' }">
-                  <strong>{{ alertas.anuladosConGiro }}</strong>
-                  <span>Antiguos anulados con orden de pago<small>Confirma con la Municipalidad que no se cobraron</small></span>
                   <app-icono class="flecha" nombre="volver" />
                 </a></li>
               }
@@ -123,9 +109,11 @@
             <div><dt><i class="muestra reservado"></i>Reservado</dt><dd>{{ datos.stock.reservadoM3 | number:'1.0-3' }} m³</dd></div>
           </dl>
         </div>
-        <a class="enlace pie" routerLink="/mop" [queryParams]="{ seccion: 'inventario' }">
-          Ver stock por planta <app-icono class="flecha" nombre="volver" />
-        </a>
+        @if (esAdministrador()) {
+          <a class="enlace pie" routerLink="/administracion" [queryParams]="{ seccion: 'inventario' }">
+            Ver stock por planta en Administración <app-icono class="flecha" nombre="volver" />
+          </a>
+        }
       </section>
 
       <section class="tarjeta indicador cobros" aria-labelledby="titulo-cobros">

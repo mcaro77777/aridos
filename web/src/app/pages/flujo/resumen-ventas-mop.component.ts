@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnIni
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { EstadoVacioComponent } from '../../shared/estado-vacio.component';
 import { IconoComponent } from '../../shared/icono.component';
@@ -11,15 +12,12 @@ import { MaterialComponent } from '../../shared/material.component';
 import { AyudaComponent } from '../../shared/ayuda.component';
 
 type AvanceRetiro = { compradoM3: number; entregadoM3: number; porcentaje: number };
-type Etapa = 'memo_emitido' | 'memo_vencido' | 'pendiente_giro' | 'pendiente_pago' | 'pendiente_visacion' | 'autorizado' | 'parcial' | 'retiro_vencido' | 'entregado';
-/** Etapas del recorrido antiguo con giro y Caja: ya no avanzan y se agrupan aparte. */
-const etapasGiroCaja: readonly string[] = ['pendiente_giro', 'pendiente_pago'];
+type Etapa = 'memo_emitido' | 'memo_vencido' | 'autorizado' | 'parcial' | 'retiro_vencido' | 'entregado';
 /** Etapas que solo se muestran si queda algún trámite en ellas. */
-const etapasOcasionales: readonly string[] = ['memo_vencido', 'pendiente_visacion'];
+const etapasOcasionales: readonly string[] = ['memo_vencido'];
 const etapas: { clave: Etapa; nombre: string; icono: string }[] = [
   { clave: 'memo_emitido', nombre: 'Memos esperando el CIM', icono: 'tesoreria' },
   { clave: 'memo_vencido', nombre: 'Memos vencidos sin CIM', icono: 'alerta' },
-  { clave: 'pendiente_visacion', nombre: 'Antiguos ya pagados, por autorizar', icono: 'solicitudes' },
   { clave: 'autorizado', nombre: 'Listos para retirar', icono: 'camion' },
   { clave: 'parcial', nombre: 'Retiro parcial', icono: 'camion' },
   { clave: 'retiro_vencido', nombre: 'Fuera del plazo de retiro', icono: 'camion' },
@@ -47,12 +45,12 @@ type ResumenVentasMop = {
 export class ResumenVentasMopComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destruccion = inject(DestroyRef);
+  private readonly auth = inject(AuthService);
+  readonly esAdministrador = computed(() => this.auth.sesion()?.roles.includes('administrador') ?? false);
   readonly resumen = signal<ResumenVentasMop | null>(null);
   readonly cargando = signal(false);
   readonly error = signal('');
   readonly etapas = computed(() => etapas.filter((e) => !etapasOcasionales.includes(e.clave) || (this.resumen()?.etapasMunicipales?.[e.clave] ?? 0) > 0));
-  /** Trámites del recorrido antiguo que quedaron sin pagar: el MOP debe anularlos. */
-  readonly antiguos = computed(() => etapasGiroCaja.reduce((total, clave) => total + (this.resumen()?.etapasMunicipales?.[clave as Etapa] ?? 0), 0));
   readonly esperando = computed(() => {
     const orden = etapas.map((e) => e.clave);
     return [...(this.resumen()?.esperando ?? [])].filter((e) => orden.includes(e.etapa))

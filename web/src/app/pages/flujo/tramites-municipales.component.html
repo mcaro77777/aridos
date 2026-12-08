@@ -15,7 +15,7 @@
         </select></label>
       } @else {
       <label class="campo"><span>Etapa</span><select name="estado" [(ngModel)]="filtro" (ngModelChange)="filtrar()">
-        <option value="todos">Todas las etapas</option>@for (e of clavesMop; track e) { <option [value]="e">{{ estados[e] }}</option> }<option value="antiguos">Trámites antiguos sin pagar</option>
+        <option value="todos">Todas las etapas</option>@for (e of clavesMop; track e) { <option [value]="e">{{ estados[e] }}</option> }
       </select></label>
       }
       <button type="submit" class="boton boton--secundario"><app-icono nombre="buscar" /> Buscar</button>

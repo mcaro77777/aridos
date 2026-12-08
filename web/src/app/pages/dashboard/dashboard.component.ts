@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 import { DashboardMOP, formatoDashboard, horaRapaNui, IndicadorDashboard, laminasDashboard, recargaDashboardMs, tendenciaDashboard } from '../../core/dashboard';
@@ -28,6 +28,7 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
         </div>
         @if (vista() === 'indicadores') {
           <div class="acciones">
+            @if (conResumen()) { <button class="boton boton--secundario" type="button" (click)="verResumen.emit()"><app-icono nombre="grafico" /> Resumen de trámites</button> }
             <a class="boton boton--secundario" href="/pantalla" target="_blank" rel="noopener">📺 Ver como televisor</a>
             <button class="boton boton--texto" type="button" (click)="cargar()" [disabled]="cargando()">Actualizar</button>
           </div>
@@ -125,6 +126,9 @@ export class DashboardComponent implements OnInit {
   private readonly destruccion = inject(DestroyRef);
   /** Administración ve además la pestaña del enlace del televisor y las reglas. */
   readonly administrar = input(false);
+  /** En el MOP, el Resumen de trámites se abre desde aquí. */
+  readonly conResumen = input(false);
+  readonly verResumen = output<void>();
   readonly laminas = laminasDashboard;
   readonly vista = signal<Vista>('indicadores');
   readonly datos = signal<DashboardMOP | null>(null);

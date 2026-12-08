@@ -1,1 +1,0 @@
-import{t as si}from"./chunk-ZW_VXOhP.js";import"./chunk-eS1uSaoR.js";import"./main-XMAYZ3CC.js";import"./chunk-BmOcXYHI.js";import"./chunk-DuB6kzvi.js";import"./chunk-qGKByGzM.js";import"./chunk-CssDaHyC.js";import"./chunk-B_c54ONz.js";export{si as FichaRetiroComponent};

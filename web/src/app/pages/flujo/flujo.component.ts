@@ -40,7 +40,7 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
-const seccionesOcultasAdministracion = new Set(['inventario', 'cuentas']);
+const seccionesOcultasAdministracion = new Set(['cuentas']);
 const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas', 'como-va', 'dashboard']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
@@ -304,9 +304,10 @@ import { FormatoDirective } from '../../shared/formato.directive';
         <app-tesoreria-pagos [filas]="datos().filas" [cargando]="cargando()" [guardando]="guardando()" [error]="errorCarga() ? error() : ''" [csv]="enlaceCsv()"
           (filtrar)="filtrarPagosTesoreria($event)" (abrirDetalle)="verDetalle($event.fila, $event.origen)" (actualizar)="cargar()" />
       } @else if (usaInventario()) {
-        <app-inventario-chancadora [compacto]="enMop || enChancadora" [ambitoChancadora]="enChancadora" [tableroGestion]="enMop"
+        <app-inventario-chancadora [compacto]="enMop || enChancadora" [ambitoChancadora]="enChancadora" [tableroGestion]="enMop || modulo?.rol === 'administrador'"
           [permiteAjustes]="enMop || (!enChancadora && puedeAdministrar())" [permiteAdministrar]="!enChancadora && puedeAdministrar()" />
       } @else if (pantalla.clave === 'resumen-ventas') {
+        @if (enMop) { <div class="acciones-tablero"><button type="button" class="boton boton--secundario" (click)="abrir('dashboard')"><app-icono nombre="volver" /> Volver al dashboard</button></div> }
         <app-resumen-ventas-mop />
       } @else if (vistaVentas()) {
         <div class="listado-ventas-mop" [hidden]="!listaVentas()">
@@ -328,7 +329,7 @@ import { FormatoDirective } from '../../shared/formato.directive';
       } @else if (pantalla.clave === 'como-va') {
         <app-como-va />
       } @else if (pantalla.clave === 'dashboard') {
-        <app-dashboard [administrar]="puedeAdministrar()" />
+        <app-dashboard [administrar]="puedeAdministrar()" [conResumen]="enMop" (verResumen)="abrir('resumen-ventas')" />
       } @else if (pantalla.clave === 'precios-aridos') {
         <app-precios-aridos />
       } @else if (pantalla.clave === 'comprar') {
@@ -625,6 +626,8 @@ export class FlujoComponent {
         ? { ...s, titulo: 'Giros municipales', ayuda: 'Busca la autorización del MOP y registra el número del giro municipal.' }
         : this.enChancadora && s.clave === 'inventario'
         ? { ...s, titulo: 'Stock', ayuda: 'Consulta cuánto árido hay en planta, cuánto está disponible y cuánto está reservado.' }
+        : rol === 'administrador' && s.clave === 'inventario'
+        ? { ...s, ...encabezadosMop['inventario'] }
         : s);
     const inicial = permitidas.find((s) => s.clave === seccionInicial);
     return inicial ? [inicial, ...permitidas.filter((s) => s !== inicial)] : permitidas;
@@ -635,12 +638,14 @@ export class FlujoComponent {
   };
   readonly disponibles = computed(() => {
     const todas = this.disponiblesEnRuta();
-    if (this.enMop) return todas.filter((s) => seccionesMop.includes(s.clave));
+    // En el MOP, el Resumen se abre con un botón dentro del Dashboard.
+    if (this.enMop) return todas.filter((s) => seccionesMop.includes(s.clave) && s.clave !== 'resumen-ventas');
     return todas;
   });
   readonly seccionNavegacion = computed(() => {
     const seccion = this.seccion();
     if (this.vistaVentas()) return 'tramites';
+    if (this.enMop && seccion === 'resumen-ventas') return 'dashboard';
     if (this.enMop && seccion === 'abonos') return 'rendiciones';
     if (this.enMop && seccion === 'viajes') return 'panel';
     return seccion;

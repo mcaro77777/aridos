@@ -93,6 +93,9 @@ type tramiteMunicipal struct {
 	Materiales        []materialMunicipal `json:"materiales"`
 }
 
+// soloMemoCIMSQL deja fuera los trámites antiguos con giro y Caja (modalidad giro_caja).
+const soloMemoCIMSQL = "t.modalidad='memo_cim'"
+
 func alcanceTramitesMunicipales(p perfil, ambito string) (string, []any, error) {
 	if ambito != "" && ambito != "cliente" {
 		return "", nil, conflicto("Ámbito de consulta desconocido")
@@ -141,14 +144,11 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 			where += " AND (" + estadoTramiteMunicipalSQL + ")=?"
 			args = append(args, estado)
 		}
-		// Los trámites con giro y Caja que no alcanzaron a pagarse ya no avanzan: el MOP los ve aparte.
-		const atascadoAntiguo = "t.modalidad<>'memo_cim' AND t.anulado_en IS NULL AND t.pago_id IS NULL"
+		// El MOP trabaja solo con memo y CIM: los trámites antiguos con giro y Caja no se muestran.
 		switch params.Get("recorrido") {
 		case "":
-		case "antiguo":
-			where += " AND " + atascadoAntiguo
 		case "vigente":
-			where += " AND NOT (" + atascadoAntiguo + ")"
+			where += " AND " + soloMemoCIMSQL
 		default:
 			s.errorFlujo(w, conflicto("Recorrido desconocido"))
 			return

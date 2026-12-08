@@ -63,8 +63,8 @@ export class TramitesMunicipalesComponent implements OnInit {
   // Las etapas de giro y Caja quedan al final: solo las tienen los trámites anteriores al memo.
   readonly claves = (Object.keys(nombresEstadoTramite) as EstadoTramite[])
     .sort((a, b) => Number(estadosGiroCaja.includes(a)) - Number(estadosGiroCaja.includes(b)));
-  /** Etapas que el MOP puede filtrar: giro y Caja se agrupan en «Recorrido antiguo». */
-  readonly clavesMop = this.claves.filter((e) => e !== 'pendiente_giro' && e !== 'pendiente_pago');
+  /** Etapas que el MOP puede filtrar: solo las del memo y CIM. */
+  readonly clavesMop = this.claves.filter((e) => !estadosGiroCaja.includes(e));
   readonly indicaciones = indicaciones;
   readonly seleccion = signal<TramiteMunicipal | null>(null);
   readonly filas = signal<TramiteMunicipal[]>([]);
@@ -111,7 +111,7 @@ export class TramitesMunicipalesComponent implements OnInit {
       if (q.get('seccion') && q.get('seccion') !== 'tramites') return;
       const estado = q.get('estado') ?? (q.get('buscar') || q.get('pagados') || q.get('materialId') ? 'todos'
         : this.oficina() === 'atencion' ? 'pendiente_giro' : this.oficina() === 'tesoreria' ? 'pendiente_pago' : 'todos');
-      this.filtro = this.claves.includes(estado as EstadoTramite) || estado === 'antiguos' ? estado : 'todos';
+      this.filtro = this.claves.includes(estado as EstadoTramite) ? estado : 'todos';
       this.buscar = q.get('buscar') || '';
       this.materialId = q.get('materialId') || '';
       this.pagados = q.get('pagados') === '1';
@@ -178,10 +178,9 @@ export class TramitesMunicipalesComponent implements OnInit {
     const buscaEnTodo = this.oficina() !== 'mop' && !!this.buscar.trim();
     if (buscaEnTodo) { /* sin filtro de etapa */ }
     else if (this.filtro === 'girados') params = params.set('girados', '1');
-    else if (this.filtro === 'antiguos') params = params.set('recorrido', 'antiguo');
     else if (this.filtro !== 'todos' && this.filtro !== 'pagados') params = params.set('estado', this.filtro);
-    // El MOP no ve en la lista general los trámites antiguos que quedaron sin pagar: tienen su propia etapa.
-    if (this.oficina() === 'mop' && this.filtro === 'todos' && !this.buscar.trim() && !this.alerta) params = params.set('recorrido', 'vigente');
+    // El MOP trabaja solo con memo y CIM: los trámites antiguos con giro y Caja no se muestran.
+    if (this.oficina() === 'mop') params = params.set('recorrido', 'vigente');
     if (this.alerta) params = params.set('alerta', this.alerta);
     if (this.buscar.trim()) params = params.set('buscar', this.buscar.trim());
     if (this.pagados && !buscaEnTodo) params = params.set('pagados', '1');

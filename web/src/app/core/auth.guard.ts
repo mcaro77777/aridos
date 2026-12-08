@@ -38,7 +38,7 @@ export const gestionAnterior: RedirectFunction = ({ queryParams }) => {
     );
     const asignados = compatibles.filter((modulo) => roles.includes(modulo.rol));
     const disponibles = asignados.length ? asignados : compatibles;
-    const rutaAnterior = clave === 'inventario' ? 'chancadora' : clave === 'comprobantes-retiro' ? 'mop' : '';
+    const rutaAnterior = clave === 'inventario' ? 'administracion' : clave === 'comprobantes-retiro' ? 'mop' : '';
     const destino = disponibles.find((modulo) => modulo.ruta === rutaAnterior)
       ?? disponibles.find((modulo) => modulo.seccionInicial === clave) ?? disponibles[0];
     if (!destino) return router.createUrlTree(['/acceso']);

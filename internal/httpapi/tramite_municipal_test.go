@@ -312,12 +312,11 @@ func TestTramiteMunicipalMySQL(t *testing.T) {
 		resumen, err = consultarResumenMunicipal(ctx, tx, mop)
 		return err
 	})
-	if err != nil || resumen.Alertas == nil || resumen.Alertas.AnuladosConGiro != 1 || resumen.Alertas.Antiguos != 0 ||
-		len(resumen.Esperando) != 1 || resumen.Esperando[0].Etapa != "parcial" || len(resumen.Disponibles) != 1 || resumen.Disponibles[0].DisponibleM3 != 0 {
-		t.Fatalf("El semáforo debe mostrar la anulación con giro y el trámite en espera: %+v %v", resumen, err)
-	}
-	if err != nil || resumen.EtapasMunicipales["parcial"] != 1 || resumen.Cobros.RealClp != 600 || resumen.AvanceGeneral.EntregadoM3 != 2 || len(resumen.Materiales) != 1 || resumen.Materiales[0].PendienteM3 != 4 {
-		t.Fatalf("El resumen debe reflejar la entrega parcial y el cobro de Caja de esta planta: %+v %v", resumen, err)
+	// El resumen del MOP solo cuenta trámites con memo y CIM: los de giro y Caja quedan fuera.
+	if err != nil || resumen.Alertas == nil || resumen.Alertas.AnuladosConGiro != 0 || resumen.Alertas.Antiguos != 0 ||
+		len(resumen.Esperando) != 0 || len(resumen.EtapasMunicipales) != 0 || resumen.Cobros.RealClp != 0 ||
+		len(resumen.Disponibles) != 1 || resumen.Disponibles[0].DisponibleM3 != 0 {
+		t.Fatalf("El resumen no debe contar trámites con giro y Caja: %+v %v", resumen, err)
 	}
 	viaje.Operacion = "00000000-0000-4000-8000-000000000011"
 	viaje.Lineas[0].Cantidad = 4

@@ -11,7 +11,8 @@ export const seccionesTesoreria = new Set(['tramites', 'abonos', 'rendiciones'])
 export const seccionesAnterioresTesoreria = new Set(['panel', 'ordenes', 'comprobantes-retiro', 'retiros', 'viajes', 'pagos', 'inventario']);
 const seccionesMopEnPausa = ['panel', 'viajes', 'rendiciones', 'abonos'];
 // El MOP parte en Trámites: ahí emite el memo y sigue cada trámite hasta el retiro.
-export const seccionesMop = ['tramites', 'resumen-ventas', 'dashboard', 'inventario'];
+// El stock se administra desde Administración.
+export const seccionesMop = ['tramites', 'resumen-ventas', 'dashboard'];
 export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'clientes', 'precios-aridos', ...seccionesMopEnPausa]);
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
@@ -33,7 +34,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',
-    descripcion: 'Administra usuarios, perfiles, plantas, precios y correos de copia.',
+    descripcion: 'Administra usuarios, perfiles, plantas, precios, stock y correos de copia.',
   },
 ];
 

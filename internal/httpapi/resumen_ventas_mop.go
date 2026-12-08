@@ -215,6 +215,7 @@ func consultarResumenMunicipal(ctx context.Context, tx *sql.Tx, p perfil) (resum
 	if err != nil {
 		return datos, err
 	}
+	alcance += " AND " + soloMemoCIMSQL
 	rows, err := tx.QueryContext(ctx, `SELECT `+estadoTramiteMunicipalSQL+` AS etapa, COUNT(*), COALESCE(SUM(pg.monto_clp),0)`+
 		desdeTramiteMunicipalSQL+` WHERE `+alcance+` GROUP BY etapa`, args...)
 	if err != nil {

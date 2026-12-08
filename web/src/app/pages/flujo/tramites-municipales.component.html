@@ -15,7 +15,7 @@
         </select></label>
       } @else {
       <label class="campo"><span>Etapa</span><select name="estado" [(ngModel)]="filtro" (ngModelChange)="filtrar()">
-        <option value="todos">Todas las etapas</option>@for (e of claves; track e) { <option [value]="e">{{ estados[e] }}</option> }
+        <option value="todos">Todas las etapas</option>@for (e of clavesMop; track e) { <option [value]="e">{{ estados[e] }}</option> }<option value="antiguos">Recorrido antiguo sin pagar (giro y Caja)</option>
       </select></label>
       }
       <button type="submit" class="boton boton--secundario"><app-icono nombre="buscar" /> Buscar</button>
@@ -88,12 +88,16 @@
     <section class="tarjeta ficha siguiente-paso solo-pantalla" [attr.data-estado]="t.estado" aria-labelledby="titulo-siguiente-paso">
       <small>Qué hacer ahora</small>
       <h2 id="titulo-siguiente-paso">{{ tarea(t) }}</h2>
+      @if (antiguoSinPagar(t)) {
+        <p><button type="button" class="boton" (click)="prepararAnulacionAntigua()"><app-icono nombre="cerrar" /> Anular este trámite</button></p>
+      } @else {
       <app-pasos-tramite [estado]="t.estado" [modalidad]="t.modalidad" />
-      @if (oficina() === 'mop' && esperaVecino(t) && enlaceWhatsapp(t); as wa) {
+      }
+      @if (oficina() === 'mop' && !antiguoSinPagar(t) && esperaVecino(t) && enlaceWhatsapp(t); as wa) {
         <p class="whatsapp"><a class="boton boton--whatsapp" [href]="wa" target="_blank" rel="noopener"><span aria-hidden="true">💬</span> Escribir por WhatsApp a {{ t.cliente.split(' ')[0] }}</a>
           <small>Se abre WhatsApp con el mensaje listo para revisar y enviar.@if ((t.diasSinMovimiento ?? 0) >= 7) { Lleva {{ t.diasSinMovimiento }} días sin moverse. }</small></p>
       }
-      @if (t.seguimiento && t.estado !== 'anulado' && oficina() === 'mop') {
+      @if (t.seguimiento && t.estado !== 'anulado' && oficina() === 'mop' && !antiguoSinPagar(t)) {
         <p class="enlace-vecino">El vecino puede ver en qué va su trámite con el QR impreso o con
           <a [href]="enlaceSeguimiento(t)" target="_blank" rel="noopener">este enlace</a>.
           <button type="button" class="boton boton--texto" (click)="copiarEnlace(t)">{{ copiado() ? '✓ Copiado' : 'Copiar enlace' }}</button></p>
@@ -163,7 +167,7 @@
             <td>{{ m.precioUnitarioClp | currency:'CLP':'symbol-narrow':'1.0-0' }}</td><td>{{ m.entregadoM3 | number:'1.0-3' }} m³</td></tr>
         }</tbody>
       </table></div>
-      <div class="banda pie"><p>{{ indicaciones[t.estado] }}</p><div><small>Total del trámite</small><strong class="total">{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div></div>
+      <div class="banda pie"><p>{{ antiguoSinPagar(t) ? 'Trámite del recorrido antiguo: no se puede continuar. Anúlalo y emite un memo nuevo.' : indicaciones[t.estado] }}</p><div><small>Total del trámite</small><strong class="total">{{ t.total | currency:'CLP':'symbol-narrow':'1.0-0' }}</strong></div></div>
       @if (t.motivoAnulacion) { <p><strong>Motivo de anulación</strong> · {{ t.motivoAnulacion }}</p> }
     </article>
     }

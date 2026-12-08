@@ -1,0 +1,1 @@
+import{n as k}from"./chunk-DMWb49VP.js";import"./main-SQ3QQI66.js";export{k as ComprobanteCompraComponent};

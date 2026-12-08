@@ -1,6 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -54,6 +54,7 @@ export class TramitesMunicipalesComponent implements OnInit {
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destruccion = inject(DestroyRef);
+  private readonly inyector = inject(Injector);
   private consulta?: Subscription;
   private readonly api = '/api/tramites-municipales';
   readonly oficina = input.required<Oficina>();
@@ -62,6 +63,8 @@ export class TramitesMunicipalesComponent implements OnInit {
   // Las etapas de giro y Caja quedan al final: solo las tienen los trámites anteriores al memo.
   readonly claves = (Object.keys(nombresEstadoTramite) as EstadoTramite[])
     .sort((a, b) => Number(estadosGiroCaja.includes(a)) - Number(estadosGiroCaja.includes(b)));
+  /** Etapas que el MOP puede filtrar: giro y Caja se agrupan en «Recorrido antiguo». */
+  readonly clavesMop = this.claves.filter((e) => e !== 'pendiente_giro' && e !== 'pendiente_pago');
   readonly indicaciones = indicaciones;
   readonly seleccion = signal<TramiteMunicipal | null>(null);
   readonly filas = signal<TramiteMunicipal[]>([]);
@@ -102,7 +105,7 @@ export class TramitesMunicipalesComponent implements OnInit {
       if (q.get('seccion') && q.get('seccion') !== 'tramites') return;
       const estado = q.get('estado') ?? (q.get('buscar') || q.get('pagados') || q.get('materialId') ? 'todos'
         : this.oficina() === 'atencion' ? 'pendiente_giro' : this.oficina() === 'tesoreria' ? 'pendiente_pago' : 'todos');
-      this.filtro = this.claves.includes(estado as EstadoTramite) ? estado : 'todos';
+      this.filtro = this.claves.includes(estado as EstadoTramite) || estado === 'antiguos' ? estado : 'todos';
       this.buscar = q.get('buscar') || '';
       this.materialId = q.get('materialId') || '';
       this.pagados = q.get('pagados') === '1';
@@ -168,7 +171,10 @@ export class TramitesMunicipalesComponent implements OnInit {
     const buscaEnTodo = this.oficina() !== 'mop' && !!this.buscar.trim();
     if (buscaEnTodo) { /* sin filtro de etapa */ }
     else if (this.filtro === 'girados') params = params.set('girados', '1');
+    else if (this.filtro === 'antiguos') params = params.set('recorrido', 'antiguo');
     else if (this.filtro !== 'todos' && this.filtro !== 'pagados') params = params.set('estado', this.filtro);
+    // El MOP no ve en la lista general los trámites antiguos que quedaron sin pagar: tienen su propia etapa.
+    if (this.oficina() === 'mop' && this.filtro === 'todos' && !this.buscar.trim() && !this.alerta) params = params.set('recorrido', 'vigente');
     if (this.alerta) params = params.set('alerta', this.alerta);
     if (this.buscar.trim()) params = params.set('buscar', this.buscar.trim());
     if (this.pagados && !buscaEnTodo) params = params.set('pagados', '1');
@@ -211,6 +217,17 @@ export class TramitesMunicipalesComponent implements OnInit {
   }
 
   esMemo(t: TramiteMunicipal): boolean { return t.modalidad === 'memo_cim'; }
+
+  /** Trámite con giro y Caja que no se pagó: ya no puede avanzar porque el MOP trabaja con memo. */
+  antiguoSinPagar(t: TramiteMunicipal): boolean {
+    return this.oficina() === 'mop' && !this.esMemo(t) && (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago');
+  }
+
+  prepararAnulacionAntigua(): void {
+    if (!this.motivo.trim()) this.motivo = 'Recorrido antiguo con giro y Caja: se emite un memo nuevo';
+    this.mostrandoAnulacion.set(true);
+    afterNextRender(() => document.querySelector('form [name=motivo]')?.scrollIntoView({ block: 'center' }), { injector: this.inyector });
+  }
 
   /** Último día que se puede elegir como fecha de retiro (21 días contando hoy). */
   readonly limiteRetiro = (() => {
@@ -379,7 +396,7 @@ export class TramitesMunicipalesComponent implements OnInit {
     }
     if (t.estado === 'pendiente_visacion') return 'Revisa la cédula y el comprobante de Caja, y autoriza el retiro.';
     if ((t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago') && oficina === 'mop') {
-      return 'Este trámite es del recorrido antiguo con giro y Caja, que ya no se usa. Anúlalo (abajo) y emite un memo nuevo al cliente.';
+      return 'Este trámite es del recorrido antiguo con giro y Caja, que ya no se usa. Anúlalo y emite un memo nuevo al cliente.';
     }
     if (t.estado === 'pendiente_giro' || t.estado === 'pendiente_pago') return 'Entrega esta autorización impresa al vecino. ' + indicaciones[t.estado];
     if (t.estado === 'autorizado' || t.estado === 'parcial') return 'El vecino ya puede retirar en ' + t.planta + '. ' + this.saldo(t);

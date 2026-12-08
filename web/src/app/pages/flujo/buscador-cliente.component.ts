@@ -3,7 +3,7 @@ import { normalizarRut } from './compra-directa.component';
 
 export type ClienteTramite = { rut: string; nombre: string; apellido: string; celular: string; correo: string };
 
-const maximoSugerencias = 8;
+const maximoSugerencias = 50;
 
 /** Quita tildes, puntos y guiones para comparar lo escrito con el RUT y el nombre. */
 function plano(texto: string): string {
@@ -20,9 +20,13 @@ function plano(texto: string): string {
         [attr.aria-activedescendant]="abierto() && sugerencias().length ? idLista + '-' + activo() : null"
         [attr.aria-invalid]="invalido() ? 'true' : null" [attr.aria-labelledby]="etiqueta() || null" [disabled]="deshabilitado()"
         [placeholder]="clientes().length ? 'Busca por RUT o nombre' : '13701161-1'" [value]="valor()"
-        (input)="escribir(campo.value)" (focus)="abrir()" (blur)="cerrar()" (keydown)="teclear($event)" />
-      @if (abierto() && (sugerencias().length || nuevo())) {
+        (input)="escribir(campo.value)" (focus)="abrir()" (click)="abrir()" (blur)="cerrar()" (keydown)="teclear($event)" />
+      <button type="button" class="flecha" tabindex="-1" [attr.aria-label]="abierto() ? 'Cerrar la lista de clientes' : 'Ver la lista de clientes'"
+        [disabled]="deshabilitado()" (mousedown)="$event.preventDefault(); alternar(campo)">▾</button>
+      @if (abierto()) {
         <ul class="lista" role="listbox" [id]="idLista">
+          @if (!clientes().length) { <li class="nuevo" aria-disabled="true">Aún no hay clientes guardados. Escribe el RUT del cliente nuevo.</li> }
+          @else if (!sugerencias().length && !nuevo()) { <li class="nuevo" aria-disabled="true">Ningún cliente coincide. Si es nuevo, escribe su RUT completo.</li> }
           @for (c of sugerencias(); track c.rut; let i = $index) {
             <li role="option" [id]="idLista + '-' + i" [class.activo]="i === activo()" [attr.aria-selected]="i === activo()"
               (mousedown)="$event.preventDefault(); elegir(c)" (mouseenter)="activo.set(i)">
@@ -37,7 +41,8 @@ function plano(texto: string): string {
   styles: `
     :host { display: block; }
     .combo { position: relative; }
-    .combo input:not([type=checkbox]) { box-sizing: border-box; width: 100%; min-height: 2.55rem; }
+    .combo input:not([type=checkbox]) { box-sizing: border-box; width: 100%; min-height: 2.55rem; padding-right: 2.4rem; }
+    .flecha { position: absolute; top: 0; right: 0; bottom: 0; width: 2.4rem; border: 0; background: none; color: var(--texto-suave); font-size: 1.1rem; cursor: pointer; }
     .lista { position: absolute; z-index: 20; top: calc(100% + .25rem); left: 0; min-width: 100%; width: max-content; max-width: min(28rem, 90vw);
       max-height: 18rem; overflow: auto; margin: 0; padding: .25rem; list-style: none; background: var(--superficie);
       border: 1px solid var(--borde); border-radius: var(--radio-control); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
@@ -87,6 +92,12 @@ export class BuscadorClienteComponent {
   }
 
   abrir(): void { this.abierto.set(true); }
+
+  alternar(campo: HTMLInputElement): void {
+    if (this.abierto()) { this.abierto.set(false); return; }
+    campo.focus();
+    this.abierto.set(true);
+  }
 
   cerrar(): void { this.abierto.set(false); }
 

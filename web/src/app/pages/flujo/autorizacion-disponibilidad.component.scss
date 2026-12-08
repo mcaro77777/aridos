@@ -1,27 +1,29 @@
-.guia { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
-.guia li { display: flex; align-items: center; gap: .6rem; padding: .6rem .75rem; border-radius: var(--radio-control); background: var(--campo); min-width: 0; }
-.guia li span:last-child { display: grid; line-height: 1.25; min-width: 0; }
-.guia li.hecha { background: var(--exito-suave); color: var(--exito); }
-.guia__numero, .paso__numero { flex: none; display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--primario); color: #fff; font-weight: 700; font-size: .9rem; }
-.guia li.hecha .guia__numero { background: var(--exito); }
+.paso { display: grid; gap: .55rem; }
 .paso legend { display: flex; align-items: center; gap: .5rem; font-size: 1.05rem; }
-.paso__ayuda { color: var(--texto-suave); }
-.materiales { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
-.material-fila { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(12rem, 2.4fr) minmax(8rem, 10rem); align-items: center; gap: .5rem 1.25rem;
-  padding: .75rem .9rem; border: 1px solid var(--borde); border-radius: var(--radio-control); background: var(--superficie); }
-.material-fila__nombre, .material-fila__stock, .material-fila__cantidad { display: grid; gap: .3rem; min-width: 0; }
-.material-fila__cantidad > span { font-size: .82rem; font-weight: 650; color: var(--texto-suave); }
-.barra { position: relative; height: 1.35rem; border-radius: 999px; background: var(--campo); overflow: hidden; }
+.paso__numero { flex: none; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--primario); color: #fff; font-weight: 700; font-size: .85rem; }
+.paso__ayuda { color: var(--texto-suave); font-size: .92rem; }
+.sin-borde.paso > p { margin: 0; }
+.campos-cliente { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem 1rem; }
+.materiales-cabecera, .material-fila { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr) 10rem; align-items: center; gap: 1.25rem; }
+.materiales-cabecera { padding: 0 .25rem; font-size: .8rem; font-weight: 650; color: var(--texto-suave); }
+.materiales { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--borde); }
+.material-fila { padding: .7rem .25rem; border-bottom: 1px solid var(--borde); }
+.material-fila__nombre, .material-fila__stock, .material-fila__cantidad { display: grid; gap: .25rem; min-width: 0; }
+.barra { position: relative; height: 1rem; border-radius: 999px; background: var(--campo); overflow: hidden; }
 .barra span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; transition: width .25s ease; }
 .barra__hay { background: var(--mat-fondo); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mat-color) 35%, transparent); }
 .barra__pide { background: var(--mat-color); }
-.excede { border-color: var(--peligro); }
 .excede .barra__pide { background: var(--peligro); }
-.excede .material-fila__stock small { color: var(--peligro); }
-.pie > .pie__ayuda { flex: 0 0 100%; color: var(--texto-suave); font-size: .9rem; }
+.excede .material-fila__stock small, .excede .material-fila__cantidad input { color: var(--peligro); }
+.excede .material-fila__cantidad input { border-color: var(--peligro); }
+.material-fila__cantidad input { text-align: right; }
 .pie > .acciones-pie { margin-left: auto; }
-.pie small .paso__numero { width: 1.35rem; height: 1.35rem; font-size: .75rem; margin-right: .25rem; vertical-align: middle; }
-@media (max-width: 760px) {
-  .guia { grid-template-columns: 1fr; }
-  .material-fila { grid-template-columns: 1fr; }
+.pie > .pie__ayuda { flex: 0 0 100%; color: var(--texto-suave); font-size: .88rem; }
+.pie small .paso__numero { width: 1.3rem; height: 1.3rem; font-size: .72rem; margin-right: .3rem; vertical-align: middle; }
+@media (max-width: 860px) {
+  .campos-cliente { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .materiales-cabecera { display: none; }
+  .material-fila { grid-template-columns: 1fr 8rem; }
+  .material-fila__stock { grid-column: 1 / -1; grid-row: 2; }
 }
+@media (max-width: 520px) { .campos-cliente { grid-template-columns: 1fr; } }

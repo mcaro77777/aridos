@@ -1,14 +1,9 @@
 <form class="tarjeta ficha solo-pantalla" #formulario="ngForm" ngNativeValidate (ngSubmit)="guardar()" (input)="limpiarErrores()">
   <header class="banda"><h2>Nueva solicitud</h2><button type="button" class="boton boton--texto" (click)="cancelar.emit()" [disabled]="enviando()">Volver</button></header>
-  <ol class="guia" aria-label="Cómo emitir el memo">
-    <li [class.hecha]="pasoCliente()"><span class="guia__numero" aria-hidden="true">{{ pasoCliente() ? '✓' : '1' }}</span><span><strong>Quién pide</strong><small>RUT o nombre del cliente</small></span></li>
-    <li [class.hecha]="total() > 0 && !hayExceso()"><span class="guia__numero" aria-hidden="true">{{ total() > 0 && !hayExceso() ? '✓' : '2' }}</span><span><strong>Cuánto quiere</strong><small>m³ de cada material</small></span></li>
-    <li><span class="guia__numero" aria-hidden="true">3</span><span><strong>Emite el memo</strong><small>Se imprime para el cliente</small></span></li>
-  </ol>
   <fieldset class="sin-borde paso" [disabled]="enviando()">
     <legend><span class="paso__numero" aria-hidden="true">1</span> ¿Quién pide el material?</legend>
-    <p class="paso__ayuda">Escribe el RUT o el nombre. Si el cliente ya vino antes, elígelo de la lista y sus datos se llenan solos.</p>
-    <div class="campos">
+    <p class="paso__ayuda">Busca al cliente por RUT o nombre en la lista. Si es nuevo, escribe su RUT y sus datos.</p>
+    <div class="campos-cliente">
       <div class="campo"><span id="etiqueta-rut">RUT</span><app-buscador-cliente etiqueta="etiqueta-rut" [clientes]="clientes()" [valor]="cliente.rut" (valorChange)="cliente.rut = $event; limpiarErrores()" (elegido)="elegirCliente($event)" [invalido]="!!errores().rut" />@if (errores().rut; as e) { <small class="error-campo">{{ e }}</small> }</div>
       <label class="campo"><span>Nombre</span><input name="nombre" appFormato="nombre" autocomplete="off" [(ngModel)]="cliente.nombre" required maxlength="120" [attr.aria-invalid]="errores().nombre ? 'true' : null" />@if (errores().nombre; as e) { <small class="error-campo">{{ e }}</small> }</label>
       <label class="campo"><span>Apellido</span><input name="apellido" appFormato="nombre" autocomplete="off" [(ngModel)]="cliente.apellido" required maxlength="120" [attr.aria-invalid]="errores().apellido ? 'true' : null" />@if (errores().apellido; as e) { <small class="error-campo">{{ e }}</small> }</label>
@@ -26,7 +21,8 @@
         </select></label>
       } @else if (!datos.plantas.length) { <p>Tu cuenta necesita una planta asignada para emitir memos.</p> }
       @if (filas().length) {
-        <p class="paso__ayuda">Escribe los m³ de cada material. La barra muestra cuánto hay hoy en {{ nombrePlanta() }}: la parte oscura es lo que pide el cliente.</p>
+        <p class="paso__ayuda">Escribe los m³ que pide. La barra muestra cuánto hay hoy en {{ nombrePlanta() }}.</p>
+        <div class="materiales-cabecera" aria-hidden="true"><span>Material</span><span>Disponible hoy</span><span>m³ que pide</span></div>
         <ul class="materiales">
           @for (m of filas(); track m.materialId) {
             <li class="material-fila" [class.excede]="m.excede" [style.--mat-color]="m.estilo.color" [style.--mat-fondo]="m.estilo.fondo">
@@ -42,7 +38,7 @@
                   @else { Hay {{ m.disponibleM3 | number:'1.0-3' }} m³ disponibles · {{ m.camionesHay }} }
                 </small>
               </div>
-              <label class="material-fila__cantidad"><span>m³ que pide</span>
+              <label class="material-fila__cantidad"><span class="solo-lector">m³ de {{ m.nombre }} que pide</span>
                 <input type="text" inputmode="decimal" appFormato="decimal" maxlength="12" [name]="'sol-' + m.materialId" placeholder="0" [ngModel]="m.valor" (ngModelChange)="editarCantidad(m, $event)" [attr.aria-invalid]="m.invalida ? 'true' : null" />
                 @if (m.subtotal) { <small>{{ m.camionesPide }} · {{ m.subtotal | currency:'CLP':'symbol-narrow':'1.0-0' }}</small> }
               </label>

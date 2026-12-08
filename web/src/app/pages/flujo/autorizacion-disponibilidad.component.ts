@@ -67,14 +67,8 @@ export class AutorizacionDisponibilidadComponent implements OnInit {
     };
     });
   });
-  readonly hayExceso = computed(() => this.filas().some((m) => m.excede));
   readonly nombrePlanta = computed(() => this.opciones()?.plantas.find((p) => p.id === this.plantaId())?.nombre ?? 'la planta');
   readonly total = computed(() => this.filas().reduce((t, fila) => t + fila.subtotal, 0));
-
-  /** El paso 1 está listo cuando hay RUT válido, nombre y apellido. */
-  pasoCliente(): boolean {
-    return !!normalizarRut(this.cliente.rut) && nombreValido(this.cliente.nombre) && nombreValido(this.cliente.apellido);
-  }
 
   ngOnInit(): void {
     this.cargarOpciones();

@@ -139,6 +139,18 @@ func (s *Servidor) consultarTramitesMunicipales(w http.ResponseWriter, r *http.R
 			where += " AND (" + estadoTramiteMunicipalSQL + ")=?"
 			args = append(args, estado)
 		}
+		// Los trámites con giro y Caja que no alcanzaron a pagarse ya no avanzan: el MOP los ve aparte.
+		const atascadoAntiguo = "t.modalidad<>'memo_cim' AND t.anulado_en IS NULL AND t.pago_id IS NULL"
+		switch params.Get("recorrido") {
+		case "":
+		case "antiguo":
+			where += " AND " + atascadoAntiguo
+		case "vigente":
+			where += " AND NOT (" + atascadoAntiguo + ")"
+		default:
+			s.errorFlujo(w, conflicto("Recorrido desconocido"))
+			return
+		}
 		if params.Get("girados") == "1" {
 			where += " AND t.giro IS NOT NULL"
 		}

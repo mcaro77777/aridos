@@ -64,6 +64,13 @@
 
 .marca { @include identidad.marca; }
 
+.logo-mop {
+  display: block;
+  width: 112px;
+  height: auto;
+  margin-bottom: 28px;
+}
+
 .marca--movil { display: none; }
 
 .marca--presentacion {

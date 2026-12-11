@@ -25,6 +25,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
         @case ('grafico') { <path d="M4 3v17h17M8 16v-4m5 4V7m5 9v-6" /> }
         @case ('calendario') { <path d="M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Zm2-2v4m10-4v4M3 9h18" /> }
         @case ('qr') { <path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h2v2h-2zm4 0h2v2h-2zm-4 4h2v2h-2zm4 0h2v2h-2zM6.5 6.5h1v1h-1zm10 0h1v1h-1zm-10 10h1v1h-1z" /> }
+        @case ('obras') { <path d="M3 18h18M5 18v-2a7 7 0 0 1 14 0v2M10 9.5V6h4v3.5" /> }
+        @case ('ajustes') { <path d="M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /> }
         @default { <circle cx="12" cy="12" r="8" /> }
       }
     </svg>

@@ -27,7 +27,7 @@ import { IconoComponent } from '../shared/icono.component';
           } @else {
             <span class="navegacion__etiqueta">Módulos</span>
             @for (item of modulos(); track item.ruta) {
-              <a [routerLink]="['/', item.ruta]" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono [nombre]="iconosModulos[item.ruta] ?? 'catalogos'" /><span>{{ item.nombre }}</span></a>
+              <a [routerLink]="['/', item.ruta]" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono [nombre]="item.icono" /><span>{{ item.nombre }}</span></a>
             }
             @if (auth.tienePerfilCliente()) {
               <a routerLink="/portal/cuenta" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Ir a mi portal</span></a>
@@ -77,9 +77,6 @@ export class AppShellComponent {
   private readonly cierreMenu = viewChild<ElementRef<HTMLButtonElement>>('cierreMenu');
   private readonly contenido = viewChild<ElementRef<HTMLElement>>('contenido');
   readonly menuAbierto = signal(false);
-  readonly iconosModulos: Record<string, string> = {
-    atencion: 'solicitudes', tesoreria: 'cheque', chancadora: 'camion', mop: 'inicio', administracion: 'catalogos',
-  };
   readonly modulos = computed(() => modulosAsignados(this.auth.sesion()?.roles ?? []));
   readonly nombreArea = this.modulo?.nombre ?? (this.enPortal ? 'Portal de clientes' : 'Gestión de áridos');
   readonly perfilesSesion = computed(() => {

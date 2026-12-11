@@ -4,6 +4,8 @@ export interface ModuloPersonal {
   nombre: string;
   seccionInicial: string;
   descripcion: string;
+  /** Nombre del icono de app-icono que representa el módulo. */
+  icono: string;
 }
 
 export const seccionesAnterioresAtencion = new Set(['pedidos', 'cotizaciones', 'ordenes', 'tramites-anteriores']);
@@ -17,23 +19,23 @@ export const seccionesAnterioresMop = new Set(['ordenes', 'pagos', 'retiros', 'c
 
 export const modulosPersonal: readonly ModuloPersonal[] = [
   {
-    ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'tramites',
+    ruta: 'atencion', rol: 'atencion_municipal', nombre: 'Atención municipal', seccionInicial: 'tramites', icono: 'solicitudes',
     descripcion: 'Registra el giro municipal de las solicitudes autorizadas por el MOP.',
   },
   {
-    ruta: 'tesoreria', rol: 'tesoreria', nombre: 'Tesorería', seccionInicial: 'tramites',
+    ruta: 'tesoreria', rol: 'tesoreria', nombre: 'Tesorería', seccionInicial: 'tramites', icono: 'tesoreria',
     descripcion: 'Acredita los pagos de Caja municipal y consulta sus comprobantes.',
   },
   {
-    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'comprobantes-retiro',
+    ruta: 'chancadora', rol: 'operador_chancadora', nombre: 'Chancadora', seccionInicial: 'comprobantes-retiro', icono: 'camion',
     descripcion: 'Consulta el stock de la planta y registra las entregas de áridos.',
   },
   {
-    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'tramites',
+    ruta: 'mop', rol: 'mop', nombre: 'MOP', seccionInicial: 'tramites', icono: 'obras',
     descripcion: 'Emite el memo, registra el CIM y da la fecha de retiro.',
   },
   {
-    ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios',
+    ruta: 'administracion', rol: 'administrador', nombre: 'Administración', seccionInicial: 'usuarios', icono: 'ajustes',
     descripcion: 'Administra usuarios, perfiles, plantas, precios, stock y correos de copia.',
   },
 ];

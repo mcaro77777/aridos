@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, PRIMARY_OUTLET, Router, RouterLink, UrlTree } from '@angular/router';
 import { finalize } from 'rxjs';
+import { IconoComponent } from '../../shared/icono.component';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
 import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core/modulos';
@@ -10,7 +11,7 @@ import { patronRutaRetiro } from '../../core/retiro-qr';
 
 @Component({
   selector: 'app-acceso',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, IconoComponent],
   template: `
     <main class="acceso">
       <section class="presentacion" aria-labelledby="titulo-presentacion">
@@ -51,6 +52,7 @@ import { patronRutaRetiro } from '../../core/retiro-qr';
                   @for (area of asignados(); track area.ruta) {
                     <li>
                       <a class="enlace-modulo" [routerLink]="['/', area.ruta]">
+                        <span class="enlace-modulo__icono"><app-icono [nombre]="area.icono" /></span>
                         <strong>{{ area.nombre }}</strong>
                         <span>{{ area.descripcion }}</span>
                       </a>
@@ -90,7 +92,7 @@ import { patronRutaRetiro } from '../../core/retiro-qr';
           }
           @if (sesionActiva() && tienePerfilCliente()) {
             <p class="ayuda"><a routerLink="/portal/cuenta">Ir a mi portal</a></p>
-          } @else {
+          } @else if (mostrarEnlacePortal) {
             <p class="ayuda">¿Quieres consultar tus áridos? <a routerLink="/portal" [queryParams]="retornoRetiro ? { retorno: retornoRetiro } : null">Portal de clientes</a></p>
           }
         </div>
@@ -106,6 +108,9 @@ export class AccesoComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  // Oculto por ahora el enlace "¿Quieres consultar tus áridos? Portal de clientes".
+  // Para volver a mostrarlo, cambiar a true. El portal y su ruta siguen activos.
+  readonly mostrarEnlacePortal = false;
   readonly modulo = this.route.snapshot.data['modulo'] as ModuloPersonal | undefined;
   readonly retornoRetiro = this.retornoDeRetiro();
   readonly esCliente = this.auth.esCliente;

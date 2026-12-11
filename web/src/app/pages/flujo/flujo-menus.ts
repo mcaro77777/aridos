@@ -126,6 +126,7 @@ export const secciones: Seccion[] = [
     ] },
   ] },
   { clave: 'precios-aridos', titulo: 'Precios', ayuda: 'Actualiza el precio por m³ y consulta el historial de cambios.', roles: [], acciones: [] },
+  { clave: 'catalogos', titulo: 'Catálogos', ayuda: 'Mantén los materiales, choferes y camiones que se eligen al registrar solicitudes y entregas.', roles: [], acciones: [] },
   { clave: 'correos-copia', titulo: 'Correos de copia', ayuda: 'Define quién recibe una copia del comprobante de compra y su QR.', roles: [], acciones: [] },
   { clave: 'auditoria', titulo: 'Historial de cambios', ayuda: 'Consulta quién registró cada cambio y cuándo se hizo.', roles: [], acciones: [] },
 ];

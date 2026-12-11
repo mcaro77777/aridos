@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { authGuard, gestionAnterior, historicoGuard, moduloGuard, portalGuard, retiroQrGuard } from './core/auth.guard';
 import { modulosPersonal } from './core/modulos';
 
@@ -75,6 +76,8 @@ export const routes: Routes = [
   },
   ...rutasPersonal,
   { path: 'gestion', pathMatch: 'full', redirectTo: gestionAnterior },
+  // Catálogos se mantiene desde el módulo Administrador; la dirección antigua lleva ahí.
+  { path: 'catalogos', pathMatch: 'full', redirectTo: () => inject(Router).createUrlTree(['/administracion'], { queryParams: { seccion: 'catalogos' } }) },
   {
     path: '',
     canActivate: [authGuard],
@@ -104,11 +107,6 @@ export const routes: Routes = [
         path: 'solicitudes/:id',
         canActivate: [historicoGuard],
         loadComponent: () => import('./pages/solicitud-detalle/solicitud-detalle.component').then((m) => m.SolicitudDetalleComponent),
-      },
-      {
-        path: 'catalogos',
-        canActivate: [historicoGuard],
-        loadComponent: () => import('./pages/catalogos/catalogos.component').then((m) => m.CatalogosComponent),
       },
     ],
   },

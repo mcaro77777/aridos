@@ -27,6 +27,7 @@ import { InventarioChancadoraComponent } from './inventario-chancadora.component
 import { MisComprasComponent } from './mis-compras.component';
 import { MopResumenComponent } from './mop-resumen.component';
 import { PreciosAridosComponent } from './precios-aridos.component';
+import { CatalogosComponent } from '../catalogos/catalogos.component';
 import { ResumenVentasMopComponent } from './resumen-ventas-mop.component';
 import { FiltroPagoTesoreria, TesoreriaPagosComponent } from './tesoreria-pagos.component';
 import { VentaPresencialComponent } from './venta-presencial.component';
@@ -41,7 +42,7 @@ type RegistroSeleccionado = { id: number; folio: string; etiqueta: string };
 const seccionesPortal = new Set(['comprar', 'mis-compras']);
 const seccionesAnterioresCompras = new Set(['pedidos', 'cotizaciones', 'ordenes', 'pagos', 'viajes', 'historico-cliente']);
 const seccionesOcultasAdministracion = new Set(['cuentas']);
-const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas', 'como-va', 'dashboard']);
+const seccionesConVistaPropia = new Set(['tramites', 'comprobantes-retiro', 'precios-aridos', 'seguimiento', 'venta-presencial', 'correos-copia', 'resumen-ventas', 'como-va', 'dashboard', 'catalogos']);
 
 const operacionesDePagoReal = new Set(['informar-pago', 'confirmar-pago', 'rechazar-pago', 'conciliar-flow']);
 const revisionPagoBancario = new Set(['confirmar-pago', 'rechazar-pago']);
@@ -98,7 +99,7 @@ import { FormatoDirective } from '../../shared/formato.directive';
   selector: 'app-flujo',
   imports: [FormatoDirective, FormsModule, RouterLink, EstadoVacioComponent, IconoComponent, AccesoCuentaComponent, AtencionComprasComponent, TesoreriaPagosComponent,
     CompraDirectaComponent, CotizacionPropuestaComponent, InventarioChancadoraComponent, BuscarRetiroComponent,
-    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent, ComoVaComponent, DashboardComponent,
+    FichaRetiroComponent, PreciosAridosComponent, MisComprasComponent, MopResumenComponent, VentaPresencialComponent, VentasMopComponent, CorreosCopiaComponent, ComoVaComponent, DashboardComponent, CatalogosComponent,
     ResumenVentasMopComponent, TramitesMunicipalesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -332,6 +333,8 @@ import { FormatoDirective } from '../../shared/formato.directive';
         <app-dashboard [administrar]="puedeAdministrar()" [conResumen]="enMop" (verResumen)="abrir('resumen-ventas')" />
       } @else if (pantalla.clave === 'precios-aridos') {
         <app-precios-aridos />
+      } @else if (pantalla.clave === 'catalogos') {
+        <app-catalogos [enModulo]="true" />
       } @else if (pantalla.clave === 'comprar') {
         @if (errorConfiguracionPago()) {
           <div class="alerta alerta--error" role="alert">No pudimos consultar el pago en línea.

@@ -33,10 +33,6 @@ import { IconoComponent } from '../shared/icono.component';
               <a routerLink="/portal/cuenta" (click)="cerrarMenu()"><app-icono nombre="inicio" /><span>Ir a mi portal</span></a>
             }
           }
-          @if (catalogos()) {
-            <span class="navegacion__etiqueta">Configuración</span>
-            <a routerLink="/catalogos" routerLinkActive="activo" ariaCurrentWhenActive="page" (click)="cerrarMenu()"><app-icono nombre="catalogos" /><span>Catálogos</span></a>
-          }
         </nav>
         @if (areaRecorrido) {
           <button class="como-funciona" type="button" (click)="cerrarMenu(); verRecorrido.set(true)"><span aria-hidden="true">?</span> ¿Cómo funciona?</button>
@@ -92,7 +88,6 @@ export class AppShellComponent {
     return recorridos[area] ? area : '';
   })();
   readonly verRecorrido = signal(false);
-  readonly catalogos = computed(() => !this.enPortal && this.auth.sesion()?.roles.includes('administrador') === true);
 
   constructor() {
     const vistaMovil = window.matchMedia('(max-width: 900px)');

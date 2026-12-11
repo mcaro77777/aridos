@@ -38,7 +38,7 @@ export const modulosPersonal: readonly ModuloPersonal[] = [
   },
   {
     ruta: 'administracion', rol: 'administrador', nombre: 'Administrador', seccionInicial: 'usuarios', icono: 'ajustes',
-    descripcion: 'Administra usuarios, perfiles, plantas, precios, stock y correos de copia.',
+    descripcion: 'Administra usuarios, perfiles, plantas, precios, stock, catálogos y correos de copia.',
   },
   // Solo para mirar el dashboard. Lo usan el perfil Estadísticas y también Ventas (MOP) y el Administrador.
   {

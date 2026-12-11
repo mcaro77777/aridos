@@ -63,7 +63,7 @@ import { patronRutaRetiro } from '../../core/retiro-qr';
               </nav>
             }
             <button class="boton boton--secundario boton--acceso" type="button" (click)="cambiarCuenta()" [disabled]="guardando()">
-              {{ guardando() ? 'Cerrando sesión…' : 'Cambiar de cuenta' }}
+              {{ guardando() ? 'Cerrando sesión…' : 'Salir' }}
             </button>
           } @else {
             <div class="formulario__titulo">

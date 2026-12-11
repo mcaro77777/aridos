@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { ReactiveFormsModule, UntypedFormBuilder, Validators } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -15,7 +15,11 @@ import { FormatoDirective } from '../../shared/formato.directive';
   selector: 'app-catalogos',
   imports: [FormatoDirective, ReactiveFormsModule, DecimalPipe, EstadoVacioComponent, IconoComponent],
   template: `
-    <header class="encabezado-pagina"><div><h1>Catálogos</h1><p>Administra las opciones disponibles al registrar solicitudes y entregas.</p></div><button class="boton" type="button" (click)="abrirNuevo()"><app-icono nombre="mas" />Agregar {{ singular() }}</button></header>
+    @if (enModulo()) {
+      <div class="acciones-catalogo"><button class="boton" type="button" (click)="abrirNuevo()"><app-icono nombre="mas" />Agregar {{ singular() }}</button></div>
+    } @else {
+      <header class="encabezado-pagina"><div><h1>Catálogos</h1><p>Administra las opciones disponibles al registrar solicitudes y entregas.</p></div><button class="boton" type="button" (click)="abrirNuevo()"><app-icono nombre="mas" />Agregar {{ singular() }}</button></header>
+    }
     <nav class="pestanas" aria-label="Catálogos">
       @for (item of tipos; track item.clave) { <button type="button" [class.activa]="tipo() === item.clave" (click)="seleccionar(item.clave)"><span>{{ item.nombre }}</span><b>{{ cantidad(item.clave) }}</b></button> }
     </nav>
@@ -55,6 +59,8 @@ import { FormatoDirective } from '../../shared/formato.directive';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogosComponent implements OnInit {
+  /** Dentro del módulo Administrador el título lo pone la sección; aquí queda solo el botón para agregar. */
+  readonly enModulo=input(false);
   private readonly api=inject(ApiService);private readonly fb=inject(UntypedFormBuilder);
   readonly tipos:Array<{clave:TipoCatalogo;nombre:string}>=[{clave:'materiales',nombre:'Materiales'},{clave:'choferes',nombre:'Choferes'},{clave:'vehiculos',nombre:'Vehículos'}];
   readonly tipo=signal<TipoCatalogo>('materiales');readonly busqueda=signal('');readonly mostrarInactivos=signal(false);readonly cargando=signal(true);readonly guardando=signal(false);readonly error=signal('');readonly errorModal=signal('');readonly modal=signal(false);readonly editando=signal<Catalogo|null>(null);

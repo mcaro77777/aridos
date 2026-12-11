@@ -24,6 +24,17 @@ export interface IndicadorDashboard {
   calculo: string;
   falta?: string;
   detalle: DetalleDashboard[];
+  grafico?: GraficoDashboard;
+}
+
+/** Cómo se dibuja el cuadro: anillo (porcentaje), pasos (tramos entre hitos), barras, columnas (por mes) o apilada (partes de un total). */
+export type TipoGrafico = 'anillo' | 'pasos' | 'barras' | 'columnas' | 'apilada';
+
+export interface GraficoDashboard {
+  tipo: TipoGrafico;
+  hitos?: string[];
+  maximo?: number;
+  partes: DetalleDashboard[];
 }
 
 export interface DashboardMOP {
@@ -40,10 +51,13 @@ export interface LaminaDashboard {
   claves: string[];
 }
 
-/** Dos láminas de seis cuadros, como en la propuesta aprobada. */
+/**
+ * Dos láminas. Los cuadros que esperan datos cargados a mano no ocupan espacio en la lámina:
+ * en el menú se juntan en una franja aparte y en el televisor no se muestran.
+ */
 export const laminasDashboard: readonly LaminaDashboard[] = [
-  { titulo: 'Atención y material', claves: ['demanda', 'espera', 'beneficiados', 'pagado-sin-retirar', 'continuidad', 'paso-lento'] },
-  { titulo: 'Dinero y recursos', claves: ['conciliacion', 'ventas-pagos-depositos', 'costo-tarifa', 'repuestos', 'presupuesto', 'recursos'] },
+  { titulo: 'La gente y sus trámites', claves: ['demanda', 'tramite', 'personas', 'memos', 'pagado-sin-retirar', 'plata'] },
+  { titulo: 'Material y costos', claves: ['continuidad', 'costo-tarifa', 'repuestos', 'presupuesto', 'recursos'] },
 ];
 
 /** Cada cuánto se vuelve a pedir el dashboard al servidor. */
@@ -91,8 +105,11 @@ export function compactoPesos(valor: number): string {
 export function tendenciaDashboard(ind: IndicadorDashboard): { flecha: string; texto: string } | null {
   if (ind.valor === null || ind.anterior === null) return null;
   const diferencia = ind.valor - ind.anterior;
-  const flecha = Math.abs(diferencia) < 1e-9 ? '→' : diferencia > 0 ? '↑' : '↓';
-  return { flecha, texto: `${formatoDashboard(ind.anterior, ind.unidad)} en ${ind.periodoAnterior || 'el mes anterior'}` };
+  const igual = Math.abs(diferencia) < 1e-9;
+  const flecha = igual ? '→' : diferencia > 0 ? '↑' : '↓';
+  const mes = ind.periodoAnterior || 'el mes anterior';
+  const texto = igual ? `Igual que en ${mes}` : `${diferencia > 0 ? 'Más' : 'Menos'} que en ${mes} (${formatoDashboard(ind.anterior, ind.unidad)})`;
+  return { flecha, texto };
 }
 
 /** Hora corta de Rapa Nui para «actualizado a las 10:42». */

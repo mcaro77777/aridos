@@ -7,14 +7,15 @@ import { mensajeError } from '../../core/errores';
 import { IconoComponent } from '../../shared/icono.component';
 import { ConfiguracionPantallaComponent } from './configuracion-pantalla.component';
 import { DatosDashboardComponent } from './datos-dashboard.component';
+import { GraficoDashboardComponent } from './grafico-dashboard.component';
 import { TableroDashboardComponent } from './tablero-dashboard.component';
 
 type Vista = 'indicadores' | 'datos' | 'pantalla';
 
-/** Menú Dashboard del MOP y de Administración: los 12 indicadores, la carga de datos y el enlace del televisor. */
+/** Menú Dashboard del MOP y de Administración: los indicadores con sus gráficos, la carga de datos y el enlace del televisor. */
 @Component({
   selector: 'app-dashboard',
-  imports: [IconoComponent, TableroDashboardComponent, DatosDashboardComponent, ConfiguracionPantallaComponent],
+  imports: [IconoComponent, TableroDashboardComponent, DatosDashboardComponent, ConfiguracionPantallaComponent, GraficoDashboardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="dashboard">
@@ -42,16 +43,10 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
           }
           @if (datos(); as d) {
             <p class="resumen texto-suave">
-              Cifras de <strong>{{ d.mes }}</strong> comparadas con {{ d.mesAnterior }} · año {{ d.anio }} ·
-              actualizado a las {{ hora(d.generadoEn) }}, se renueva cada 5 minutos. Toca un cuadro para ver el detalle y cómo se calcula.
+              Cifras de <strong>{{ d.mes }}</strong>. Las flechas comparan con {{ d.mesAnterior }}.
+              Actualizado a las {{ hora(d.generadoEn) }}; se renueva solo cada 5 minutos. Toca un cuadro para ver el detalle.
             </p>
-            @if (faltantes() > 0) {
-              <p class="alerta alerta--info">
-                {{ faltantes() === 1 ? 'Un indicador espera datos' : faltantes() + ' indicadores esperan datos' }} que el sistema no registra solo.
-                <button class="boton boton--texto" type="button" (click)="vista.set('datos')">Cargar datos</button>
-              </p>
-            }
-            <app-tablero-dashboard [datos]="d" [laminas]="laminas" (abrir)="detalle.set($event)" />
+            <app-tablero-dashboard [datos]="d" [laminas]="laminas" (abrir)="detalle.set($event)" (cargarDatos)="vista.set('datos')" />
           } @else if (!error()) {
             <p class="tarjeta cargando" role="status">Calculando indicadores…</p>
           }
@@ -75,6 +70,10 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
             @if (ind.listo) {
               <p class="cifra"><strong>{{ valor(ind.valor, ind) }}</strong> <span>{{ ind.texto }}</span></p>
               @if (tendencia(ind); as t) { <p class="texto-suave">{{ t.flecha }} {{ t.texto }}</p> }
+              @if (ind.grafico && (ind.grafico.tipo === 'anillo' || ind.grafico.partes.length)) {
+                <app-grafico-dashboard class="grafico-detalle" [class.grafico-detalle--anillo]="ind.grafico.tipo === 'anillo'"
+                  [grafico]="ind.grafico" [valor]="ind.valor" [tono]="ind.tono" modo="detalle" />
+              }
               @if (ind.detalle.length) {
                 <table class="tabla">
                   <tbody>
@@ -92,7 +91,7 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
               <p class="alerta alerta--info">{{ ind.falta }}</p>
               <button class="boton" type="button" (click)="detalle.set(null); vista.set('datos')">Ir a cargar datos</button>
             }
-            <h3>Cómo se calcula</h3>
+            <h3>¿De dónde sale esta cifra?</h3>
             <p class="texto-suave">{{ ind.calculo }}</p>
           </div>
         </section>
@@ -113,6 +112,8 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
     .detalle p, .detalle h3 { margin: 0; }
     .cifra { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem; }
     .cifra strong { font-size: 2.2rem; letter-spacing: -.03em; }
+    .grafico-detalle { padding: .4rem 0; }
+    .grafico-detalle--anillo { width: 10rem; height: 10rem; }
     .detalle .tabla { white-space: normal; }
     .detalle .tabla th { width: 45%; color: var(--texto); font-size: .92rem; font-weight: 650; text-transform: none; letter-spacing: 0; background: none; }
     .detalle .tabla td.numero { white-space: nowrap; font-weight: 700; }
@@ -135,7 +136,6 @@ export class DashboardComponent implements OnInit {
   readonly detalle = signal<IndicadorDashboard | null>(null);
   readonly cargando = signal(false);
   readonly error = signal('');
-  readonly faltantes = signal(0);
 
   ngOnInit(): void {
     this.cargar();
@@ -149,7 +149,6 @@ export class DashboardComponent implements OnInit {
       next: (d) => {
         this.datos.set(d);
         this.error.set('');
-        this.faltantes.set(d.indicadores.filter((i) => !i.listo).length);
         const abierto = this.detalle();
         if (abierto) this.detalle.set(d.indicadores.find((i) => i.clave === abierto.clave) ?? null);
       },

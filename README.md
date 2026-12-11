@@ -128,10 +128,12 @@ El personal también puede ingresar por `/acceso`. El vecino puede tramitar pres
 
 ### Dashboard del MOP para la pantalla de la oficina
 
-Antes de desplegar esta versión, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración del dashboard](documentacion/migracion_dashboard_aridos.sql) como script completo, después de la migración de la encuesta. Crea cuatro tablas: costos de operación por mes, repuestos críticos, presupuesto por ítem y la configuración del dashboard. Sin esta migración, el dashboard igual muestra los 7 indicadores que salen del trámite, y los otros 5 aparecen como «Falta cargar datos».
+Antes de desplegar esta versión, selecciona `gestion_aridos` en DBeaver y ejecuta [la migración del dashboard](documentacion/migracion_dashboard_aridos.sql) como script completo, después de la migración de la encuesta. Crea cuatro tablas: costos de operación por mes, repuestos críticos, presupuesto por ítem y la configuración del dashboard. Sin esta migración, el dashboard igual muestra los 7 indicadores que salen del trámite, y los otros 4 esperan datos.
 
-- **Menú Dashboard** en el MOP y en Administración. Muestra 12 indicadores en dos grupos de seis: «Atención y material» y «Dinero y recursos». Cada cuadro tiene una cifra grande, su comparación con el mes anterior y el período que cubre. Al tocar un cuadro se abre el detalle con cómo se calcula. Los datos se actualizan cada 5 minutos.
-- **Pantalla del televisor** en `/pantalla#<enlace>`. Tiene fondo oscuro y letra grande para leerla a 4 o 5 metros. Las dos láminas cambian solas (cada 20 segundos por defecto). Muestra la hora de la última actualización. Si se corta internet, mantiene los últimos datos y avisa «Sin conexión desde las HH:MM». Solo muestra totales: no aparecen nombres, RUT, correos ni folios.
+El dashboard sigue el recorrido real del trámite: el MOP entrega el memo, el vecino paga en el banco, pasa a la municipalidad y vuelve al MOP con el CIM; el MOP lo timbra y el vecino retira en la chancadora. No hay pagos en línea, por eso no muestra conciliación bancaria ni depósitos de Flow.
+
+- **Menú Dashboard** en el MOP y en Administración. Cada cuadro hace una pregunta simple («¿Recibieron lo que pidieron?», «¿Cuánto demora el trámite?») y la responde con una cifra y un gráfico hecho con SVG y CSS, sin librerías ni imágenes. Los cuadros que esperan datos cargados a mano no ocupan espacio: se juntan en una franja «Esperan datos que se cargan a mano», con un botón para cargarlos. Al tocar un cuadro se abre el detalle con el gráfico, las cifras y de dónde sale cada una. Los datos se actualizan cada 5 minutos.
+- **Pantalla del televisor** en `/pantalla#<enlace>`. Tiene fondo oscuro y letra grande para leerla a 4 o 5 metros, y se ajusta a 1920×1080, 1366×768 y 1280×720. Las láminas cambian solas (cada 20 segundos por defecto) y solo rotan las que tienen algún cuadro con datos; la grilla se acomoda a la cantidad de cuadros. Muestra la hora de la última actualización. Si se corta internet, mantiene los últimos datos y avisa «Sin conexión desde las HH:MM». Solo muestra totales: no aparecen nombres, RUT, correos ni folios.
 - **Enlace de pantalla.** Lo crea Administración en **Dashboard → Pantalla**. Se muestra una sola vez, porque la base guarda solo su resumen SHA-256. Crear uno nuevo o anularlo deja sin datos al televisor anterior de inmediato. El enlace va después de `#`, así que no llega al servidor ni queda en los registros: el navegador lo envía en la cabecera `X-Pantalla`.
 - **Cargar datos** (MOP y Administración):
   - Costos de operación por mes (combustible, mantención, remuneraciones, repuestos y otros).
@@ -140,30 +142,28 @@ Antes de desplegar esta versión, selecciona `gestion_aridos` en DBeaver y ejecu
 
   Cada cambio queda en **Historial de cambios**.
 
-| Indicador | De dónde sale |
-|---|---|
-| Demanda satisfecha | m³ autorizados ÷ m³ solicitados en las solicitudes del mes que ya tienen respuesta |
-| Tiempo de espera | días desde la solicitud hasta la primera carga en planta |
-| Familias y organizaciones | RUT distintos con material entregado en el año |
-| Pagado sin retirar | m³ y $ con pago confirmado que siguen en planta; ámbar si llevan 30 días o más |
-| Días de continuidad | stock disponible ÷ salida diaria de los últimos 30 días, por material |
-| Paso más lento | el mismo cálculo de **¿Cómo va?** (últimos 90 días) |
-| Conciliación bancaria | % de lo pagado por transferencia o Flow que ya está conciliado; lo de Caja municipal se muestra aparte |
-| Ventas, pagos y depósitos | órdenes, pagos y abonos del mes, y su diferencia |
-| Costo real vs tarifa | costo del mes ÷ m³ producidos, frente al precio cobrado; el subsidio es lo que el costo supera a la tarifa |
-| Repuestos continentales | repuestos que alcanzan para menos días de los que demora reponerlos |
-| Ejecución presupuestaria | gastado ÷ asignado, junto a la parte del año que ya pasó |
-| Recursos próximo año | m³ autorizados en los últimos 12 meses × costo promedio por m³ |
+| Lámina | Cuadro | Gráfico | De dónde sale |
+|---|---|---|---|
+| La gente y sus trámites | ¿Recibieron lo que pidieron? | anillo | m³ autorizados ÷ m³ pedidos en las solicitudes del mes que ya tienen respuesta |
+| | ¿Cuánto demora el trámite? | línea Memo → CIM timbrado → Carga | días promedio de cada tramo (banco y municipalidad; retiro en la chancadora), últimos 90 días, con el mismo cálculo de **¿Cómo va?** |
+| | ¿A cuántas personas atendimos? | columnas por mes | RUT distintos que retiraron material en el año y en cada mes |
+| | ¿Cuántos memos se pagaron? | barra por partes | memos del mes: pagados (CIM timbrado), esperando pago y vencidos sin pagar |
+| | Pagado y aún sin retirar | barras por material | m³ y $ con CIM timbrado que siguen en la chancadora; ámbar si pasó el plazo de retiro |
+| | ¿Cuánta plata entró? | barras | lo pagado con CIM timbrado en el mes frente al total de los memos entregados |
+| Material y costos | ¿Para cuántos días alcanza? | barras por material | stock sin reservar ÷ salida diaria de los últimos 30 días; rojo hasta 7 días, ámbar hasta 21 |
+| | ¿Cuánto cuesta producir 1 m³? | barras | costo del mes ÷ m³ producidos, frente a lo que se cobra; el subsidio es la diferencia |
+| | ¿Hay repuestos en riesgo? | — | repuestos que alcanzan para menos días de los que demora reponerlos |
+| | ¿Cuánto presupuesto se usó? | anillo | gastado ÷ asignado, junto a la parte del año que ya pasó |
+| | ¿Cuánto se necesita el próximo año? | — | m³ autorizados en los últimos 12 meses × costo promedio por m³ |
 
 Los pagos simulados y las órdenes anuladas no cuentan.
 
 Reglas provisorias, editables en **Dashboard → Pantalla**:
 
-- Un cliente cuenta como organización si su ficha dice empresa o institución, o si su RUT es 50.000.000 o mayor.
 - El año de los indicadores es el calendario (parte en enero).
 - Las láminas cambian cada 20 segundos.
 
-Los colores verde, ámbar y rojo se usan solo en reglas objetivas, como un depósito con diferencia o un repuesto en riesgo. Los umbrales de cada meta debe definirlos el MOP.
+Los colores verde, ámbar y rojo se usan solo en reglas objetivas, como un memo vencido sin pagar, un material que se acaba o un repuesto en riesgo, y siempre van con su nombre y su cifra escritos. Los umbrales de cada meta debe definirlos el MOP.
 
 ### Venta directa en el MOP (canal opcional)
 

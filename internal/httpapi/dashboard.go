@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Dashboard del MOP: doce indicadores para la pantalla de la oficina.
+// Dashboard del MOP: once indicadores para la pantalla de la oficina, escritos para que los entienda cualquier vecino.
 // Solo entrega totales, sin nombres, RUT, correos ni folios, porque la pantalla está a la vista de todos.
 
 const (
@@ -56,6 +56,16 @@ type indicadorDashboard struct {
 	Calculo         string             `json:"calculo"`
 	Falta           string             `json:"falta,omitempty"`
 	Detalle         []detalleDashboard `json:"detalle"`
+	Grafico         *graficoDashboard  `json:"grafico,omitempty"`
+}
+
+// graficoDashboard dice cómo dibujar el cuadro. Tipos: anillo (la cifra es un porcentaje), pasos (tramos de un recorrido
+// entre Hitos), barras (una barra por parte, contra Maximo si viene), columnas (una por mes) y apilada (partes de un total).
+type graficoDashboard struct {
+	Tipo   string             `json:"tipo"`
+	Hitos  []string           `json:"hitos,omitempty"`
+	Maximo *float64           `json:"maximo,omitempty"`
+	Partes []detalleDashboard `json:"partes"`
 }
 
 type dashboardMOP struct {
@@ -68,6 +78,7 @@ type dashboardMOP struct {
 }
 
 type configuracionDashboard struct {
+	// RUTOrganizacionDesde ya no separa a las personas atendidas; se conserva para no romper la configuración guardada.
 	RUTOrganizacionDesde int64      `json:"rutOrganizacionDesde"`
 	MesInicio            int        `json:"mesInicio"`
 	SegundosRotacion     int        `json:"segundosRotacion"`
@@ -243,7 +254,7 @@ func leerConfiguracionDashboard(ctx context.Context, q interface {
 	return c, err
 }
 
-// calcularDashboard reúne los doce indicadores en una sola lectura consistente.
+// calcularDashboard reúne los once indicadores en una sola lectura consistente.
 func calcularDashboard(ctx context.Context, tx *sql.Tx, ahora time.Time) (dashboardMOP, error) {
 	config, err := leerConfiguracionDashboard(ctx, tx)
 	if err != nil {
@@ -255,8 +266,8 @@ func calcularDashboard(ctx context.Context, tx *sql.Tx, ahora time.Time) (dashbo
 		Anio: c.nombreAnio(), SegundosRotacion: config.SegundosRotacion,
 	}
 	calculos := []func(context.Context, *sql.Tx, contextoDashboard) (indicadorDashboard, error){
-		indicadorDemanda, indicadorEspera, indicadorBeneficiados, indicadorPagadoSinRetirar, indicadorContinuidad, indicadorPasoLento,
-		indicadorConciliacion, indicadorVentasPagosDepositos, indicadorCostoTarifa, indicadorRepuestos, indicadorPresupuesto, indicadorRecursos,
+		indicadorDemanda, indicadorTramite, indicadorPersonas, indicadorMemos, indicadorPagadoSinRetirar, indicadorPlata,
+		indicadorContinuidad, indicadorCostoTarifa, indicadorRepuestos, indicadorPresupuesto, indicadorRecursos,
 	}
 	for _, calcular := range calculos {
 		ind, err := calcular(ctx, tx, c)
@@ -265,6 +276,9 @@ func calcularDashboard(ctx context.Context, tx *sql.Tx, ahora time.Time) (dashbo
 		}
 		if ind.Detalle == nil {
 			ind.Detalle = []detalleDashboard{}
+		}
+		if ind.Grafico != nil && ind.Grafico.Partes == nil {
+			ind.Grafico.Partes = []detalleDashboard{}
 		}
 		if ind.Anterior != nil && ind.PeriodoAnterior == "" {
 			ind.PeriodoAnterior = c.mesAnterior.nombreCorto(c.mes.inicio)
@@ -308,8 +322,9 @@ func (d demandaDashboard) porcentaje() *float64 {
 }
 
 func indicadorDemanda(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "demanda", Titulo: "Demanda satisfecha", Listo: true, Unidad: unidadPorcentaje, Periodo: c.mes.nombreMes(),
-		Calculo: "m³ autorizados ÷ m³ solicitados en las solicitudes del mes que ya tienen respuesta. Las que siguen en revisión no cuentan todavía."}
+	ind := indicadorDashboard{Clave: "demanda", Titulo: "¿Recibieron lo que pidieron?", Listo: true, Unidad: unidadPorcentaje, Periodo: c.mes.nombreMes(),
+		Calculo: "De los m³ que la gente pidió este mes, qué parte autorizó el MOP. Solo cuentan las solicitudes que ya tienen respuesta; las que siguen en revisión entran cuando se respondan.",
+		Grafico: &graficoDashboard{Tipo: "anillo"}}
 	actual, err := leerDemanda(ctx, tx, c.mes)
 	if err != nil {
 		return ind, err
@@ -320,9 +335,9 @@ func indicadorDemanda(ctx context.Context, tx *sql.Tx, c contextoDashboard) (ind
 	}
 	ind.Valor, ind.Anterior = actual.porcentaje(), previo.porcentaje()
 	if ind.Valor == nil {
-		ind.Texto = "Sin solicitudes respondidas este mes"
+		ind.Texto = "Todavía no hay solicitudes respondidas este mes"
 	} else {
-		ind.Texto = m3Texto(actual.autorizado) + " de " + m3Texto(actual.solicitado-actual.enRevision) + " pedidos"
+		ind.Texto = "Se autorizaron " + m3Texto(min(actual.autorizado, actual.solicitado-actual.enRevision)) + " de " + m3Texto(actual.solicitado-actual.enRevision) + " pedidos"
 	}
 	ind.Detalle = []detalleDashboard{
 		linea("m³ solicitados", actual.solicitado, unidadM3),
@@ -336,74 +351,72 @@ func indicadorDemanda(ctx context.Context, tx *sql.Tx, c contextoDashboard) (ind
 	return ind, nil
 }
 
-// 2. Tiempo de espera: días desde la solicitud hasta la primera carga en planta.
-func leerEspera(ctx context.Context, tx *sql.Tx, r rangoDashboard) (*float64, int, error) {
-	var promedio sql.NullFloat64
-	var casos int
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(*),AVG(TIMESTAMPDIFF(MINUTE,pe.creado_en,f.primera))/1440
-		FROM (SELECT mi.retiro_id,MIN(mi.registrado_en) primera FROM movimientos_inventario_aridos mi
-			WHERE mi.tipo='despacho' GROUP BY mi.retiro_id) f
-		JOIN retiros_aridos re ON re.id=f.retiro_id
-		JOIN ordenes_pago_aridos o ON o.id=re.orden_id
-		JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id
-		JOIN pedidos_aridos pe ON pe.id=c.pedido_id
-		WHERE f.primera>=? AND f.primera<? AND `+ordenRealDashboardSQL, r.desde(), r.hasta()).Scan(&casos, &promedio)
-	if err != nil || !promedio.Valid {
-		return nil, casos, err
-	}
-	return numero(redondear(max(promedio.Float64, 0), 1)), casos, nil
-}
+// 2. Cuánto demora el trámite: los dos tramos del recorrido, con el mismo cálculo de ¿Cómo va? (últimos 90 días).
+// El vecino recibe el memo en el MOP, paga en el banco, pasa a la municipalidad y vuelve al MOP con el CIM,
+// que el MOP timbra. Con el CIM timbrado retira en la chancadora.
+var tramosDashboard = map[string]string{"memo_emitido": "Banco y municipalidad", "autorizado": "Retiro en la chancadora"}
 
-func indicadorEspera(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "espera", Titulo: "Tiempo de espera", Listo: true, Unidad: unidadDias, Periodo: c.mes.nombreMes(),
-		Calculo: "Días promedio desde que se registra la solicitud hasta la primera carga en planta, para las cargas del mes."}
-	var casos int
-	var err error
-	if ind.Valor, casos, err = leerEspera(ctx, tx, c.mes); err != nil {
+func indicadorTramite(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
+	ind := indicadorDashboard{Clave: "tramite", Titulo: "¿Cuánto demora el trámite?", Listo: true, Unidad: unidadDias, Periodo: "últimos 90 días",
+		Calculo: "Días promedio de cada tramo en los trámites de los últimos 90 días. Primer tramo: desde que el MOP entrega el memo hasta que el vecino vuelve con el CIM (en medio paga en el banco y pasa a la municipalidad). " +
+			"Segundo tramo: desde que el MOP timbra el CIM hasta la primera carga en la chancadora. La cifra grande es la suma de los dos tramos.",
+		Grafico: &graficoDashboard{Tipo: "pasos", Hitos: []string{"Memo", "CIM timbrado", "Carga"}}}
+	tiempos, err := calcularTiemposTramite(ctx, tx, c.ahora)
+	if tablaMySQLNoExiste(err) {
+		ind.Texto = "Todavía no hay trámites"
+		return ind, nil
+	}
+	if err != nil {
 		return ind, err
 	}
-	if ind.Anterior, _, err = leerEspera(ctx, tx, c.mesAnterior); err != nil {
-		return ind, err
+	var total float64
+	var lento *detalleDashboard
+	medidos, esperando := 0, 0
+	for _, e := range tiempos.Etapas {
+		nombre := tramosDashboard[e.Clave]
+		if nombre == "" {
+			nombre = e.Paso
+		}
+		d := detalleDashboard{Etiqueta: nombre, Valor: e.PromedioDias, Unidad: unidadDias, Nota: plural(e.Detenidos, "esperando hoy", "esperando hoy")}
+		if e.PromedioDias != nil && e.Casos > 0 {
+			total += *e.PromedioDias
+			medidos++
+		} else {
+			d.Valor = nil
+		}
+		esperando += e.Detenidos
+		ind.Grafico.Partes = append(ind.Grafico.Partes, d)
 	}
+	for i := range ind.Grafico.Partes {
+		p := &ind.Grafico.Partes[i]
+		if p.Valor != nil && (lento == nil || *p.Valor > *lento.Valor) {
+			lento = p
+		}
+	}
+	espera := plural(esperando, "trámite esperando hoy", "trámites esperando hoy")
 	switch {
-	case ind.Valor == nil:
-		ind.Texto = "Sin primeras cargas este mes"
-	case casos == 1:
-		ind.Texto = "1 trámite con su primera carga"
+	case medidos == 0:
+		ind.Texto = "Aún no hay trámites terminados para medir · " + espera
+	case *lento.Valor < 1:
+		ind.Valor = numero(redondear(total, 1))
+		ind.Texto = "Cada tramo toma menos de 1 día"
 	default:
-		ind.Texto = strconv.Itoa(casos) + " trámites con su primera carga"
+		lento.Tono = tonoAlerta
+		ind.Valor = numero(redondear(total, 1))
+		ind.Texto = "Lo que más demora: " + strings.ToLower(lento.Etiqueta[:1]) + lento.Etiqueta[1:]
 	}
-	ind.Detalle = []detalleDashboard{linea("Trámites medidos", float64(casos), unidadCantidad)}
+	ind.Detalle = append(append([]detalleDashboard{}, ind.Grafico.Partes...), linea("Trámites esperando hoy", float64(esperando), unidadCantidad))
 	return ind, nil
 }
 
-// 3. Familias y organizaciones con material entregado en el año.
-type beneficiarioDashboard struct {
-	rut  string
-	tipo string
-	id   int64
-}
-
-// esOrganizacion aplica la regla provisoria: es organización si su ficha dice empresa o institución,
-// o si su RUT es igual o mayor al límite. Las fichas de ventanilla nacen como "persona" sin verificarlo,
-// por eso el RUT también decide en ese caso.
-func esOrganizacion(tipo, rut string, desde int64) bool {
-	if tipo == "empresa" || tipo == "institucion" {
-		return true
-	}
-	cuerpo, _, _ := strings.Cut(strings.ReplaceAll(rut, ".", ""), "-")
-	n, err := strconv.ParseInt(cuerpo, 10, 64)
-	return err == nil && desde > 0 && n >= desde
-}
-
-func leerBeneficiados(ctx context.Context, tx *sql.Tx, r rangoDashboard, desde int64) (familias, organizaciones int, err error) {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT COALESCE(t.rut,q.rut,cp.rut,''),COALESCE(so.tipo,'sin_clasificar'),pe.solicitante_id
+// 3. Personas atendidas: RUT distintos que retiraron material en el año, y cuántos en cada mes.
+func leerAtendidos(ctx context.Context, tx *sql.Tx, r rangoDashboard) (int, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT COALESCE(t.rut,q.rut,cp.rut,''),pe.solicitante_id
 		FROM movimientos_inventario_aridos mi
 		JOIN retiros_aridos re ON re.id=mi.retiro_id
 		JOIN ordenes_pago_aridos o ON o.id=re.orden_id
 		JOIN cotizaciones_aridos c ON c.id=o.cotizacion_id
 		JOIN pedidos_aridos pe ON pe.id=c.pedido_id
-		LEFT JOIN solicitantes so ON so.id=pe.solicitante_id
 		LEFT JOIN tramites_municipales_aridos t ON t.orden_id=o.id
 		LEFT JOIN control_retiros_aridos q ON q.orden_id=o.id
 		LEFT JOIN clientes_presenciales_aridos cp ON cp.solicitante_id=pe.solicitante_id
@@ -411,68 +424,118 @@ func leerBeneficiados(ctx context.Context, tx *sql.Tx, r rangoDashboard, desde i
 		AND NOT EXISTS(SELECT 1 FROM movimientos_inventario_aridos rv WHERE rv.viaje_id=mi.viaje_id AND rv.material_id=mi.material_id AND rv.tipo='reversa')`,
 		r.desde(), r.hasta())
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	defer rows.Close()
 	vistos := map[string]bool{}
 	for rows.Next() {
-		var b beneficiarioDashboard
-		if err = rows.Scan(&b.rut, &b.tipo, &b.id); err != nil {
-			return 0, 0, err
+		var rut string
+		var id int64
+		if err = rows.Scan(&rut, &id); err != nil {
+			return 0, err
 		}
-		clave := "s" + strconv.FormatInt(b.id, 10)
-		if b.rut != "" {
-			clave = "r" + strings.ToUpper(strings.ReplaceAll(b.rut, ".", ""))
-		}
-		if vistos[clave] {
-			continue
+		clave := "s" + strconv.FormatInt(id, 10)
+		if rut != "" {
+			clave = "r" + strings.ToUpper(strings.ReplaceAll(rut, ".", ""))
 		}
 		vistos[clave] = true
-		if esOrganizacion(b.tipo, b.rut, desde) {
-			organizaciones++
-		} else {
-			familias++
-		}
 	}
-	return familias, organizaciones, rows.Err()
-}
-
-func indicadorBeneficiados(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "beneficiados", Titulo: "Familias y organizaciones", Listo: true, Unidad: unidadCantidad, Periodo: "año " + c.nombreAnio(),
-		Calculo: "Personas y organizaciones distintas (por RUT) que recibieron material en el año. Es organización si su ficha dice empresa o institución, o si su RUT es " +
-			pesosSinSigno(c.config.RUTOrganizacionDesde) + " o mayor (regla provisoria, se cambia en Administración)."}
-	familias, organizaciones, err := leerBeneficiados(ctx, tx, c.anio, c.config.RUTOrganizacionDesde)
-	if err != nil {
-		return ind, err
-	}
-	familiasMes, organizacionesMes, err := leerBeneficiados(ctx, tx, c.mes, c.config.RUTOrganizacionDesde)
-	if err != nil {
-		return ind, err
-	}
-	ind.Valor = numero(float64(familias + organizaciones))
-	ind.Texto = plural(familias, "familia", "familias") + " y " + plural(organizaciones, "organización", "organizaciones")
-	ind.Detalle = []detalleDashboard{
-		linea("Familias en el año", float64(familias), unidadCantidad),
-		linea("Organizaciones en el año", float64(organizaciones), unidadCantidad),
-		linea("Atendidos este mes", float64(familiasMes+organizacionesMes), unidadCantidad),
-	}
-	return ind, nil
+	return len(vistos), rows.Err()
 }
 
 func plural(n int, uno, varios string) string {
 	if n == 1 {
 		return "1 " + uno
 	}
-	return pesosSinSigno(int64(n)) + " " + varios
+	return strings.TrimPrefix(pesosCompra(int64(n)), "$") + " " + varios
 }
 
-func pesosSinSigno(n int64) string { return strings.TrimPrefix(pesosCompra(n), "$") }
+var mesesCortos = [...]string{"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"}
+
+func indicadorPersonas(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
+	ind := indicadorDashboard{Clave: "personas", Titulo: "¿A cuántas personas atendimos?", Listo: true, Unidad: unidadCantidad, Periodo: "año " + c.nombreAnio(),
+		Calculo: "Personas u organizaciones distintas (por RUT) que retiraron material en la chancadora durante el año. Las barras muestran cuántas retiraron cada mes: " +
+			"quien retira en varios meses aparece en cada uno, pero en el total del año cuenta una sola vez.",
+		Grafico: &graficoDashboard{Tipo: "columnas"}}
+	anio, err := leerAtendidos(ctx, tx, c.anio)
+	if err != nil {
+		return ind, err
+	}
+	var esteMes int
+	for inicio := c.anio.inicio; !inicio.After(c.mes.inicio); inicio = inicio.AddDate(0, 1, 0) {
+		n, err := leerAtendidos(ctx, tx, rangoDashboard{inicio, inicio.AddDate(0, 1, 0)})
+		if err != nil {
+			return ind, err
+		}
+		ind.Grafico.Partes = append(ind.Grafico.Partes, linea(mesesCortos[inicio.Month()-1], float64(n), unidadCantidad))
+		esteMes = n
+	}
+	ind.Valor = numero(float64(anio))
+	ind.Texto = plural(esteMes, "persona atendida", "personas atendidas") + " en " + c.mes.nombreCorto(c.mes.inicio)
+	ind.Detalle = []detalleDashboard{
+		linea("Atendidas en el año", float64(anio), unidadCantidad),
+		linea("Atendidas este mes", float64(esteMes), unidadCantidad),
+	}
+	return ind, nil
+}
+
+// 4. Memos del mes: cuántos ya volvieron con el CIM timbrado, cuántos siguen esperando y cuántos vencieron sin pagar.
+type memosDashboard struct{ emitidos, pagados, vencidos int }
+
+func leerMemos(ctx context.Context, tx *sql.Tx, r rangoDashboard) (memosDashboard, error) {
+	var m memosDashboard
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COUNT(t.pago_id),COUNT(CASE WHEN t.pago_id IS NULL AND o.estado='vencida' THEN 1 END)
+		FROM tramites_municipales_aridos t JOIN ordenes_pago_aridos o ON o.id=t.orden_id
+		WHERE t.modalidad='memo_cim' AND t.anulado_en IS NULL AND o.estado<>'anulada' AND o.emitida_en>=? AND o.emitida_en<? AND `+ordenRealDashboardSQL,
+		r.desde(), r.hasta()).Scan(&m.emitidos, &m.pagados, &m.vencidos)
+	if tablaMySQLNoExiste(err) || columnaMySQLNoExiste(err) {
+		return m, nil
+	}
+	return m, err
+}
+
+func indicadorMemos(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
+	ind := indicadorDashboard{Clave: "memos", Titulo: "¿Cuántos memos se pagaron?", Listo: true, Unidad: unidadCantidad, Periodo: c.mes.nombreMes(),
+		Calculo: "Memos que el MOP entregó este mes y en qué van. Pagados: el vecino pagó en el banco, pasó a la municipalidad y volvió con el CIM, que el MOP timbró. " +
+			"Esperando pago: todavía están dentro del plazo. Vencidos: pasó el plazo sin pagar y su material quedó libre para otros.",
+		Grafico: &graficoDashboard{Tipo: "apilada"}}
+	actual, err := leerMemos(ctx, tx, c.mes)
+	if err != nil {
+		return ind, err
+	}
+	previo, err := leerMemos(ctx, tx, c.mesAnterior)
+	if err != nil {
+		return ind, err
+	}
+	esperando := actual.emitidos - actual.pagados - actual.vencidos
+	partes := []detalleDashboard{
+		{Etiqueta: "Pagados", Valor: numero(float64(actual.pagados)), Unidad: unidadCantidad, Tono: tonoBien},
+		{Etiqueta: "Esperando pago", Valor: numero(float64(esperando)), Unidad: unidadCantidad},
+		{Etiqueta: "Vencidos sin pagar", Valor: numero(float64(actual.vencidos)), Unidad: unidadCantidad, Tono: tonoProblema},
+	}
+	ind.Detalle = append(append([]detalleDashboard{}, partes...), linea("Memos entregados en el mes", float64(actual.emitidos), unidadCantidad))
+	if actual.emitidos == 0 {
+		ind.Texto = "Todavía no se entregan memos este mes"
+		return ind, nil
+	}
+	ind.Grafico.Partes = partes
+	ind.Valor = numero(float64(actual.pagados))
+	if previo.emitidos > 0 {
+		ind.Anterior = numero(float64(previo.pagados))
+	}
+	ind.Texto = "de " + plural(actual.emitidos, "memo entregado", "memos entregados") + " este mes"
+	if actual.vencidos > 0 {
+		ind.Tono = tonoAlerta
+	}
+	return ind, nil
+}
 
 // 4. Material pagado que todavía está en planta.
 func indicadorPagadoSinRetirar(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "pagado-sin-retirar", Titulo: "Pagado sin retirar", Listo: true, Unidad: unidadM3, Periodo: "hoy",
-		Calculo: "m³ con pago confirmado (CIM registrado en el MOP) que todavía no se cargan, valorizados al precio de la compra. Se marca en ámbar lo que pasó el plazo de retiro del memo: " +
-			strconv.Itoa(diasPlazoRetiro) + " días desde el registro del CIM."}
+	ind := indicadorDashboard{Clave: "pagado-sin-retirar", Titulo: "Pagado y aún sin retirar", Listo: true, Unidad: unidadM3, Periodo: "hoy",
+		Calculo: "m³ que la gente ya pagó (el MOP timbró su CIM) y que todavía no retira en la chancadora, con lo que se pagó por ellos. Se marca en ámbar lo que pasó el plazo para retirar: " +
+			strconv.Itoa(diasPlazoRetiro) + " días desde que se timbró el CIM.",
+		Grafico: &graficoDashboard{Tipo: "barras"}}
 	rows, err := tx.QueryContext(ctx, `SELECT m.nombre,
 		SUM(a.cantidad_m3-a.entregado_m3-a.liberado_m3),
 		SUM((a.cantidad_m3-a.entregado_m3-a.liberado_m3)*cm.precio_unitario_clp),
@@ -502,6 +565,7 @@ func indicadorPagadoSinRetirar(ctx context.Context, tx *sql.Tx, c contextoDashbo
 		d := linea(nombre, redondear(m3, 3), unidadM3)
 		d.Nota = pesosCompra(int64(math.Round(pesos)))
 		ind.Detalle = append(ind.Detalle, d)
+		ind.Grafico.Partes = append(ind.Grafico.Partes, linea(nombre, redondear(m3, 1), unidadM3))
 		total, monto, antiguo = total+m3, monto+pesos, antiguo+viejo
 		tramites, antiguos = tramites+n, antiguos+nViejos
 	}
@@ -538,9 +602,27 @@ func (m continuidadMaterial) dias() *float64 {
 	return numero(math.Floor(max(m.disponible, 0)/m.salidaDiaria + 1e-9))
 }
 
+// diasEscalaContinuidad es el largo de la barra llena: dos meses o más se ven completos.
+const diasEscalaContinuidad = 60
+
+func tonoContinuidad(dias *float64) string {
+	switch {
+	case dias == nil:
+		return ""
+	case *dias <= 7:
+		return tonoProblema
+	case *dias <= 21:
+		return tonoAlerta
+	default:
+		return tonoBien
+	}
+}
+
 func indicadorContinuidad(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "continuidad", Titulo: "Días de continuidad", Listo: true, Unidad: unidadDias, Periodo: "hoy",
-		Calculo: "Stock disponible (en planta y sin reservar) ÷ salida diaria promedio de los últimos 30 días, por material. La cifra grande es el material que se acaba primero."}
+	ind := indicadorDashboard{Clave: "continuidad", Titulo: "¿Para cuántos días alcanza?", Listo: true, Unidad: unidadDias, Periodo: "hoy",
+		Calculo: "Para cada material: lo que hay en la chancadora sin reservar ÷ lo que sale en un día normal (promedio de los últimos 30 días). La cifra grande es el material que se acaba primero. " +
+			"Verde: más de 3 semanas. Ámbar: entre 1 y 3 semanas. Rojo: 1 semana o menos.",
+		Grafico: &graficoDashboard{Tipo: "barras", Maximo: numero(diasEscalaContinuidad)}}
 	desde := c.ahora.In(zonaRapaNui()).AddDate(0, 0, -30).Format(time.DateOnly)
 	rows, err := tx.QueryContext(ctx, `SELECT m.nombre,
 		COALESCE((SELECT SUM(i.fisico_m3-i.reservado_m3) FROM inventario_aridos i JOIN plantas p ON p.id=i.planta_id AND p.activa=1 WHERE i.material_id=m.id),0),
@@ -565,7 +647,9 @@ func indicadorContinuidad(ctx context.Context, tx *sql.Tx, c contextoDashboard) 
 		if d.Valor == nil {
 			d.Nota = m3Texto(m.disponible) + " disponibles · sin salidas en 30 días"
 		}
+		d.Tono = tonoContinuidad(d.Valor)
 		ind.Detalle = append(ind.Detalle, d)
+		ind.Grafico.Partes = append(ind.Grafico.Partes, d)
 		if dias := m.dias(); dias != nil && (critico == nil || *dias < *critico.dias()) {
 			copia := m
 			critico = &copia
@@ -579,155 +663,46 @@ func indicadorContinuidad(ctx context.Context, tx *sql.Tx, c contextoDashboard) 
 		return ind, nil
 	}
 	ind.Valor = critico.dias()
-	ind.Texto = "Se acaba primero: " + critico.nombre
+	ind.Tono = tonoContinuidad(ind.Valor)
+	ind.Texto = "El material que se acaba primero: " + critico.nombre
 	return ind, nil
 }
 
-// 6. Paso más lento del trámite municipal (últimos 90 días), el mismo cálculo de ¿Cómo va?
-func indicadorPasoLento(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "paso-lento", Titulo: "Paso más lento", Listo: true, Unidad: unidadDias, Periodo: "últimos 90 días",
-		Calculo: "Días promedio de cada paso en los últimos 90 días y cuántos trámites esperan hoy en cada uno: del memo al CIM registrado (banco y Municipalidad) y del CIM a la primera carga."}
-	tiempos, err := calcularTiemposTramite(ctx, tx, c.ahora)
-	if tablaMySQLNoExiste(err) {
-		ind.Texto = "Sin trámites municipales"
-		return ind, nil
-	}
-	if err != nil {
-		return ind, err
-	}
-	var lento *etapaTiempo
-	esperando := 0
-	for i, e := range tiempos.Etapas {
-		d := detalleDashboard{Etiqueta: e.Paso, Valor: e.PromedioDias, Unidad: unidadDias, Nota: strconv.Itoa(e.Detenidos) + " esperando hoy"}
-		ind.Detalle = append(ind.Detalle, d)
-		esperando += e.Detenidos
-		if e.PromedioDias != nil && e.Casos > 0 && (lento == nil || *e.PromedioDias > *lento.PromedioDias) {
-			lento = &tiempos.Etapas[i]
-		}
-	}
-	if lento == nil {
-		ind.Texto = "Aún no hay trámites suficientes"
-		return ind, nil
-	}
-	for i := range ind.Detalle {
-		if ind.Detalle[i].Etiqueta == lento.Paso && *lento.PromedioDias >= 1 {
-			ind.Detalle[i].Tono = tonoAlerta
-		}
-	}
-	ind.Valor = lento.PromedioDias
-	ind.Texto = lento.Paso + " · " + plural(esperando, "trámite esperando", "trámites esperando")
-	if *lento.PromedioDias < 1 {
-		ind.Texto = "Todos los pasos toman menos de 1 día · " + plural(esperando, "trámite esperando", "trámites esperando")
-	}
-	return ind, nil
-}
+// 7. Plata del mes: lo que se pagó con CIM timbrado frente a lo que suman los memos entregados.
+type plataDashboard struct{ emitido, pagado float64 }
 
-// 7. Conciliación bancaria de lo pagado por banco y Flow en el mes.
-type conciliacionDashboard struct {
-	pagado, conciliado, caja float64
-}
-
-func leerConciliacion(ctx context.Context, tx *sql.Tx, r rangoDashboard) (conciliacionDashboard, error) {
-	var c conciliacionDashboard
-	err := tx.QueryRowContext(ctx, `SELECT
-		COALESCE(SUM(CASE WHEN p.canal IN ('banco','flow') THEN p.monto_clp END),0),
-		COALESCE(SUM(CASE WHEN p.canal IN ('banco','flow') THEN (SELECT COALESCE(SUM(ap.bruto_clp),0) FROM abonos_aridos_pagos ap
-			JOIN abonos_aridos a ON a.id=ap.abono_id AND a.estado='conciliado' WHERE ap.pago_id=p.id) END),0),
-		COALESCE(SUM(CASE WHEN p.canal='caja_municipal' THEN p.monto_clp END),0)
-		FROM pagos_aridos p WHERE p.estado='confirmado' AND p.pagado_en>=? AND p.pagado_en<?`, r.desde(), r.hasta()).Scan(&c.pagado, &c.conciliado, &c.caja)
-	return c, err
-}
-
-func indicadorConciliacion(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "conciliacion", Titulo: "Conciliación bancaria", Listo: true, Unidad: unidadPorcentaje, Periodo: c.mes.nombreMes(),
-		Calculo: "Del dinero pagado en el mes por transferencia o Flow, qué parte ya está conciliada con la cartola por Tesorería. Lo pagado en Caja municipal se muestra aparte, porque su depósito no pasa por este sistema."}
-	actual, err := leerConciliacion(ctx, tx, c.mes)
-	if err != nil {
-		return ind, err
-	}
-	previo, err := leerConciliacion(ctx, tx, c.mesAnterior)
-	if err != nil {
-		return ind, err
-	}
-	ind.Valor, ind.Anterior = porcentaje(actual.conciliado, actual.pagado), porcentaje(previo.conciliado, previo.pagado)
-	var pendientes, diferencias int
-	if err = tx.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN estado='pendiente' THEN 1 END),COUNT(CASE WHEN estado='con_diferencia' THEN 1 END) FROM abonos_aridos`).
-		Scan(&pendientes, &diferencias); err != nil {
-		return ind, err
-	}
-	if ind.Valor == nil {
-		ind.Texto = "Sin pagos por transferencia o Flow este mes"
-	} else {
-		ind.Texto = pesosCompra(int64(actual.pagado-actual.conciliado)) + " por conciliar"
-	}
-	if diferencias > 0 {
-		ind.Tono = tonoProblema
-		ind.Texto = plural(diferencias, "depósito con diferencia", "depósitos con diferencia")
-	} else if ind.Valor != nil && *ind.Valor >= 100 {
-		ind.Tono = tonoBien
-	}
-	dif := linea("Depósitos con diferencia", float64(diferencias), unidadCantidad)
-	if diferencias > 0 {
-		dif.Tono = tonoProblema
-	}
-	ind.Detalle = []detalleDashboard{
-		linea("Pagado por transferencia o Flow", actual.pagado, unidadPesos),
-		linea("Ya conciliado", actual.conciliado, unidadPesos),
-		linea("Por conciliar", actual.pagado-actual.conciliado, unidadPesos),
-		linea("Pagado en Caja municipal", actual.caja, unidadPesos),
-		linea("Depósitos pendientes de revisar", float64(pendientes), unidadCantidad),
-		dif,
-	}
-	return ind, nil
-}
-
-// 8. Ventas, pagos y depósitos del mes, lado a lado.
-type cuadraturaDashboard struct {
-	vendido, pagado, pagadoBancoFlow, depositado, comisiones float64
-}
-
-func leerCuadratura(ctx context.Context, tx *sql.Tx, r rangoDashboard) (cuadraturaDashboard, error) {
-	var q cuadraturaDashboard
+func leerPlata(ctx context.Context, tx *sql.Tx, r rangoDashboard) (plataDashboard, error) {
+	var p plataDashboard
 	err := tx.QueryRowContext(ctx, `SELECT
 		(SELECT COALESCE(SUM(o.monto_clp),0) FROM ordenes_pago_aridos o WHERE o.emitida_en>=? AND o.emitida_en<? AND o.estado<>'anulada' AND `+ordenRealDashboardSQL+`),
-		(SELECT COALESCE(SUM(p.monto_clp),0) FROM pagos_aridos p WHERE p.estado='confirmado' AND p.canal<>'simulado' AND p.pagado_en>=? AND p.pagado_en<?),
-		(SELECT COALESCE(SUM(p.monto_clp),0) FROM pagos_aridos p WHERE p.estado='confirmado' AND p.canal IN ('banco','flow') AND p.pagado_en>=? AND p.pagado_en<?),
-		(SELECT COALESCE(SUM(a.monto_neto_clp),0) FROM abonos_aridos a WHERE a.fecha_abono>=? AND a.fecha_abono<?),
-		(SELECT COALESCE(SUM(ap.comision_clp),0) FROM abonos_aridos a JOIN abonos_aridos_pagos ap ON ap.abono_id=a.id WHERE a.fecha_abono>=? AND a.fecha_abono<?)`,
-		r.desde(), r.hasta(), r.desde(), r.hasta(), r.desde(), r.hasta(), r.fechaDesde(), r.fechaHasta(), r.fechaDesde(), r.fechaHasta()).
-		Scan(&q.vendido, &q.pagado, &q.pagadoBancoFlow, &q.depositado, &q.comisiones)
-	return q, err
+		(SELECT COALESCE(SUM(p.monto_clp),0) FROM pagos_aridos p WHERE p.estado='confirmado' AND p.canal<>'simulado' AND p.pagado_en>=? AND p.pagado_en<?)`,
+		r.desde(), r.hasta(), r.desde(), r.hasta()).Scan(&p.emitido, &p.pagado)
+	return p, err
 }
 
-func indicadorVentasPagosDepositos(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "ventas-pagos-depositos", Titulo: "Ventas, pagos y depósitos", Listo: true, Unidad: unidadPesos, Periodo: c.mes.nombreMes(),
-		Calculo: "Vendido: memos y órdenes de pago emitidos en el mes. Pagado: CIM registrados por el MOP y otros pagos confirmados en el mes. Depositado: abonos de la cartola del mes más las comisiones de Flow. Lo de Caja municipal no se deposita en este sistema, por eso la cuadratura con la cartola usa solo transferencias y Flow."}
-	actual, err := leerCuadratura(ctx, tx, c.mes)
+func indicadorPlata(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
+	ind := indicadorDashboard{Clave: "plata", Titulo: "¿Cuánta plata entró?", Listo: true, Unidad: unidadPesos, Periodo: c.mes.nombreMes(),
+		Calculo: "Pagado: suma de los CIM que el MOP timbró este mes, es decir, lo que la gente pagó en el banco. En memos entregados: suma de los memos que el MOP entregó este mes. " +
+			"Un memo de fin de mes puede pagarse el mes siguiente, por eso las dos cifras no tienen que ser iguales.",
+		Grafico: &graficoDashboard{Tipo: "barras"}}
+	actual, err := leerPlata(ctx, tx, c.mes)
 	if err != nil {
 		return ind, err
 	}
-	previo, err := leerCuadratura(ctx, tx, c.mesAnterior)
+	previo, err := leerPlata(ctx, tx, c.mesAnterior)
 	if err != nil {
 		return ind, err
 	}
-	ind.Valor, ind.Anterior = numero(actual.vendido), numero(previo.vendido)
-	porCobrar := actual.vendido - actual.pagado
-	sinDepositar := actual.pagadoBancoFlow - actual.depositado - actual.comisiones
-	ind.Texto = "Pagado " + pesosCompra(int64(actual.pagado)) + " · depositado " + pesosCompra(int64(actual.depositado))
-	cuadra := linea("Pagado − depositado (transferencia y Flow)", sinDepositar, unidadPesos)
-	if sinDepositar != 0 {
-		ind.Tono, cuadra.Tono = tonoProblema, tonoProblema
-		cuadra.Nota = "no cuadra con la cartola del mes"
-	} else {
-		cuadra.Tono, cuadra.Nota = tonoBien, "cuadra"
+	ind.Valor, ind.Anterior = numero(actual.pagado), numero(previo.pagado)
+	ind.Texto = "pagado este mes con CIM timbrado"
+	ind.Grafico.Partes = []detalleDashboard{
+		{Etiqueta: "Pagado", Valor: numero(actual.pagado), Unidad: unidadPesos, Tono: tonoBien},
+		{Etiqueta: "En memos entregados", Valor: numero(actual.emitido), Unidad: unidadPesos},
 	}
 	ind.Detalle = []detalleDashboard{
-		linea("Vendido", actual.vendido, unidadPesos),
-		linea("Pagado", actual.pagado, unidadPesos),
-		linea("Depositado en la cuenta", actual.depositado, unidadPesos),
-		linea("Comisiones de Flow", actual.comisiones, unidadPesos),
-		linea("Vendido − pagado (por cobrar)", porCobrar, unidadPesos),
-		cuadra,
+		{Etiqueta: "Pagado (CIM timbrados)", Valor: numero(actual.pagado), Unidad: unidadPesos},
+		{Etiqueta: "En memos entregados", Valor: numero(actual.emitido), Unidad: unidadPesos},
+		{Etiqueta: "Pagado el mes anterior", Valor: numero(previo.pagado), Unidad: unidadPesos, Nota: c.mesAnterior.nombreMes()},
 	}
 	return ind, nil
 }
@@ -810,7 +785,7 @@ func tarifaVigente(ctx context.Context, tx *sql.Tx) (*float64, error) {
 
 // 9. Costo real por m³ frente a la tarifa, con el subsidio que resulta.
 func indicadorCostoTarifa(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "costo-tarifa", Titulo: "Costo real vs tarifa", Unidad: unidadPesos,
+	ind := indicadorDashboard{Clave: "costo-tarifa", Titulo: "¿Cuánto cuesta producir 1 m³?", Unidad: unidadPesos,
 		Calculo: "Costo por m³: costo de operación del último mes cargado ÷ m³ producidos ese mes. Tarifa: precio promedio cobrado por m³ en las órdenes de ese mes (o el precio vigente si no hubo ventas). Subsidio por m³: lo que el costo supera a la tarifa; si la tarifa cubre el costo, es cero.",
 		Falta:   "Carga el costo de operación de cada mes en Dashboard → Cargar datos → Costos."}
 	costos, err := leerCostosMensuales(ctx, tx, c.mes.fin, 13)
@@ -860,6 +835,10 @@ func indicadorCostoTarifa(ctx context.Context, tx *sql.Tx, c contextoDashboard) 
 		ind.Texto = "Sin tarifa vigente para comparar"
 		return ind, nil
 	}
+	ind.Grafico = &graficoDashboard{Tipo: "barras", Partes: []detalleDashboard{
+		{Etiqueta: "Cuesta producirlo", Valor: ind.Valor, Unidad: unidadPesos},
+		{Etiqueta: "Se cobra", Valor: tarifa, Unidad: unidadPesos},
+	}}
 	subsidio := max(0, *ind.Valor-*tarifa)
 	total := subsidio * ultimo.entregado
 	ind.Texto = "Tarifa " + pesosCompra(int64(*tarifa)) + " · subsidio " + pesosCompra(int64(subsidio)) + " por m³"
@@ -919,7 +898,7 @@ func leerRepuestos(ctx context.Context, tx *sql.Tx) ([]repuestoDashboard, error)
 var viasRepuesto = map[string]string{"barco": "en barco", "avion": "en avión", "local": "en la isla"}
 
 func indicadorRepuestos(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
-	ind := indicadorDashboard{Clave: "repuestos", Titulo: "Repuestos continentales", Unidad: unidadCantidad, Periodo: "hoy",
+	ind := indicadorDashboard{Clave: "repuestos", Titulo: "¿Hay repuestos en riesgo?", Unidad: unidadCantidad, Periodo: "hoy",
 		Calculo: "Para cada repuesto crítico: días que alcanza = cantidad en bodega ÷ consumo diario. Queda en riesgo cuando alcanza para menos días de los que demora reponerlo. La cifra grande es cuántos están en riesgo.",
 		Falta:   "Registra los repuestos críticos en Dashboard → Cargar datos → Repuestos."}
 	lista, err := leerRepuestos(ctx, tx)
@@ -979,7 +958,7 @@ func leerPresupuesto(ctx context.Context, tx *sql.Tx, anio int) ([]presupuestoIt
 
 func indicadorPresupuesto(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
 	anio := c.anio.inicio.Year()
-	ind := indicadorDashboard{Clave: "presupuesto", Titulo: "Ejecución presupuestaria", Unidad: unidadPorcentaje, Periodo: "año " + c.nombreAnio(),
+	ind := indicadorDashboard{Clave: "presupuesto", Titulo: "¿Cuánto presupuesto se usó?", Unidad: unidadPorcentaje, Periodo: "año " + c.nombreAnio(),
 		Calculo: "Gasto acumulado ÷ presupuesto asignado del año, junto a la parte del año que ya pasó para comparar el ritmo.",
 		Falta:   "Carga el presupuesto " + strconv.Itoa(anio) + " por ítem en Dashboard → Cargar datos → Presupuesto."}
 	items, err := leerPresupuesto(ctx, tx, anio)
@@ -1000,6 +979,7 @@ func indicadorPresupuesto(ctx context.Context, tx *sql.Tx, c contextoDashboard) 
 	}
 	transcurrido := redondear(100*c.ahora.Sub(c.anio.desde()).Hours()/24/c.anio.dias(), 0)
 	ind.Valor = porcentaje(ejecutado, asignado)
+	ind.Grafico = &graficoDashboard{Tipo: "anillo"}
 	ind.Texto = "Pasó el " + strconv.Itoa(int(transcurrido)) + "% del año · " + pesosCompra(int64(ejecutado)) + " de " + pesosCompra(int64(asignado))
 	if ejecutado > asignado {
 		ind.Tono = tonoProblema
@@ -1016,7 +996,7 @@ func indicadorPresupuesto(ctx context.Context, tx *sql.Tx, c contextoDashboard) 
 // 12. Recursos necesarios para el próximo año.
 func indicadorRecursos(ctx context.Context, tx *sql.Tx, c contextoDashboard) (indicadorDashboard, error) {
 	proximo := c.anio.inicio.Year() + 1
-	ind := indicadorDashboard{Clave: "recursos", Titulo: "Recursos próximo año", Unidad: unidadPesos, Periodo: "año " + strconv.Itoa(proximo),
+	ind := indicadorDashboard{Clave: "recursos", Titulo: "¿Cuánto se necesita el próximo año?", Unidad: unidadPesos, Periodo: "año " + strconv.Itoa(proximo),
 		Calculo: "m³ autorizados en los últimos 12 meses (la demanda que se espera repetir) × costo promedio por m³ de los meses con costo cargado. Es una estimación para planificar, no un presupuesto oficial.",
 		Falta:   "Necesita el costo de operación de al menos un mes con producción registrada (Dashboard → Cargar datos → Costos)."}
 	costos, err := leerCostosMensuales(ctx, tx, c.mes.fin, 12)

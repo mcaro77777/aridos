@@ -21,19 +21,11 @@ import (
 
 func TestDashboardReglas(t *testing.T) {
 	for _, caso := range []struct {
-		tipo, rut string
-		org       bool
-	}{
-		{"persona", "76.123.456-7", true},
-		{"persona", "12.345.678-5", false},
-		{"empresa", "12.345.678-5", true},
-		{"institucion", "", true},
-		{"sin_clasificar", "76123456-7", true},
-		{"sin_clasificar", "12345678-5", false},
-		{"sin_clasificar", "", false},
-	} {
-		if esOrganizacion(caso.tipo, caso.rut, 50_000_000) != caso.org {
-			t.Errorf("esOrganizacion(%q,%q) debió ser %v", caso.tipo, caso.rut, caso.org)
+		dias *float64
+		tono string
+	}{{nil, ""}, {numero(0), tonoProblema}, {numero(7), tonoProblema}, {numero(8), tonoAlerta}, {numero(21), tonoAlerta}, {numero(22), tonoBien}} {
+		if tonoContinuidad(caso.dias) != caso.tono {
+			t.Errorf("tonoContinuidad(%v) debió ser %q", caso.dias, caso.tono)
 		}
 	}
 
@@ -135,8 +127,8 @@ func TestDashboardMySQL(t *testing.T) {
 			d, e = calcularDashboard(ctx, tx, time.Now())
 			return e
 		})
-		if len(d.Indicadores) != 12 {
-			t.Fatalf("deben ser 12 indicadores: %d", len(d.Indicadores))
+		if len(d.Indicadores) != 11 {
+			t.Fatalf("deben ser 11 indicadores: %d", len(d.Indicadores))
 		}
 		porClave := map[string]indicadorDashboard{}
 		for _, ind := range d.Indicadores {
@@ -216,27 +208,65 @@ func TestDashboardMySQL(t *testing.T) {
 	if v := valor(ind["demanda"]); v != 75 {
 		t.Fatalf("6 de 8 m³ autorizados es 75%%: %v", v)
 	}
-	if ind["espera"].Valor == nil || !strings.HasPrefix(ind["espera"].Texto, "1 trámite") {
-		t.Fatalf("espera de la primera carga: %+v", ind["espera"])
+	if g := ind["demanda"].Grafico; g == nil || g.Tipo != "anillo" || ind["demanda"].Texto != "Se autorizaron 6 m³ de 8 m³ pedidos" {
+		t.Fatalf("la demanda se dibuja como anillo: %+v", ind["demanda"])
 	}
-	if v := valor(ind["beneficiados"]); v != 1 || ind["beneficiados"].Texto != "1 familia y 0 organizaciones" {
-		t.Fatalf("beneficiados: %+v", ind["beneficiados"])
+	if v := valor(ind["personas"]); v != 1 || !strings.HasPrefix(ind["personas"].Texto, "1 persona atendida en ") {
+		t.Fatalf("personas atendidas: %+v", ind["personas"])
+	}
+	if g := ind["personas"].Grafico; g == nil || g.Tipo != "columnas" || len(g.Partes) == 0 || *g.Partes[len(g.Partes)-1].Valor != 1 {
+		t.Fatalf("columnas por mes, la última es este mes: %+v", ind["personas"].Grafico)
 	}
 	if v := valor(ind["pagado-sin-retirar"]); v != 4 || !strings.HasPrefix(ind["pagado-sin-retirar"].Texto, "$400 pagados") || ind["pagado-sin-retirar"].Tono != "" {
 		t.Fatalf("quedan 4 m³ pagados ($400): %+v", ind["pagado-sin-retirar"])
 	}
 	// Stock 14 físico, 4 reservado: 10 disponibles; salieron 2 m³ en 30 días.
-	if v := valor(ind["continuidad"]); v != 150 {
+	if v := valor(ind["continuidad"]); v != 150 || ind["continuidad"].Tono != tonoBien || len(ind["continuidad"].Grafico.Partes) != 1 {
 		t.Fatalf("10 m³ a 2/30 m³ diarios son 150 días: %+v", ind["continuidad"])
 	}
-	if ind["conciliacion"].Valor != nil || ind["conciliacion"].Detalle[3].Valor == nil || *ind["conciliacion"].Detalle[3].Valor != 600 {
-		t.Fatalf("lo de Caja va aparte de la conciliación bancaria: %+v", ind["conciliacion"])
+	if v := valor(ind["plata"]); v != 600 || len(ind["plata"].Grafico.Partes) != 2 || *ind["plata"].Grafico.Partes[1].Valor != 600 {
+		t.Fatalf("plata del mes: %+v", ind["plata"])
 	}
-	if v := valor(ind["ventas-pagos-depositos"]); v != 600 || ind["ventas-pagos-depositos"].Tono != tonoBien && ind["ventas-pagos-depositos"].Tono != "" {
-		t.Fatalf("ventas del mes: %+v", ind["ventas-pagos-depositos"])
+	if ind["memos"].Valor != nil || len(ind["memos"].Grafico.Partes) != 0 {
+		t.Fatalf("un trámite con giro y Caja no es memo: %+v", ind["memos"])
 	}
-	if !ind["paso-lento"].Listo || len(ind["paso-lento"].Detalle) != 2 {
-		t.Fatalf("pasos del trámite: %+v", ind["paso-lento"])
+	if g := ind["tramite"].Grafico; !ind["tramite"].Listo || g == nil || len(g.Partes) != 2 || len(g.Hitos) != 3 || ind["tramite"].Valor == nil {
+		t.Fatalf("tramos del trámite: %+v", ind["tramite"])
+	}
+	for _, clave := range []string{"tramite", "memos", "plata", "personas"} {
+		if strings.Contains(strings.ToLower(ind[clave].Texto+ind[clave].Calculo), "flow") || strings.Contains(ind[clave].Calculo, "cartola") {
+			t.Fatalf("%s no debe hablar de pagos en línea: %+v", clave, ind[clave])
+		}
+	}
+
+	// Dos memos del mes: uno vuelve con el CIM timbrado y el otro sigue esperando el pago.
+	memo := func(op, rut string) string {
+		t.Helper()
+		e := solicitudMunicipal{Operacion: op, Planta: planta, RUT: rut, Nombre: "Vecino", Apellido: "Memo",
+			Correo: "memo@example.test", Total: 100, Lineas: []lineaSolicitudMunicipal{{Material: material, Cantidad: 1}}}
+		if err := normalizarSolicitudMunicipal(&e); err != nil {
+			t.Fatal(err)
+		}
+		var folio string
+		transaccion(func(tx *sql.Tx) error {
+			var e2 error
+			folio, e2 = registrarSolicitudMunicipal(ctx, tx, mop, e, modalidadMemoCIM)
+			return e2
+		})
+		return folio
+	}
+	pagado := memo("00000000-0000-4000-8000-0000000000d3", "11.111.111-1")
+	memo("00000000-0000-4000-8000-0000000000d4", "22.222.222-2")
+	transaccion(func(tx *sql.Tx) error {
+		return registrarCIM(ctx, tx, mop, pagado, entradaCIM{CIM: "D" + sufijo, FechaPago: hoy, Monto: 100, RUT: "11.111.111-1", FechaRetiro: hoy,
+			Timbrado: true, Patente: "bb-bb 12", Conductor: "Juan Pakarati"})
+	})
+	ind = tablero()
+	if v := valor(ind["memos"]); v != 1 || ind["memos"].Texto != "de 2 memos entregados este mes" || *ind["memos"].Grafico.Partes[1].Valor != 1 {
+		t.Fatalf("1 de 2 memos pagado y 1 esperando: %+v", ind["memos"])
+	}
+	if v := valor(ind["plata"]); v != 700 {
+		t.Fatalf("lo pagado suma el CIM del memo: %+v", ind["plata"])
 	}
 
 	// Privacidad: el tablero no debe exponer nombre, RUT, correo ni folios.
@@ -303,8 +333,8 @@ func TestDashboardMySQL(t *testing.T) {
 	if w := llamar(admin, "PUT", "/api/dashboard/configuracion", map[string]int{"rutOrganizacionDesde": 10_000_000, "mesInicio": 1, "segundosRotacion": 30}, s.guardarConfiguracionDashboard); w.Code != 200 {
 		t.Fatalf("guardar configuración: %d %s", w.Code, w.Body)
 	}
-	if ind := tablero(); ind["beneficiados"].Texto != "0 familias y 1 organización" {
-		t.Fatalf("con el límite de RUT en 10.000.000 el RUT 12.345.678 pasa a organización: %+v", ind["beneficiados"])
+	if ind := tablero(); valor(ind["personas"]) != 1 {
+		t.Fatalf("la regla de RUT ya no separa a las personas atendidas: %+v", ind["personas"])
 	}
 
 	// Datos cargados a mano: costos, repuestos y presupuesto.
@@ -352,8 +382,11 @@ func TestDashboardMySQL(t *testing.T) {
 	if !costo.Listo || valor(costo) != 150 || costo.Tono != tonoAlerta || costo.Texto != "Tarifa $100 · subsidio $50 por m³" {
 		t.Fatalf("1.500 ÷ 10 m³ = $150 por m³ contra tarifa $100: %+v", costo)
 	}
-	if rec := ind["recursos"]; !rec.Listo || valor(rec) != 900 {
-		t.Fatalf("6 m³ autorizados × $150 = $900: %+v", rec)
+	if g := costo.Grafico; g == nil || len(g.Partes) != 2 || *g.Partes[0].Valor != 150 || *g.Partes[1].Valor != 100 {
+		t.Fatalf("barras de costo y tarifa: %+v", costo.Grafico)
+	}
+	if rec := ind["recursos"]; !rec.Listo || valor(rec) != 1200 {
+		t.Fatalf("8 m³ autorizados (6 del trámite y 2 de los memos) × $150 = $1.200: %+v", rec)
 	}
 
 	if w := datos(mop, "POST", "/api/dashboard/repuestos", map[string]any{"nombre": "Mandíbula chancadora", "origen": "marte", "via": "barco"}, nil); w.Code != 409 {
@@ -390,11 +423,11 @@ func TestDashboardMySQL(t *testing.T) {
 	}
 	datos(mop, "POST", "/api/dashboard/presupuesto", map[string]any{"anio": anio + 1, "item": "Operación", "asignado": 500}, nil)
 	ind = tablero()
-	if p := ind["presupuesto"]; !p.Listo || valor(p) != 25 {
+	if p := ind["presupuesto"]; !p.Listo || valor(p) != 25 || p.Grafico == nil || p.Grafico.Tipo != "anillo" {
 		t.Fatalf("$250 de $1.000 es 25%%: %+v", p)
 	}
 	ultimo := ind["recursos"].Detalle[len(ind["recursos"].Detalle)-1]
-	if ultimo.Valor == nil || *ultimo.Valor != 500 || ultimo.Tono != tonoAlerta || ultimo.Nota != "faltan $400" {
+	if ultimo.Valor == nil || *ultimo.Valor != 500 || ultimo.Tono != tonoAlerta || ultimo.Nota != "faltan $700" {
 		t.Fatalf("lo asignado para el próximo año se compara con lo estimado: %+v", ultimo)
 	}
 	var auditados int

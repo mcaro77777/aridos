@@ -56,16 +56,11 @@ const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
           <h3 id="titulo-reglas">Reglas del dashboard</h3>
           <p class="texto-suave">Son provisorias: ajústalas cuando el MOP las confirme.</p>
           <div class="campo">
-            <label for="rut-desde">Es organización desde el RUT</label>
-            <input id="rut-desde" type="number" inputmode="numeric" appFormato="entero" min="1000000" max="99999999" step="1" name="rut" required [(ngModel)]="c.rutOrganizacionDesde">
-            <small>Además, cuenta como organización todo cliente marcado como empresa o institución.</small>
-          </div>
-          <div class="campo">
             <label for="mes-inicio">El año de los indicadores parte en</label>
             <select id="mes-inicio" name="mes" [(ngModel)]="c.mesInicio">
               @for (m of meses; track m; let i = $index) { <option [ngValue]="i + 1">{{ m }}</option> }
             </select>
-            <small>Enero = año calendario. Se usa para familias beneficiadas y presupuesto.</small>
+            <small>Enero = año calendario. Se usa para las personas atendidas en el año y el presupuesto.</small>
           </div>
           <div class="campo">
             <label for="rotacion">Segundos por lámina en el televisor</label>

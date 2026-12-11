@@ -25,9 +25,9 @@ type NavegadorConWakeLock = Navigator & { wakeLock?: { request(tipo: 'screen'): 
           </div>
           <div class="barra__estado">
             <span class="puntos" aria-hidden="true">
-              @for (l of laminas; track l.titulo; let i = $index) { <i [class.activo]="i === indice()"></i> }
+              @for (l of laminas(); track l.titulo; let i = $index) { <i [class.activo]="i === posicion()"></i> }
             </span>
-            <span>Lámina {{ indice() + 1 }} de {{ laminas.length }} · {{ d.mes }}</span>
+            <span>Lámina {{ posicion() + 1 }} de {{ laminas().length }} · {{ d.mes }}</span>
             @if (sinConexionDesde(); as desde) {
               <strong class="aviso" role="status">Sin conexión desde las {{ desde }}. Se muestran los últimos datos.</strong>
             } @else {
@@ -38,7 +38,7 @@ type NavegadorConWakeLock = Navigator & { wakeLock?: { request(tipo: 'screen'): 
         </header>
         <app-tablero-dashboard class="tablero" modo="tv" [datos]="d" [laminas]="[laminaActual()]" />
         <footer class="pie">
-          Cifras del mes en curso comparadas con {{ d.mesAnterior }}. Los cuadros punteados esperan datos que aún no se cargan.
+          Cifras del mes en curso. Las flechas comparan con {{ d.mesAnterior }}.
           <button type="button" class="completa" (click)="pantallaCompleta()">Pantalla completa</button>
         </footer>
       } @else if (error()) {
@@ -50,7 +50,7 @@ type NavegadorConWakeLock = Navigator & { wakeLock?: { request(tipo: 'screen'): 
   `,
   styles: [`
     :host { position: fixed; inset: 0; display: block; background: #0d111a; color: #f3f5fa; color-scheme: dark; }
-    .pantalla { display: grid; height: 100dvh; grid-template-rows: auto 1fr auto; gap: 2vh; padding: 2.4vh 2.6vw; overflow: hidden; }
+    .pantalla { display: grid; height: 100dvh; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.6vh; padding: 2.4vh 2.6vw; overflow: hidden; }
     .sin-cursor, .sin-cursor * { cursor: none !important; }
     .barra { display: grid; grid-template-columns: 1fr auto auto; align-items: end; gap: 3vw; }
     .marca { color: #9aa4ba; font-size: max(20px, 2.4vh); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
@@ -73,14 +73,22 @@ type NavegadorConWakeLock = Navigator & { wakeLock?: { request(tipo: 'screen'): 
 export class PantallaDashboardComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destruccion = inject(DestroyRef);
-  readonly laminas = laminasDashboard;
+  /** Solo rotan las láminas que tienen al menos un cuadro con datos. */
+  readonly laminas = computed(() => {
+    const d = this.datos();
+    if (!d) return laminasDashboard;
+    const listos = new Set(d.indicadores.filter((i) => i.listo).map((i) => i.clave));
+    const conDatos = laminasDashboard.filter((l) => l.claves.some((c) => listos.has(c)));
+    return conDatos.length ? conDatos : laminasDashboard;
+  });
   readonly datos = signal<DashboardMOP | null>(null);
   readonly error = signal('');
   readonly sinConexionDesde = signal('');
   readonly indice = signal(0);
   readonly reloj = signal(horaRapaNui(new Date()));
   readonly cursorOculto = signal(false);
-  readonly laminaActual = computed(() => this.laminas[this.indice() % this.laminas.length]);
+  readonly posicion = computed(() => this.indice() % this.laminas().length);
+  readonly laminaActual = computed(() => this.laminas()[this.posicion()]);
   private readonly token = decodeURIComponent(location.hash.replace(/^#/, '').replace(/^t=/, ''));
   private rotacion?: ReturnType<typeof setInterval>;
   private segundosRotacion = 0;
@@ -146,7 +154,8 @@ export class PantallaDashboardComponent implements OnInit {
   }
 
   mover(paso: number): void {
-    this.indice.update((i) => (i + paso + this.laminas.length) % this.laminas.length);
+    const n = this.laminas().length;
+    this.indice.update((i) => (i + paso + n) % n);
   }
 
   moverCursor(): void {

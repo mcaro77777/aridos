@@ -165,6 +165,17 @@ Reglas provisorias, editables en **Dashboard → Pantalla**:
 
 Los colores verde, ámbar y rojo se usan solo en reglas objetivas, como un memo vencido sin pagar, un material que se acaba o un repuesto en riesgo, y siempre van con su nombre y su cifra escritos. Los umbrales de cada meta debe definirlos el MOP.
 
+### Módulos y perfil Estadísticas
+
+En «Elige un módulo» y en el menú lateral los módulos se llaman **Entregas** (antes Chancadora), **Ventas** (antes MOP), **Administrador** (antes Administración) y, al final, **Estadísticas**. Las direcciones no cambian (`/chancadora`, `/mop`, `/administracion`), así que siguen sirviendo los marcadores, los enlaces de los QR y el del televisor.
+
+- **Estadísticas** (`/estadisticas`) abre directo los indicadores del dashboard, solo para mirar: sin pestañas de carga de datos ni de pantalla, y sin el Resumen de trámites. Permite **Ver como televisor** con la propia sesión.
+- Lo ven el perfil **Estadísticas (solo ver el dashboard)**, Ventas (MOP) y el Administrador. Quien tiene solo ese perfil entra directo a Estadísticas; quien tiene un perfil propio sigue entrando directo a su módulo.
+- El perfil Estadísticas no ve trámites, nombres ni RUT, ni carga costos, repuestos o presupuesto: el servidor solo le responde `GET /api/dashboard`.
+- Se asigna en **Administrador → Usuarios → Editar perfiles**, como cualquier otro perfil.
+
+Antes de desplegar esta versión, selecciona `gestion_aridos` en DBeaver y ejecuta [`migracion_perfil_estadisticas_aridos.sql`](documentacion/migracion_perfil_estadisticas_aridos.sql) como script completo. Crea el perfil y cambia los nombres visibles de los perfiles de chancadora y MOP; los códigos no cambian.
+
 ### Venta directa en el MOP (canal opcional)
 
 La activación futura de la compra directa requiere `ARIDOS_COMPRA_DIRECTA=1`. Este ajuste abre el canal en MOP y en el portal. El medio de pago se configura por separado. Los respaldos bancarios se adjuntan desde el pago en revisión si `ARIDOS_DOCUMENTOS_DIR` apunta a un volumen persistente de escritura, por ejemplo `/app/documentos-privados`.

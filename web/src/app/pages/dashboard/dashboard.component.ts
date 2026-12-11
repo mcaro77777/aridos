@@ -20,16 +20,20 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
   template: `
     <div class="dashboard">
       <div class="barra">
-        <div class="segmentos" role="group" aria-label="Secciones del dashboard">
-          <button type="button" [attr.aria-pressed]="vista() === 'indicadores'" (click)="vista.set('indicadores')">Indicadores</button>
-          <button type="button" [attr.aria-pressed]="vista() === 'datos'" (click)="vista.set('datos')">Cargar datos</button>
-          @if (administrar()) {
-            <button type="button" [attr.aria-pressed]="vista() === 'pantalla'" (click)="vista.set('pantalla')">Pantalla</button>
-          }
-        </div>
+        @if (soloVer()) {
+          <span></span>
+        } @else {
+          <div class="segmentos" role="group" aria-label="Secciones del dashboard">
+            <button type="button" [attr.aria-pressed]="vista() === 'indicadores'" (click)="vista.set('indicadores')">Indicadores</button>
+            <button type="button" [attr.aria-pressed]="vista() === 'datos'" (click)="vista.set('datos')">Cargar datos</button>
+            @if (administrar()) {
+              <button type="button" [attr.aria-pressed]="vista() === 'pantalla'" (click)="vista.set('pantalla')">Pantalla</button>
+            }
+          </div>
+        }
         @if (vista() === 'indicadores') {
           <div class="acciones">
-            @if (conResumen()) { <button class="boton boton--secundario" type="button" (click)="verResumen.emit()"><app-icono nombre="grafico" /> Resumen de trámites</button> }
+            @if (conResumen() && !soloVer()) { <button class="boton boton--secundario" type="button" (click)="verResumen.emit()"><app-icono nombre="grafico" /> Resumen de trámites</button> }
             <a class="boton boton--secundario" href="/pantalla" target="_blank" rel="noopener">📺 Ver como televisor</a>
             <button class="boton boton--texto" type="button" (click)="cargar()" [disabled]="cargando()">Actualizar</button>
           </div>
@@ -46,7 +50,7 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
               Cifras de <strong>{{ d.mes }}</strong>. Las flechas comparan con {{ d.mesAnterior }}.
               Actualizado a las {{ hora(d.generadoEn) }}; se renueva solo cada 5 minutos. Toca un cuadro para ver el detalle.
             </p>
-            <app-tablero-dashboard [datos]="d" [laminas]="laminas" (abrir)="detalle.set($event)" (cargarDatos)="vista.set('datos')" />
+            <app-tablero-dashboard [datos]="d" [laminas]="laminas" (abrir)="detalle.set($event)" (cargarDatos)="vista.set('datos')" [puedeCargar]="!soloVer()" />
           } @else if (!error()) {
             <p class="tarjeta cargando" role="status">Calculando indicadores…</p>
           }
@@ -88,8 +92,12 @@ type Vista = 'indicadores' | 'datos' | 'pantalla';
                 </table>
               }
             } @else {
-              <p class="alerta alerta--info">{{ ind.falta }}</p>
-              <button class="boton" type="button" (click)="detalle.set(null); vista.set('datos')">Ir a cargar datos</button>
+              @if (soloVer()) {
+                <p class="alerta alerta--info">Este indicador aparece cuando Ventas (MOP) cargue sus datos.</p>
+              } @else {
+                <p class="alerta alerta--info">{{ ind.falta }}</p>
+                <button class="boton" type="button" (click)="detalle.set(null); vista.set('datos')">Ir a cargar datos</button>
+              }
             }
             <h3>¿De dónde sale esta cifra?</h3>
             <p class="texto-suave">{{ ind.calculo }}</p>
@@ -129,6 +137,8 @@ export class DashboardComponent implements OnInit {
   readonly administrar = input(false);
   /** En el MOP, el Resumen de trámites se abre desde aquí. */
   readonly conResumen = input(false);
+  /** Módulo Estadísticas: solo los indicadores, sin cargar datos ni configurar el televisor. */
+  readonly soloVer = input(false);
   readonly verResumen = output<void>();
   readonly laminas = laminasDashboard;
   readonly vista = signal<Vista>('indicadores');

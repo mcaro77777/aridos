@@ -6,7 +6,7 @@ import { finalize } from 'rxjs';
 import { IconoComponent } from '../../shared/icono.component';
 import { AuthService } from '../../core/auth.service';
 import { mensajeError } from '../../core/errores';
-import { ModuloPersonal, modulosAsignados, modulosDisponibles } from '../../core/modulos';
+import { ModuloPersonal, modulosAsignados, modulosDisponibles, modulosPropios } from '../../core/modulos';
 import { patronRutaRetiro } from '../../core/retiro-qr';
 
 @Component({
@@ -205,8 +205,9 @@ export class AccesoComponent {
 
     const retorno = this.retornoPermitido(disponibles, roles);
     if (retorno) return retorno;
-    const asignados = this.asignados();
-    return asignados.length === 1 ? '/' + asignados[0].ruta : undefined;
+    // Con un solo perfil se entra directo a su módulo; Estadísticas, que Ventas también ve, no cuenta para elegir.
+    const propios = modulosPropios(roles);
+    return propios.length === 1 ? '/' + propios[0].ruta : undefined;
   }
 
   private retornoDeRetiro(): string | undefined {

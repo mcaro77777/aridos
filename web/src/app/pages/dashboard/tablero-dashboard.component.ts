@@ -52,14 +52,14 @@ import { GraficoDashboardComponent } from './grafico-dashboard.component';
       <section class="pendientes" aria-labelledby="titulo-pendientes">
         <div class="pendientes__texto">
           <strong id="titulo-pendientes">Esperan datos que se cargan a mano ({{ pendientes().length }})</strong>
-          <span class="texto-suave">Aparecen en el tablero apenas se ingresan. Toca uno para ver qué falta.</span>
+          <span class="texto-suave">{{ puedeCargar() ? 'Aparecen en el tablero apenas se ingresan. Toca uno para ver qué falta.' : 'Aparecen en el tablero cuando Ventas (MOP) cargue sus datos.' }}</span>
         </div>
         <div class="pendientes__lista">
           @for (ind of pendientes(); track ind.clave) {
             <button type="button" class="pendiente" (click)="abrir.emit(ind)">{{ ind.titulo }}</button>
           }
         </div>
-        <button type="button" class="boton boton--secundario" (click)="cargarDatos.emit()">Cargar datos</button>
+        @if (puedeCargar()) { <button type="button" class="boton boton--secundario" (click)="cargarDatos.emit()">Cargar datos</button> }
       </section>
     }
   `,
@@ -147,6 +147,7 @@ export class TableroDashboardComponent {
   readonly modo = input<'tv' | 'menu'>('menu');
   readonly abrir = output<IndicadorDashboard>();
   readonly cargarDatos = output<void>();
+  readonly puedeCargar = input(true);
 
   private readonly porClave = computed(() => new Map(this.datos().indicadores.map((ind) => [ind.clave, ind])));
   readonly laminasConCuadros = computed(() => this.laminas().filter((l) => this.indicadoresDe(l).length > 0));

@@ -185,10 +185,10 @@ func validarAsignacion(e asignacionPerfiles) error {
 	}
 	operador := slices.Contains(e.Perfiles, "operador_chancadora")
 	if operador && len(e.Plantas) == 0 {
-		return errors.New("Selecciona al menos una planta para Operador de chancadora")
+		return errors.New("Selecciona al menos una planta para el perfil Entregas (operador de chancadora)")
 	}
 	if len(e.Plantas) > 0 && !operador && !slices.Contains(e.Perfiles, "mop") {
-		return errors.New("Solo puedes asignar plantas a los perfiles MOP y Operador de chancadora")
+		return errors.New("Solo puedes asignar plantas a los perfiles Ventas (MOP) y Entregas (operador de chancadora)")
 	}
 	for i, planta := range e.Plantas {
 		if planta <= 0 || (i > 0 && planta == e.Plantas[i-1]) {

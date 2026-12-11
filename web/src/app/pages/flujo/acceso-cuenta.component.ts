@@ -94,7 +94,7 @@ const longitudClave = { minima: 12, maxima: 256 };
             <fieldset class="seleccion-perfiles" [disabled]="ocupado()">
               <legend>Plantas asignadas</legend>
               @if (plantas().length) {
-                <p>{{ requierePlantas() ? 'Selecciona al menos una planta para el operador.' : 'Selecciona las plantas donde esta cuenta MOP podrá gestionar stock y autorizar retiros.' }}</p>
+                <p>{{ requierePlantas() ? 'Selecciona al menos una planta para el operador.' : 'Selecciona las plantas donde esta cuenta de Ventas (MOP) podrá gestionar stock y autorizar retiros.' }}</p>
                 <div class="opciones-perfiles">
                   @for (planta of plantas(); track planta.id) {
                     <label class="opcion-perfil" [class.seleccionada]="seleccionPlantas().includes(planta.id)">

@@ -5,6 +5,7 @@ import { modulosPersonal } from './core/modulos';
 const cargarAcceso = () => import('./pages/acceso/acceso.component').then((m) => m.AccesoComponent);
 const cargarShell = () => import('./layout/app-shell.component').then((m) => m.AppShellComponent);
 const cargarFlujo = () => import('./pages/flujo/flujo.component').then((m) => m.FlujoComponent);
+const cargarEstadisticas = () => import('./pages/dashboard/estadisticas.component').then((m) => m.EstadisticasComponent);
 
 const rutasPersonal: Routes = modulosPersonal.flatMap((modulo): Routes => [
   {
@@ -13,7 +14,7 @@ const rutasPersonal: Routes = modulosPersonal.flatMap((modulo): Routes => [
     data: { modulo },
     canMatch: [moduloGuard],
     loadComponent: cargarShell,
-    children: [{ path: '', pathMatch: 'full', loadComponent: cargarFlujo }],
+    children: [{ path: '', pathMatch: 'full', loadComponent: modulo.ruta === 'estadisticas' ? cargarEstadisticas : cargarFlujo }],
   },
   {
     path: modulo.ruta,

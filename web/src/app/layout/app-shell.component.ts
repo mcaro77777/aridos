@@ -82,7 +82,7 @@ export class AppShellComponent {
   readonly perfilesSesion = computed(() => {
     const etiquetas: Record<string, string> = {
       administrador: 'Administrador', cliente: 'Cliente', atencion_municipal: 'Atención municipal',
-      tesoreria: 'Tesorería', operador_chancadora: 'Operador de chancadora', mop: 'MOP',
+      tesoreria: 'Tesorería', operador_chancadora: 'Entregas', mop: 'Ventas', estadisticas: 'Estadísticas',
     };
     return (this.auth.sesion()?.roles ?? []).map((rol) => etiquetas[rol] ?? rol).join(', ');
   });

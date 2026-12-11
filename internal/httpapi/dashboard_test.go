@@ -286,6 +286,15 @@ func TestDashboardMySQL(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("Tesorería no debe ver el dashboard: %d", w.Code)
 	}
+	estadisticas := perfil{ID: mop.ID, Roles: []string{perfilEstadisticas}}
+	w = httptest.NewRecorder()
+	s.dashboardSesion(w, r.WithContext(context.WithValue(r.Context(), clavePerfil, estadisticas)))
+	if w.Code != 200 {
+		t.Fatalf("el perfil Estadísticas ve el dashboard: %d %s", w.Code, w.Body)
+	}
+	if estadisticas.permite("mop") || estadisticas.permite("operador_chancadora") || estadisticas.permite() {
+		t.Fatal("el perfil Estadísticas no entra a Ventas, Entregas ni Administración")
+	}
 
 	// Enlace del televisor: solo Administración lo crea; el anterior deja de servir.
 	llamar := func(p perfil, metodo, ruta string, cuerpo any, h func(http.ResponseWriter, *http.Request)) *httptest.ResponseRecorder {

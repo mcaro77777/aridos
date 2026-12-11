@@ -514,6 +514,13 @@ func TestFlujoAridosMySQL(t *testing.T) {
 	if err := json.Unmarshal(listado.Body.Bytes(), &usuarios); err != nil {
 		t.Fatal(err)
 	}
+	// Los nombres visibles de los perfiles vienen de la tabla roles (la migración del perfil Estadísticas los cambia).
+	var nombreMop, nombreOperador string
+	if err := db.QueryRow("SELECT (SELECT nombre FROM roles WHERE codigo='mop'),(SELECT nombre FROM roles WHERE codigo='operador_chancadora')").Scan(&nombreMop, &nombreOperador); err != nil {
+		t.Fatal(err)
+	}
+	esperados := []string{nombreMop, nombreOperador}
+	slices.Sort(esperados)
 	encontrado := false
 	for _, usuario := range usuarios.Filas {
 		if usuario.Correo == "planta@example.test" {
@@ -521,7 +528,7 @@ func TestFlujoAridosMySQL(t *testing.T) {
 			plantas := strings.Split(usuario.Plantas, " | ")
 			slices.Sort(perfiles)
 			slices.Sort(plantas)
-			encontrado = slices.Equal(perfiles, []string{"MOP y control de gestión", "Operador de chancadora"}) &&
+			encontrado = slices.Equal(perfiles, esperados) &&
 				slices.Equal(plantas, []string{"Planta QA", "Segunda planta QA"})
 			break
 		}

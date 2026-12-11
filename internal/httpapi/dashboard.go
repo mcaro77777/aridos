@@ -18,6 +18,9 @@ import (
 // Dashboard del MOP: once indicadores para la pantalla de la oficina, escritos para que los entienda cualquier vecino.
 // Solo entrega totales, sin nombres, RUT, correos ni folios, porque la pantalla está a la vista de todos.
 
+// perfilEstadisticas solo puede leer el dashboard: no ve trámites ni carga datos.
+const perfilEstadisticas = "estadisticas"
+
 const (
 	unidadPorcentaje = "porcentaje"
 	unidadDias       = "dias"
@@ -191,8 +194,9 @@ func (s *Servidor) registrarRutasDashboard(mux *http.ServeMux) {
 	s.registrarRutasDatosDashboard(mux)
 }
 
+// dashboardSesion atiende a Ventas (MOP), a Administración y al perfil Estadísticas, que solo mira el dashboard.
 func (s *Servidor) dashboardSesion(w http.ResponseWriter, r *http.Request) {
-	if !perfilActual(r).permite("mop") {
+	if !perfilActual(r).permite("mop", perfilEstadisticas) {
 		s.errorFlujo(w, errSinPermiso)
 		return
 	}

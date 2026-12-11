@@ -136,7 +136,7 @@ export class PantallaDashboardComponent implements OnInit {
           this.datos.set(null);
           this.error.set(this.token
             ? 'Este enlace de pantalla ya no es válido. Pide un enlace nuevo a Administración (Dashboard → Pantalla).'
-            : 'Para ver el dashboard, abre el enlace de pantalla que entrega Administración o ingresa con una cuenta del MOP.');
+            : 'Para ver el dashboard, abre el enlace de pantalla que entrega Administración o ingresa con una cuenta de Ventas o Estadísticas.');
           return;
         }
         if (!this.datos()) this.error.set('No pudimos conectar con el sistema. Se reintentará en 5 minutos.');

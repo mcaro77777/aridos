@@ -25,7 +25,7 @@ import { patronRutaRetiro } from '../../core/retiro-qr';
       </section>
       <section class="panel-acceso" aria-labelledby="titulo-acceso">
         <div class="formulario">
-          <img class="logo-mop" src="logo-mop.png" alt="Ministerio de Obras Públicas" width="646" height="216" />
+          <img class="logo-mop" src="logo-mop-horizontal.png" alt="Ministerio de Obras Públicas" width="646" height="216" />
           <div class="marca marca--movil"><span aria-hidden="true">A</span><strong>Control de Áridos</strong></div>
           @if (error()) { <div class="alerta alerta--error" role="alert">{{ error() }}</div> }
           @if (comprobandoSesion() || continuando()) {
